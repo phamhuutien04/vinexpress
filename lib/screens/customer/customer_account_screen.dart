@@ -1,4 +1,8 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/constants/app_colors.dart';
 import '../../services/customer_auth_service.dart';
@@ -6,8 +10,38 @@ import '../auth/login_screen.dart';
 import '../wallet/bank_account_screen.dart';
 import 'widgets/customer_design.dart';
 
-class CustomerAccountScreen extends StatelessWidget {
+class CustomerAccountScreen extends StatefulWidget {
   const CustomerAccountScreen({super.key});
+
+  @override
+  State<CustomerAccountScreen> createState() => _CustomerAccountScreenState();
+}
+
+class _CustomerAccountScreenState extends State<CustomerAccountScreen> {
+  StreamSubscription<AuthState>? _authSubscription;
+  bool _linkingGoogle = false;
+
+  bool get _googleLinked =>
+      Supabase.instance.client.auth.currentUser?.identities?.any(
+        (identity) => identity.provider == 'google',
+      ) ??
+      false;
+
+  @override
+  void initState() {
+    super.initState();
+    _authSubscription = Supabase.instance.client.auth.onAuthStateChange.listen(
+      (_) {
+        if (mounted) setState(() {});
+      },
+    );
+  }
+
+  @override
+  void dispose() {
+    _authSubscription?.cancel();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -57,6 +91,32 @@ class CustomerAccountScreen extends StatelessWidget {
                           title: 'Bảo mật tài khoản',
                           subtitle: 'Mật khẩu và phiên đăng nhập',
                           onTap: () => _notAvailable(context),
+                        ),
+                        _divider(context),
+                        _AccountTile(
+                          icon: Icons.link_rounded,
+                          title: _googleLinked
+                              ? 'Google đã liên kết'
+                              : 'Liên kết tài khoản Google',
+                          subtitle: _googleLinked
+                              ? 'Bạn có thể đăng nhập bằng Google'
+                              : 'Đăng nhập nhanh bằng Gmail của bạn',
+                          onTap: _linkingGoogle || _googleLinked
+                              ? () {}
+                              : _linkGoogle,
+                          trailing: _linkingGoogle
+                              ? const SizedBox.square(
+                                  dimension: 20,
+                                  child: CircularProgressIndicator(strokeWidth: 2),
+                                )
+                              : Icon(
+                                  _googleLinked
+                                      ? Icons.verified_rounded
+                                      : Icons.chevron_right_rounded,
+                                  color: _googleLinked
+                                      ? AppColors.primary
+                                      : null,
+                                ),
                         ),
                       ],
                     ),
@@ -166,6 +226,31 @@ class CustomerAccountScreen extends StatelessWidget {
     );
   }
 
+  Future<void> _linkGoogle() async {
+    if (_linkingGoogle || _googleLinked) return;
+    setState(() => _linkingGoogle = true);
+    try {
+      final redirectTo = kIsWeb
+          ? Uri.base.origin
+          : 'vinexpress://login-callback';
+      await CustomerAuthService().linkGoogleIdentity(redirectTo: redirectTo);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Hãy chọn Gmail để hoàn tất liên kết.'),
+        ),
+      );
+    } on CustomerAuthException catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(error.message), backgroundColor: AppColors.error),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _linkingGoogle = false);
+    }
+  }
+
   Future<void> _logout(BuildContext context) async {
     await CustomerAuthService().logout();
     if (!context.mounted) return;
@@ -259,12 +344,14 @@ class _AccountTile extends StatelessWidget {
     required this.title,
     required this.onTap,
     this.subtitle,
+    this.trailing,
   });
 
   final IconData icon;
   final String title;
   final String? subtitle;
   final VoidCallback onTap;
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) => ListTile(
@@ -280,7 +367,7 @@ class _AccountTile extends StatelessWidget {
     ),
     title: Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
     subtitle: subtitle == null ? null : Text(subtitle!),
-    trailing: const Icon(Icons.chevron_right_rounded),
+    trailing: trailing ?? const Icon(Icons.chevron_right_rounded),
     onTap: onTap,
   );
 }

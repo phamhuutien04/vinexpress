@@ -84,6 +84,31 @@ class CustomerAuthService {
     }
   }
 
+  /// Links Google to the current signed-in account, instead of creating a
+  /// second customer profile. Subsequent Google sign-ins restore this account.
+  Future<void> linkGoogleIdentity({required String redirectTo}) async {
+    try {
+      final opened = await _client.auth.linkIdentity(
+        OAuthProvider.google,
+        redirectTo: redirectTo,
+        authScreenLaunchMode: LaunchMode.externalApplication,
+      );
+      if (!opened) {
+        throw const CustomerAuthException(
+          'Không thể mở trang liên kết Google. Vui lòng thử lại.',
+        );
+      }
+    } on CustomerAuthException {
+      rethrow;
+    } on AuthException catch (error) {
+      throw CustomerAuthException(_authMessage(error.message));
+    } catch (_) {
+      throw const CustomerAuthException(
+        'Không thể liên kết Google. Vui lòng thử lại.',
+      );
+    }
+  }
+
   Future<LoginResult?> restoreSession() async {
     final user = _client.auth.currentUser;
     if (user == null || _client.auth.currentSession == null) return null;
