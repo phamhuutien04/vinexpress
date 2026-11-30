@@ -1,4 +1,8 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/constants/app_colors.dart';
 import '../../services/customer_auth_service.dart';
@@ -10,7 +14,6 @@ import '../employee/last_mile_staff_screen.dart';
 import '../transport/transport_driver_home_screen.dart';
 import '../warehouse/warehouse_manager_home_screen.dart';
 import '../shared/incoming_call_listener.dart';
-import 'register_screen.dart';
 import 'widgets/auth_design.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -27,9 +30,27 @@ class _LoginScreenState extends State<LoginScreen> {
   final _authService = CustomerAuthService();
   bool _obscurePassword = true;
   bool _isLoading = false;
+  StreamSubscription<AuthState>? _authSubscription;
+  bool _handlingGoogleResult = false;
+  bool _googleFlowStarted = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _authSubscription = Supabase.instance.client.auth.onAuthStateChange.listen(
+      (state) {
+        if (_googleFlowStarted &&
+            state.event == AuthChangeEvent.signedIn &&
+            state.session != null) {
+          _completeGoogleSignIn();
+        }
+      },
+    );
+  }
 
   @override
   void dispose() {
+    _authSubscription?.cancel();
     _emailController.dispose();
     _passwordController.dispose();
     super.dispose();
@@ -44,7 +65,16 @@ class _LoginScreenState extends State<LoginScreen> {
         password: _passwordController.text,
       );
       if (!mounted) return;
-      Navigator.pushReplacement(
+      _openHome(result);
+    } on CustomerAuthException catch (error) {
+      if (mounted) _showError(error.message);
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
+  void _openHome(LoginResult result) {
+    Navigator.pushReplacement(
         context,
         MaterialPageRoute(
           builder: (_) {
@@ -68,10 +98,42 @@ class _LoginScreenState extends State<LoginScreen> {
             return const EmployeeHomeScreen();
           },
         ),
-      );
+    );
+  }
+
+  Future<void> _signInWithGoogle() async {
+    if (_isLoading) return;
+    _googleFlowStarted = true;
+    setState(() => _isLoading = true);
+    try {
+      final redirectTo = kIsWeb
+          ? Uri.base.origin
+          : 'vinexpress://login-callback';
+      await _authService.signInWithGoogle(redirectTo: redirectTo);
+    } on CustomerAuthException catch (error) {
+      _googleFlowStarted = false;
+      if (mounted) _showError(error.message);
+      if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
+  Future<void> _completeGoogleSignIn() async {
+    if (_handlingGoogleResult || !mounted) return;
+    _handlingGoogleResult = true;
+    if (!_isLoading) setState(() => _isLoading = true);
+    try {
+      final result = await _authService.restoreSession();
+      if (!mounted || result == null) {
+        throw const CustomerAuthException(
+          'Không thể hoàn tất đăng nhập Google. Vui lòng thử lại.',
+        );
+      }
+      _openHome(result);
     } on CustomerAuthException catch (error) {
       if (mounted) _showError(error.message);
     } finally {
+      _handlingGoogleResult = false;
+      _googleFlowStarted = false;
       if (mounted) setState(() => _isLoading = false);
     }
   }
@@ -80,14 +142,6 @@ class _LoginScreenState extends State<LoginScreen> {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(message), backgroundColor: AppColors.error),
     );
-  }
-
-  Future<void> _openRegister() async {
-    final email = await Navigator.push<String>(
-      context,
-      MaterialPageRoute(builder: (_) => const RegisterScreen()),
-    );
-    if (email != null) _emailController.text = email;
   }
 
   @override
@@ -151,25 +205,38 @@ class _LoginScreenState extends State<LoginScreen> {
                 onPressed: _login,
               ),
               const SizedBox(height: 22),
-              Wrap(
-                alignment: WrapAlignment.center,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                spacing: 4,
+              Row(
                 children: [
-                  Text(
-                    'Chưa có tài khoản?',
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  const Expanded(child: Divider()),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    child: Text(
+                      'hoặc',
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
                     ),
                   ),
-                  TextButton(
-                    onPressed: _isLoading ? null : _openRegister,
-                    child: const Text(
-                      'Đăng ký ngay',
-                      style: TextStyle(fontWeight: FontWeight.w800),
-                    ),
-                  ),
+                  const Expanded(child: Divider()),
                 ],
+              ),
+              const SizedBox(height: 18),
+              OutlinedButton.icon(
+                onPressed: _isLoading ? null : _signInWithGoogle,
+                icon: const _GoogleMark(),
+                label: const Text('Tiếp tục với Google'),
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size.fromHeight(52),
+                  textStyle: const TextStyle(fontWeight: FontWeight.w800),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                'Lần đầu dùng Google sẽ tạo tài khoản khách hàng.',
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
               ),
             ],
           ),
@@ -177,4 +244,18 @@ class _LoginScreenState extends State<LoginScreen> {
       ),
     );
   }
+}
+
+class _GoogleMark extends StatelessWidget {
+  const _GoogleMark();
+
+  @override
+  Widget build(BuildContext context) => const Text(
+    'G',
+    style: TextStyle(
+      color: Color(0xFF4285F4),
+      fontSize: 21,
+      fontWeight: FontWeight.w900,
+    ),
+  );
 }

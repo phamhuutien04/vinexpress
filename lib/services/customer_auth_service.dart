@@ -59,6 +59,31 @@ class CustomerAuthService {
     }
   }
 
+  /// Google OAuth creates a customer account on its first successful login.
+  /// Employee accounts remain provisioned by an administrator.
+  Future<void> signInWithGoogle({required String redirectTo}) async {
+    try {
+      final opened = await _client.auth.signInWithOAuth(
+        OAuthProvider.google,
+        redirectTo: redirectTo,
+        authScreenLaunchMode: LaunchMode.externalApplication,
+      );
+      if (!opened) {
+        throw const CustomerAuthException(
+          'Không thể mở trang đăng nhập Google. Vui lòng thử lại.',
+        );
+      }
+    } on CustomerAuthException {
+      rethrow;
+    } on AuthException catch (error) {
+      throw CustomerAuthException(_authMessage(error.message));
+    } catch (_) {
+      throw const CustomerAuthException(
+        'Không thể kết nối đăng nhập Google. Vui lòng thử lại.',
+      );
+    }
+  }
+
   Future<LoginResult?> restoreSession() async {
     final user = _client.auth.currentUser;
     if (user == null || _client.auth.currentSession == null) return null;
