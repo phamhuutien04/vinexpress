@@ -10,6 +10,7 @@ import 'package:latlong2/latlong.dart';
 
 import '../../widgets/vietnam_island_markers.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/constants/app_colors.dart';
 import '../shared/agora_voice_call_screen.dart';
@@ -1181,6 +1182,21 @@ class _DeliveryNavigationScreenState extends State<DeliveryNavigationScreen> {
     );
   }
 
+  Future<void> _callPhone(String phone) async {
+    final normalized = phone.replaceAll(RegExp(r'[^0-9+]'), '');
+    if (normalized.isEmpty) {
+      _showError('Người nhận chưa có số điện thoại liên hệ.');
+      return;
+    }
+    final opened = await launchUrl(
+      Uri(scheme: 'tel', path: normalized),
+      mode: LaunchMode.externalApplication,
+    );
+    if (!opened && mounted) {
+      _showError('Không thể mở ứng dụng gọi điện trên thiết bị này.');
+    }
+  }
+
   @override
   void dispose() {
     _simulationTimer?.cancel();
@@ -1422,24 +1438,60 @@ class _DeliveryNavigationScreenState extends State<DeliveryNavigationScreen> {
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(fontWeight: FontWeight.w600),
                           ),
-                          Text(
-                            contactPhone.isEmpty
-                                ? 'Chưa có số điện thoại'
-                                : contactPhone,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
+                          InkWell(
+                            onTap: contactPhone.isEmpty
+                                ? null
+                                : () => _callPhone(contactPhone),
+                            borderRadius: BorderRadius.circular(6),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 3),
+                              child: Text(
+                                contactPhone.isEmpty
+                                    ? 'Chưa có số điện thoại'
+                                    : contactPhone,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: contactPhone.isEmpty
+                                      ? null
+                                      : AppColors.primary,
+                                  fontWeight: contactPhone.isEmpty
+                                      ? null
+                                      : FontWeight.w600,
+                                ),
+                              ),
+                            ),
                           ),
                         ],
                       ),
                     ),
                     IconButton.filled(
-                      tooltip: 'Gọi trong ứng dụng',
-                      onPressed: () => _startInAppCall(contactName),
+                      tooltip: _toReceiver
+                          ? 'Gọi số điện thoại người nhận'
+                          : 'Gọi người đặt qua ứng dụng',
+                      onPressed: _toReceiver && contactPhone.isEmpty
+                          ? null
+                          : _toReceiver
+                          ? () => _callPhone(contactPhone)
+                          : () => _startInAppCall(contactName),
                       icon: const Icon(Icons.call),
                     ),
                   ],
                 ),
               ),
+              if (_toReceiver) ...[
+                const SizedBox(height: 10),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    onPressed: () => _startInAppCall(
+                      '${widget.order['nguoi_gui_ten'] ?? 'Người đặt đơn'}',
+                    ),
+                    icon: const Icon(Icons.phone_in_talk_outlined),
+                    label: const Text('Gọi người đặt qua ứng dụng'),
+                  ),
+                ),
+              ],
               if (_distanceKm != null && _durationMinutes != null) ...[
                 const SizedBox(height: 8),
                 Text(
