@@ -9,6 +9,7 @@ import 'package:http/http.dart' as http;
 import 'package:latlong2/latlong.dart';
 
 import '../../widgets/vietnam_island_markers.dart';
+import '../../widgets/google_maps_launcher_icon.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -1197,6 +1198,36 @@ class _DeliveryNavigationScreenState extends State<DeliveryNavigationScreen> {
     }
   }
 
+  Future<void> _openGoogleMaps() async {
+    final destination = _toReceiver && !_returning ? _delivery : _pickup;
+    if (destination == null) {
+      _showError('Chưa có tọa độ điểm đến để mở Google Maps.');
+      return;
+    }
+    final navigationUri = Uri.parse(
+      'google.navigation:q=${destination.latitude},${destination.longitude}'
+      '&mode=d',
+    );
+    if (!kIsWeb && await launchUrl(
+      navigationUri,
+      mode: LaunchMode.externalApplication,
+    )) {
+      return;
+    }
+    final mapsUri = Uri.parse(
+      'https://www.google.com/maps/dir/?api=1'
+      '&destination=${destination.latitude},${destination.longitude}'
+      '&travelmode=driving',
+    );
+    final opened = await launchUrl(
+      mapsUri,
+      mode: LaunchMode.externalApplication,
+    );
+    if (!opened && mounted) {
+      _showError('Không thể mở Google Maps trên thiết bị này.');
+    }
+  }
+
   @override
   void dispose() {
     _simulationTimer?.cancel();
@@ -1236,7 +1267,9 @@ class _DeliveryNavigationScreenState extends State<DeliveryNavigationScreen> {
       );
     }
     return Scaffold(
-      appBar: AppBar(title: Text(widget.order['ma_van_don'] as String)),
+      appBar: AppBar(
+        title: Text(widget.order['ma_van_don'] as String),
+      ),
       body: Stack(
         children: [
           FlutterMap(
@@ -1322,6 +1355,26 @@ class _DeliveryNavigationScreenState extends State<DeliveryNavigationScreen> {
                 ),
               ),
             ),
+          Positioned(
+            top: _navigationStarted ? 92 : 16,
+            right: 16,
+            child: Tooltip(
+              message: 'Chỉ đường bằng Google Maps',
+              child: Material(
+                color: Colors.white,
+                elevation: 7,
+                shape: const CircleBorder(),
+                child: InkWell(
+                  onTap: _openGoogleMaps,
+                  customBorder: const CircleBorder(),
+                  child: Padding(
+                    padding: const EdgeInsets.all(13),
+                    child: const GoogleMapsLauncherIcon(size: 27),
+                  ),
+                ),
+              ),
+            ),
+          ),
           Positioned(left: 16, right: 16, bottom: 16, child: _deliveryCard()),
         ],
       ),

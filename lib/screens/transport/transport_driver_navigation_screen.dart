@@ -10,6 +10,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/constants/app_colors.dart';
 import '../../services/transport_driver_service.dart';
+import '../../widgets/google_maps_launcher_icon.dart';
 import '../../widgets/vietnam_island_markers.dart';
 
 class TransportDriverNavigationScreen extends StatefulWidget {
@@ -59,6 +60,17 @@ class _TransportDriverNavigationScreenState
   String get _originName => '${widget.stage['kho_di_ten'] ?? 'Kho xuất phát'}';
   String get _originAddress =>
       '${widget.stage['kho_di_dia_chi'] ?? _originName}'.trim();
+
+  Future<void> _openGoogleMaps() async {
+    final destination = _destination;
+    if (destination == null) return;
+    final uri = Uri.parse(
+      'https://www.google.com/maps/dir/?api=1'
+      '&destination=${destination.latitude},${destination.longitude}'
+      '&travelmode=driving',
+    );
+    await launchUrl(uri, mode: LaunchMode.externalApplication);
+  }
 
   @override
   void initState() {
@@ -563,6 +575,26 @@ class _TransportDriverNavigationScreenState
                   tooltip: 'Xem toàn tuyến',
                   onPressed: _fitRoute,
                   child: const Icon(Icons.center_focus_strong_rounded),
+                ),
+              ),
+              Positioned(
+                top: 106,
+                right: 16,
+                child: Tooltip(
+                  message: 'Mở chỉ đường bằng Google Maps',
+                  child: Material(
+                    color: Colors.white,
+                    elevation: 6,
+                    shape: const CircleBorder(),
+                    child: InkWell(
+                      customBorder: const CircleBorder(),
+                      onTap: _openGoogleMaps,
+                      child: const Padding(
+                        padding: EdgeInsets.all(10),
+                        child: GoogleMapsLauncherIcon(size: 27),
+                      ),
+                    ),
+                  ),
                 ),
               ),
               Positioned(

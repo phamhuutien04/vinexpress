@@ -3,6 +3,7 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/constants/app_colors.dart';
+import '../../widgets/google_maps_launcher_icon.dart';
 import '../../services/customer_auth_service.dart';
 import '../../services/last_mile_staff_service.dart';
 import '../auth/login_screen.dart';
@@ -332,7 +333,7 @@ class _LastMileStaffScreenState extends State<LastMileStaffScreen> {
                     onPressed: address.isEmpty
                         ? null
                         : () => _directions(address),
-                    icon: const Icon(Icons.navigation_outlined),
+                    icon: const GoogleMapsLauncherIcon(size: 21),
                     label: const Text('Chỉ đường'),
                   ),
                 ),

@@ -9,6 +9,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../../widgets/vietnam_island_markers.dart';
+import '../../widgets/google_maps_launcher_icon.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/constants/app_colors.dart';
@@ -65,6 +66,17 @@ class _PickupNavigationScreenState extends State<PickupNavigationScreen> {
   }
 
   bool get _canCaptureEvidence => (_metersToPickup ?? double.infinity) <= 500;
+
+  Future<void> _openGoogleMaps() async {
+    final destination = _destination;
+    if (destination == null) return;
+    final uri = Uri.parse(
+      'https://www.google.com/maps/dir/?api=1'
+      '&destination=${destination.latitude},${destination.longitude}'
+      '&travelmode=driving',
+    );
+    await launchUrl(uri, mode: LaunchMode.externalApplication);
+  }
 
   @override
   void initState() {
@@ -701,6 +713,26 @@ class _PickupNavigationScreenState extends State<PickupNavigationScreen> {
                           ),
                         ),
                       ],
+                    ),
+                  ),
+                ),
+              ),
+              Positioned(
+                top: 88,
+                right: 16,
+                child: Tooltip(
+                  message: 'Mở chỉ đường bằng Google Maps',
+                  child: Material(
+                    color: Colors.white,
+                    elevation: 6,
+                    shape: const CircleBorder(),
+                    child: InkWell(
+                      customBorder: const CircleBorder(),
+                      onTap: _openGoogleMaps,
+                      child: const Padding(
+                        padding: EdgeInsets.all(10),
+                        child: GoogleMapsLauncherIcon(size: 27),
+                      ),
                     ),
                   ),
                 ),
