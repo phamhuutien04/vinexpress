@@ -77,24 +77,61 @@ class _IncomingCallListenerState extends State<IncomingCallListener> {
     final answer = await showDialog<bool>(
       context: context,
       barrierDismissible: false,
-      builder: (dialogContext) => AlertDialog(
-        icon: const CircleAvatar(
-          backgroundColor: Color(0xFF00BFA5),
-          child: Icon(Icons.call, color: Colors.white),
+      builder: (dialogContext) => SafeArea(
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+            child: Material(
+              color: Colors.white,
+              elevation: 16,
+              borderRadius: BorderRadius.circular(22),
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Row(
+                  children: [
+                    const CircleAvatar(
+                      backgroundColor: Color(0xFF00BFA5),
+                      child: Icon(Icons.call, color: Colors.white),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Cuộc gọi đến',
+                            style: TextStyle(fontWeight: FontWeight.w800),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            '${call['ten_nguoi_goi'] ?? 'VinExpress'} đang gọi cho bạn',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ],
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Từ chối',
+                      onPressed: () => Navigator.pop(dialogContext, false),
+                      icon: const Icon(Icons.call_end, color: Colors.red),
+                    ),
+                    FilledButton(
+                      onPressed: () => Navigator.pop(dialogContext, true),
+                      style: FilledButton.styleFrom(
+                        shape: const CircleBorder(),
+                        padding: const EdgeInsets.all(13),
+                      ),
+                      child: const Icon(Icons.call),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
         ),
-        title: const Text('Cuộc gọi đến'),
-        content: Text('${call['ten_nguoi_goi'] ?? 'VinExpress'} đang gọi cho bạn.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Từ chối'),
-          ),
-          FilledButton.icon(
-            onPressed: () => Navigator.pop(dialogContext, true),
-            icon: const Icon(Icons.call),
-            label: const Text('Nghe máy'),
-          ),
-        ],
       ),
     ).whenComplete(() {
       _expiryTimer?.cancel();
