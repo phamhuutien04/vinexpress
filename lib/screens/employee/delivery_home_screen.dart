@@ -17,6 +17,7 @@ class DeliveryHomeScreen extends StatefulWidget {
 
 class _DeliveryHomeScreenState extends State<DeliveryHomeScreen> {
   final _shipperService = ShipperService();
+  final _scaffoldKey = GlobalKey<ScaffoldState>();
   int _tab = 0;
   int _nearbyRevision = 0;
   bool? _receivingOrders;
@@ -72,13 +73,15 @@ class _DeliveryHomeScreenState extends State<DeliveryHomeScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      key: _scaffoldKey,
       backgroundColor: Theme.of(context).colorScheme.surface,
       appBar: AppBar(
         title: Text(switch (_tab) {
           0 => 'Nhận đơn gần bạn',
           1 => 'Ví shipper',
           2 => 'Lịch sử giao hàng',
-          _ => 'Tài khoản shipper',
+          3 => 'Tài khoản shipper',
+          _ => 'Tài khoản ngân hàng',
         }),
       ),
       drawer: Drawer(
@@ -94,6 +97,7 @@ class _DeliveryHomeScreenState extends State<DeliveryHomeScreen> {
           ShipperWalletScreen(isActive: _tab == 1),
           const ShipperOrderHistoryScreen(),
           _ProfilePage(name: _name, onLogout: _logout),
+          const BankAccountScreen(embedded: true),
         ],
       ),
     );
@@ -223,20 +227,10 @@ class _DeliveryHomeScreenState extends State<DeliveryHomeScreen> {
                 const SizedBox(height: 16),
                 Divider(color: colors.outlineVariant),
                 destination(3, Icons.person_outline_rounded, 'Tài khoản'),
-                ListTile(
-                  leading: const Icon(Icons.account_balance_outlined),
-                  title: const Text('Tài khoản ngân hàng'),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  onTap: () {
-                    Navigator.of(drawerContext).pop();
-                    Navigator.of(context).push(
-                      MaterialPageRoute(
-                        builder: (_) => const BankAccountScreen(),
-                      ),
-                    );
-                  },
+                destination(
+                  4,
+                  Icons.account_balance_outlined,
+                  'Tài khoản ngân hàng',
                 ),
               ],
             ),
@@ -407,30 +401,6 @@ class _ProfilePage extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 26),
-          Text(
-            'Thanh toán',
-            style: Theme.of(
-              context,
-            ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
-          ),
-          const SizedBox(height: 10),
-          _InfoPanel(
-            children: [
-              InkWell(
-                borderRadius: BorderRadius.circular(18),
-                onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => const BankAccountScreen()),
-                ),
-                child: const _ProfileItem(
-                  icon: Icons.account_balance_outlined,
-                  label: 'Tài khoản ngân hàng',
-                  value: 'Quản lý tài khoản nhận tiền',
-                  showArrow: true,
-                ),
-              ),
-            ],
-          ),
           const SizedBox(height: 28),
           OutlinedButton.icon(
             onPressed: onLogout,
@@ -478,14 +448,12 @@ class _ProfileItem extends StatelessWidget {
     required this.label,
     required this.value,
     this.valueColor,
-    this.showArrow = false,
   });
 
   final IconData icon;
   final String label;
   final String value;
   final Color? valueColor;
-  final bool showArrow;
 
   @override
   Widget build(BuildContext context) {
@@ -529,8 +497,6 @@ class _ProfileItem extends StatelessWidget {
               ],
             ),
           ),
-          if (showArrow)
-            Icon(Icons.chevron_right_rounded, color: colors.onSurfaceVariant),
         ],
       ),
     );

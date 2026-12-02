@@ -4,7 +4,14 @@ import '../../core/constants/app_colors.dart';
 import '../../services/wallet_service.dart';
 
 class BankAccountScreen extends StatefulWidget {
-  const BankAccountScreen({super.key});
+  const BankAccountScreen({
+    super.key,
+    this.onOpenMenu,
+    this.embedded = false,
+  });
+
+  final VoidCallback? onOpenMenu;
+  final bool embedded;
 
   @override
   State<BankAccountScreen> createState() => _BankAccountScreenState();
@@ -86,20 +93,43 @@ class _BankAccountScreenState extends State<BankAccountScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final body = _loading
+        ? const Center(child: CircularProgressIndicator())
+        : Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(20),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 560),
+                child: Form(
+                  key: _formKey,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: _formChildren(context),
+                  ),
+                ),
+              ),
+            ),
+          );
+
+    if (widget.embedded) return body;
+
     return Scaffold(
-      appBar: AppBar(title: const Text('Tài khoản ngân hàng')),
-      body: _loading
-          ? const Center(child: CircularProgressIndicator())
-          : Center(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.all(20),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 560),
-                  child: Form(
-                    key: _formKey,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
+      appBar: AppBar(
+        title: const Text('Tài khoản ngân hàng'),
+        automaticallyImplyLeading: widget.onOpenMenu == null,
+        leading: widget.onOpenMenu == null
+            ? null
+            : IconButton(
+                tooltip: 'Mở menu',
+                icon: const Icon(Icons.menu_rounded),
+                onPressed: widget.onOpenMenu,
+              ),
+      ),
+      body: body,
+    );
+  }
+
+  List<Widget> _formChildren(BuildContext context) => [
                         Container(
                           padding: const EdgeInsets.all(18),
                           decoration: BoxDecoration(
@@ -186,12 +216,5 @@ class _BankAccountScreenState extends State<BankAccountScreen> {
                                 : 'Liên kết ngân hàng',
                           ),
                         ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-    );
-  }
+                      ];
 }
