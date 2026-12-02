@@ -4,6 +4,7 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 import '../../core/constants/app_colors.dart';
 import '../../services/customer_auth_service.dart';
 import '../../services/warehouse_employee_service.dart';
+import '../../widgets/dots_loading_indicator.dart';
 import '../auth/login_screen.dart';
 
 class EmployeeHomeScreen extends StatefulWidget {
@@ -67,7 +68,7 @@ class _EmployeeHomeScreenState extends State<EmployeeHomeScreen> {
       ],
     ),
     body: _loading
-        ? const Center(child: CircularProgressIndicator())
+        ? const Center(child: DotsLoadingIndicator())
         : _error != null
         ? _ErrorState(message: _error!, retry: _load)
         : IndexedStack(

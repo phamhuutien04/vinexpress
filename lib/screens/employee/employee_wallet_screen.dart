@@ -9,6 +9,7 @@ import '../../core/constants/app_colors.dart';
 import '../../services/payos_service.dart';
 import '../../services/wallet_service.dart';
 import '../../widgets/wallet_withdrawal_sheet.dart';
+import '../../widgets/dots_loading_indicator.dart';
 
 class EmployeeWalletScreen extends StatefulWidget {
   const EmployeeWalletScreen({super.key});
@@ -165,7 +166,7 @@ class _EmployeeWalletScreenState extends State<EmployeeWalletScreen> {
 
   @override
   Widget build(BuildContext context) {
-    if (_loading) return const Center(child: CircularProgressIndicator());
+    if (_loading) return const Center(child: DotsLoadingIndicator());
     return RefreshIndicator(
       onRefresh: _load,
       child: ListView(

@@ -7,6 +7,7 @@ import '../../core/constants/app_colors.dart';
 import '../../services/customer_auth_service.dart';
 import '../../services/warehouse_manager_service.dart';
 import '../../widgets/address_input.dart';
+import '../../widgets/dots_loading_indicator.dart';
 import '../auth/login_screen.dart';
 
 class WarehouseManagerHomeScreen extends StatefulWidget {
@@ -214,7 +215,7 @@ class _WarehouseManagerHomeScreenState
       ],
     ),
     body: _loading
-        ? const Center(child: CircularProgressIndicator())
+        ? const Center(child: DotsLoadingIndicator())
         : _error != null
         ? Center(child: Text(_error!, textAlign: TextAlign.center))
         : Column(

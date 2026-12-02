@@ -4,6 +4,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/constants/app_colors.dart';
 import '../../widgets/google_maps_launcher_icon.dart';
+import '../../widgets/dots_loading_indicator.dart';
 import '../../services/customer_auth_service.dart';
 import '../../services/last_mile_staff_service.dart';
 import '../auth/login_screen.dart';
@@ -101,7 +102,7 @@ class _LastMileStaffScreenState extends State<LastMileStaffScreen> {
                 if (_loading)
                   const SliverFillRemaining(
                     hasScrollBody: false,
-                    child: Center(child: CircularProgressIndicator()),
+                    child: Center(child: DotsLoadingIndicator()),
                   )
                 else if (_error != null)
                   SliverFillRemaining(
@@ -744,7 +745,7 @@ class _PickupHistory extends StatelessWidget {
   Widget build(BuildContext context) => RefreshIndicator(
     onRefresh: onRefresh,
     child: loading
-        ? const Center(child: CircularProgressIndicator())
+        ? const Center(child: DotsLoadingIndicator())
         : orders.isEmpty
         ? ListView(
             children: const [

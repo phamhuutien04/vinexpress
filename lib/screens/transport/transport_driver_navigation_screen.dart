@@ -12,6 +12,7 @@ import '../../core/constants/app_colors.dart';
 import '../../services/transport_driver_service.dart';
 import '../../widgets/google_maps_launcher_icon.dart';
 import '../../widgets/vietnam_island_markers.dart';
+import '../../widgets/dots_loading_indicator.dart';
 
 class TransportDriverNavigationScreen extends StatefulWidget {
   const TransportDriverNavigationScreen({
@@ -511,7 +512,7 @@ class _TransportDriverNavigationScreenState
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: Text('${widget.trip['ma_chuyen']}')),
     body: _loading
-        ? const Center(child: CircularProgressIndicator())
+        ? const Center(child: DotsLoadingIndicator())
         : _error != null
         ? _NavigationError(message: _error!, onRetry: _prepare)
         : Stack(

@@ -10,6 +10,7 @@ import 'package:latlong2/latlong.dart';
 
 import '../../widgets/vietnam_island_markers.dart';
 import '../../widgets/google_maps_launcher_icon.dart';
+import '../../widgets/dots_loading_indicator.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/constants/app_colors.dart';
@@ -601,7 +602,7 @@ class _PickupNavigationScreenState extends State<PickupNavigationScreen> {
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: Text('${widget.order['ma_van_don']}')),
     body: _loading
-        ? const Center(child: CircularProgressIndicator())
+        ? const Center(child: DotsLoadingIndicator())
         : _error != null
         ? Center(
             child: Padding(

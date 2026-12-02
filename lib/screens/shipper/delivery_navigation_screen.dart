@@ -10,6 +10,7 @@ import 'package:latlong2/latlong.dart';
 
 import '../../widgets/vietnam_island_markers.dart';
 import '../../widgets/google_maps_launcher_icon.dart';
+import '../../widgets/dots_loading_indicator.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -1310,7 +1311,7 @@ class _DeliveryNavigationScreenState extends State<DeliveryNavigationScreen> {
           ),
           if (_loadingRoute)
             const Positioned.fill(
-              child: Center(child: CircularProgressIndicator()),
+              child: Center(child: DotsLoadingIndicator()),
             ),
           if (_navigationStarted)
             Positioned(

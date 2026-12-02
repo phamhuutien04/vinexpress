@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/constants/app_colors.dart';
 import '../../services/shipper_service.dart';
+import '../../widgets/dots_loading_indicator.dart';
 
 enum _HistoryPeriod { day, month, year, range }
 
@@ -128,7 +129,7 @@ class _ShipperOrderHistoryScreenState extends State<ShipperOrderHistoryScreen> {
 
   @override
   Widget build(BuildContext context) {
-    if (_loading) return const Center(child: CircularProgressIndicator());
+    if (_loading) return const Center(child: DotsLoadingIndicator());
 
     return RefreshIndicator(
       onRefresh: _load,

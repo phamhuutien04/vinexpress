@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/constants/app_colors.dart';
 import '../../services/wallet_service.dart';
+import '../../widgets/dots_loading_indicator.dart';
 
 class BankAccountScreen extends StatefulWidget {
   const BankAccountScreen({
@@ -94,7 +95,7 @@ class _BankAccountScreenState extends State<BankAccountScreen> {
   @override
   Widget build(BuildContext context) {
     final body = _loading
-        ? const Center(child: CircularProgressIndicator())
+        ? const Center(child: DotsLoadingIndicator())
         : Center(
             child: SingleChildScrollView(
               padding: const EdgeInsets.all(20),
