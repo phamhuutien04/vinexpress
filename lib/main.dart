@@ -5,6 +5,7 @@ import 'core/theme/app_theme.dart';
 import 'core/theme/theme_provider.dart';
 import 'screens/auth/login_screen.dart';
 import 'screens/admin/admin_home_screen.dart';
+import 'screens/admin/admin_authenticator_settings_screen.dart';
 import 'screens/customer/customer_home_screen.dart';
 import 'screens/employee/delivery_home_screen.dart';
 import 'screens/transport/transport_driver_home_screen.dart';
@@ -72,7 +73,9 @@ class _SessionGateState extends State<_SessionGate> {
           return const IncomingCallListener(child: CustomerHomeScreen());
         }
         final role = result.profile['vai_tro'] as String?;
-        if (role == 'ADMIN') return const AdminHomeScreen();
+        if (role == 'ADMIN') {
+          return const AdminMfaGate(child: AdminHomeScreen());
+        }
         if (role == 'SHIPPER') {
           return const IncomingCallListener(child: DeliveryHomeScreen());
         }

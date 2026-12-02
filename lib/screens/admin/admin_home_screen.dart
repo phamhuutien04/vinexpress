@@ -8,6 +8,7 @@ import '../../services/customer_auth_service.dart';
 import '../../widgets/address_input.dart';
 import '../../widgets/evidence_image_dialog.dart';
 import '../auth/login_screen.dart';
+import 'admin_authenticator_settings_screen.dart';
 
 class AdminHomeScreen extends StatefulWidget {
   const AdminHomeScreen({super.key});
@@ -46,6 +47,7 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
     'Duyệt ví',
     'Sự cố',
     'Đánh giá',
+    'Bảo mật',
   ];
   static const _destinations = [
     NavigationDestination(
@@ -87,6 +89,11 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
       icon: Icon(Icons.star_outline_rounded),
       selectedIcon: Icon(Icons.star_rounded),
       label: 'Đánh giá',
+    ),
+    NavigationDestination(
+      icon: Icon(Icons.security_outlined),
+      selectedIcon: Icon(Icons.security_rounded),
+      label: 'Bảo mật',
     ),
   ];
 
@@ -288,7 +295,8 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
         onProcess: _processTransportIncident,
         onRefresh: _loadAll,
       ),
-      _ => _AdminRatingList(ratings: _ratings),
+      7 => _AdminRatingList(ratings: _ratings),
+      _ => const AdminAuthenticatorSettingsScreen(),
     };
   }
 
