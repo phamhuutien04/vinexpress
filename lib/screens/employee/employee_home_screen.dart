@@ -447,6 +447,7 @@ class _TripScannerState extends State<_TripScanner> {
 
   Future<void> _unsealTrip() async {
     final trip = _selectedTrip;
+    final tripId = _tripId;
     if (trip == null) {
       ScaffoldMessenger.of(
         context,
@@ -480,13 +481,21 @@ class _TripScannerState extends State<_TripScanner> {
 
     setState(() => _saving = true);
     try {
-      await widget.service.unsealTrip(tripId: _tripId!, sealCode: sealCode);
+      await widget.service.unsealTrip(tripId: tripId!, sealCode: sealCode);
       if (!mounted) return;
+      // Giữ nguyên xe/chuyến đang chọn. Tải lại màn hình cha ở đây sẽ hủy
+      // scanner, khiến nhân viên phải nhập lại xe trước khi quét tiếp.
+      setState(() {
+        _trips = _trips.map((item) {
+          final itemId = (item['id'] as num?)?.toInt();
+          return itemId == tripId
+              ? {...item, 'da_niem_phong': false}
+              : item;
+        }).toList();
+      });
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Đã mở niêm phong, có thể dỡ kiện')),
       );
-      await _findVehicle(notifyWhenEmpty: false);
-      await widget.onChanged();
     } on WarehouseEmployeeException catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
