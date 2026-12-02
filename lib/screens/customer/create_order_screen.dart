@@ -884,7 +884,12 @@ class _SummaryCard extends StatelessWidget {
           ),
           if (calculating) ...[
             const SizedBox(height: 12),
-            const LinearProgressIndicator(),
+            const Center(
+              child: SizedBox.square(
+                dimension: 24,
+                child: CircularProgressIndicator(strokeWidth: 2.5),
+              ),
+            ),
             const SizedBox(height: 6),
             const Text(
               'Đang tự động tính quãng đường và phí...',

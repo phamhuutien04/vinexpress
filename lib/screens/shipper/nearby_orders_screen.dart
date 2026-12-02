@@ -403,10 +403,12 @@ class _NearbyOrdersScreenState extends State<NearbyOrdersScreen> {
             ),
             if (_updatingStatus) ...[
               const SizedBox(height: 16),
-              LinearProgressIndicator(
-                minHeight: 3,
-                borderRadius: BorderRadius.circular(2),
-                color: AppColors.primary,
+              const Align(
+                alignment: Alignment.centerLeft,
+                child: SizedBox.square(
+                  dimension: 22,
+                  child: CircularProgressIndicator(strokeWidth: 2.5),
+                ),
               ),
             ],
             if (_statusError != null) ...[

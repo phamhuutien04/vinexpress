@@ -196,7 +196,16 @@ class _DeliveryHomeScreenState extends State<DeliveryHomeScreen> {
                       : _setAvailability,
                 ),
                 if (_updatingAvailability)
-                  const LinearProgressIndicator(minHeight: 2),
+                  const Padding(
+                    padding: EdgeInsets.only(top: 8),
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: SizedBox.square(
+                        dimension: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2.5),
+                      ),
+                    ),
+                  ),
                 if (_availabilityError != null)
                   TextButton.icon(
                     onPressed: _loadAvailability,

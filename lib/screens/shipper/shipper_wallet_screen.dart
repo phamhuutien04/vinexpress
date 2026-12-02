@@ -10,6 +10,7 @@ import '../../services/payos_service.dart';
 import '../../services/shipper_service.dart';
 import '../../widgets/wallet_withdrawal_sheet.dart';
 import '../../widgets/shipper_income_chart.dart';
+import '../../widgets/dots_loading_indicator.dart';
 
 class ShipperWalletScreen extends StatefulWidget {
   const ShipperWalletScreen({super.key, required this.isActive});
@@ -209,7 +210,7 @@ class _ShipperWalletScreenState extends State<ShipperWalletScreen> {
 
   @override
   Widget build(BuildContext context) {
-    if (_loading) return const Center(child: CircularProgressIndicator());
+    if (_loading) return const Center(child: DotsLoadingIndicator());
 
     return RefreshIndicator(
       onRefresh: _load,

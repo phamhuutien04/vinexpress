@@ -13,6 +13,7 @@ import 'screens/employee/employee_home_screen.dart';
 import 'screens/employee/last_mile_staff_screen.dart';
 import 'screens/shared/incoming_call_listener.dart';
 import 'services/customer_auth_service.dart';
+import 'widgets/dots_loading_indicator.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -62,7 +63,7 @@ class _SessionGateState extends State<_SessionGate> {
       builder: (context, snapshot) {
         if (snapshot.connectionState != ConnectionState.done) {
           return const Scaffold(
-            body: Center(child: CircularProgressIndicator()),
+            body: Center(child: DotsLoadingIndicator()),
           );
         }
         final result = snapshot.data;

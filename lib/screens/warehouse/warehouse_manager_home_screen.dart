@@ -896,7 +896,12 @@ class _CreateTripDialogState extends State<_CreateTripDialog> {
                             style: TextStyle(fontWeight: FontWeight.w700),
                           ),
                           SizedBox(height: 10),
-                          LinearProgressIndicator(minHeight: 3),
+                          Center(
+                            child: SizedBox.square(
+                              dimension: 24,
+                              child: CircularProgressIndicator(strokeWidth: 2.5),
+                            ),
+                          ),
                         ],
                       )
                     : Row(
