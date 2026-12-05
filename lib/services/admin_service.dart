@@ -55,6 +55,146 @@ class AdminService {
   Future<List<Map<String, dynamic>>> getWarehouses() =>
       _list('admin_danh_sach_kho');
 
+  /// Lấy thống kê chi tiết cho một kho cụ thể.
+  /// Ưu tiên gọi RPC `admin_thong_ke_kho`; nếu Supabase chưa cài RPC này sẽ tự
+  /// động dự phòng truy vấn trực tiếp từ `don_hang`, `chuyen_xe_chang` và `xe`.
+  Future<Map<String, dynamic>> getWarehouseStats(
+    int warehouseId, {
+    List<Map<String, dynamic>>? fallbackEmployees,
+  }) async {
+    try {
+      final data = await _client
+          .rpc('admin_thong_ke_kho', params: {'p_kho_id': warehouseId})
+          .timeout(const Duration(seconds: 12));
+      return Map<String, dynamic>.from(data as Map);
+    } on PostgrestException catch (error) {
+      final isMissingRpc =
+          error.code == 'PGRST202' ||
+          error.message.contains('admin_thong_ke_kho');
+      if (!isMissingRpc) {
+        throw AdminServiceException(_message(error));
+      }
+      return _computeWarehouseStatsFallback(
+        warehouseId,
+        fallbackEmployees: fallbackEmployees,
+      );
+    } on TimeoutException {
+      throw const AdminServiceException(
+        'Không thể tải thống kê kho hàng. Vui lòng thử lại.',
+      );
+    }
+  }
+
+  Future<Map<String, dynamic>> _computeWarehouseStatsFallback(
+    int warehouseId, {
+    List<Map<String, dynamic>>? fallbackEmployees,
+  }) async {
+    try {
+      final rawOrders = await _client
+          .from('don_hang')
+          .select(
+            'id, ma_van_don, trang_thai, phi_van_chuyen, cod, '
+            'kho_gui_id, kho_dich_id, kho_hien_tai_id, '
+            'nguoi_gui_ten, nguoi_nhan_ten, ngay_tao',
+          )
+          .or(
+            'kho_gui_id.eq.$warehouseId,'
+            'kho_dich_id.eq.$warehouseId,'
+            'kho_hien_tai_id.eq.$warehouseId',
+          )
+          .order('ngay_tao', ascending: false);
+
+      final orderById = <int, Map<String, dynamic>>{};
+      for (final row in (rawOrders as List)) {
+        final map = Map<String, dynamic>.from(row as Map);
+        final id = (map['id'] as num?)?.toInt();
+        if (id != null) {
+          map['khach_hang_ten'] ??= map['nguoi_gui_ten'];
+          orderById[id] = map;
+        }
+      }
+
+      var tripCount = 0;
+      try {
+        final legs = await _client
+            .from('chuyen_xe_chang')
+            .select('chuyen_xe_id')
+            .or('kho_di_id.eq.$warehouseId,kho_den_id.eq.$warehouseId');
+        final tripIds = <int>{};
+        for (final row in (legs as List)) {
+          final id = ((row as Map)['chuyen_xe_id'] as num?)?.toInt();
+          if (id != null) tripIds.add(id);
+        }
+        tripCount = tripIds.length;
+
+        if (tripIds.isNotEmpty) {
+          final details = await _client
+              .from('chi_tiet_chuyen_xe')
+              .select('don_hang_id')
+              .inFilter('chuyen_xe_id', tripIds.toList());
+          final missingOrderIds = <int>{};
+          for (final row in (details as List)) {
+            final oid = ((row as Map)['don_hang_id'] as num?)?.toInt();
+            if (oid != null && !orderById.containsKey(oid)) {
+              missingOrderIds.add(oid);
+            }
+          }
+          if (missingOrderIds.isNotEmpty) {
+            final transitOrders = await _client
+                .from('don_hang')
+                .select(
+                  'id, ma_van_don, trang_thai, phi_van_chuyen, cod, '
+                  'kho_gui_id, kho_dich_id, kho_hien_tai_id, '
+                  'nguoi_gui_ten, nguoi_nhan_ten, ngay_tao',
+                )
+                .inFilter('id', missingOrderIds.toList());
+            for (final row in (transitOrders as List)) {
+              final map = Map<String, dynamic>.from(row as Map);
+              final id = (map['id'] as num?)?.toInt();
+              if (id != null) {
+                map['khach_hang_ten'] ??= map['nguoi_gui_ten'];
+                orderById[id] = map;
+              }
+            }
+          }
+        }
+      } catch (_) {
+        // Nếu bảng chuyến xe không truy cập trực tiếp được, vẫn giữ số liệu đơn hàng của kho.
+      }
+
+      final staff = (fallbackEmployees ?? const [])
+          .where((e) => (e['kho_hang_id'] as num?)?.toInt() == warehouseId)
+          .toList();
+
+      var vehicleCount = 0;
+      try {
+        final staffIds = staff
+            .map((e) => (e['id'] as num?)?.toInt())
+            .whereType<int>()
+            .toList();
+        if (staffIds.isNotEmpty) {
+          final vehicles = await _client
+              .from('xe')
+              .select('id')
+              .inFilter('tai_xe_id', staffIds);
+          vehicleCount = (vehicles as List).length;
+        }
+      } catch (_) {
+        vehicleCount = staff.where((e) => e['vai_tro'] == 'VAN_CHUYEN').length;
+      }
+
+      return aggregateWarehouseStats(
+        warehouseId: warehouseId,
+        orders: orderById.values.toList(),
+        staffCount: staff.length,
+        vehicleCount: vehicleCount,
+        tripCount: tripCount,
+      );
+    } on PostgrestException catch (error) {
+      throw AdminServiceException(_message(error));
+    }
+  }
+
   Future<List<Map<String, dynamic>>> getRegions() =>
       _list('admin_danh_sach_khu_vuc');
 
@@ -250,4 +390,82 @@ class AdminService {
     }
     return error.message;
   }
+}
+
+/// Tổng hợp số liệu thống kê cho một kho hàng từ danh sách đơn hàng liên quan.
+Map<String, dynamic> aggregateWarehouseStats({
+  required int warehouseId,
+  required List<Map<String, dynamic>> orders,
+  int staffCount = 0,
+  int vehicleCount = 0,
+  int tripCount = 0,
+}) {
+  var totalValidOrders = 0;
+  var atWarehouse = 0;
+  var waitingPickup = 0;
+  var pendingProcessing = 0;
+  var inTransitOrDelivering = 0;
+  var delivered = 0;
+  var failedOrCancelled = 0;
+  var revenue = 0.0;
+  var totalCod = 0.0;
+
+  final sortedOrders = List<Map<String, dynamic>>.from(orders)
+    ..sort((a, b) => '${b['ngay_tao'] ?? ''}'.compareTo('${a['ngay_tao'] ?? ''}'));
+
+  for (final order in sortedOrders) {
+    final status = '${order['trang_thai'] ?? ''}';
+    final fee = (order['phi_van_chuyen'] as num?)?.toDouble() ?? 0;
+    final cod = (order['cod'] as num?)?.toDouble() ?? 0;
+    final currentWh = (order['kho_hien_tai_id'] as num?)?.toInt();
+
+    if (status != 'DA_HUY') {
+      totalValidOrders++;
+      totalCod += cod;
+      if (currentWh == warehouseId) {
+        atWarehouse++;
+      }
+    }
+
+    switch (status) {
+      case 'CHO_XAC_NHAN':
+      case 'CHO_LAY_HANG':
+        waitingPickup++;
+      case 'DA_LAY_HANG':
+      case 'DA_XEP_HANG':
+      case 'DEN_KHO_TRUNG_CHUYEN':
+      case 'DEN_KHO_DICH':
+        pendingProcessing++;
+        inTransitOrDelivering++;
+      case 'DANG_VAN_CHUYEN':
+      case 'GIAO_CHO_SHIPPER':
+      case 'DANG_GIAO_HANG':
+        inTransitOrDelivering++;
+      case 'DA_GIAO_HANG':
+      case 'HOAN_THANH':
+        delivered++;
+        revenue += fee;
+      case 'GIAO_HANG_THAT_BAI':
+      case 'HOAN_HANG':
+      case 'DA_HUY':
+        failedOrCancelled++;
+    }
+  }
+
+  return {
+    'kho_id': warehouseId,
+    'tong_don_hang': totalValidOrders,
+    'don_tai_kho': atWarehouse,
+    'don_cho_lay': waitingPickup,
+    'don_cho_xu_ly': pendingProcessing,
+    'don_dang_giao': inTransitOrDelivering,
+    'don_da_giao': delivered,
+    'don_that_bai_hoac_huy': failedOrCancelled,
+    'tong_doanh_thu_van_chuyen': revenue,
+    'tong_cod': totalCod,
+    'tong_nhan_vien': staffCount,
+    'so_xe': vehicleCount,
+    'so_chuyen_xe': tripCount,
+    'don_hang': sortedOrders,
+  };
 }

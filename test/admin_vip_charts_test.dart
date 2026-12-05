@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:vinexpress/core/constants/app_colors.dart';
 import 'package:vinexpress/screens/admin/widgets/admin_design.dart';
 import 'package:vinexpress/screens/admin/widgets/admin_vip_charts.dart';
+import 'package:vinexpress/services/admin_service.dart';
 
 void main() {
   final fixedNow = DateTime(2026, 4, 20, 14, 0);
@@ -90,6 +91,66 @@ void main() {
     expect(yearSeries.buckets.length, 12);
     expect(yearSeries.totalOrders, 4);
     expect(yearSeries.totalRevenue, 550000);
+  });
+
+  test('aggregateWarehouseStats computes single-warehouse KPIs and excludes cancelled orders from revenue', () {
+    final stats = aggregateWarehouseStats(
+      warehouseId: 7,
+      orders: [
+        {
+          'id': 1,
+          'ma_van_don': 'VEX01',
+          'trang_thai': 'DA_GIAO_HANG',
+          'phi_van_chuyen': 95000,
+          'cod': 300000,
+          'kho_hien_tai_id': 7,
+          'ngay_tao': '2026-04-20T09:00:00',
+        },
+        {
+          'id': 2,
+          'ma_van_don': 'VEX02',
+          'trang_thai': 'DEN_KHO_TRUNG_CHUYEN',
+          'phi_van_chuyen': 60000,
+          'cod': 150000,
+          'kho_hien_tai_id': 7,
+          'ngay_tao': '2026-04-19T12:00:00',
+        },
+        {
+          'id': 3,
+          'ma_van_don': 'VEX03',
+          'trang_thai': 'CHO_LAY_HANG',
+          'phi_van_chuyen': 40000,
+          'cod': 0,
+          'kho_hien_tai_id': 2,
+          'ngay_tao': '2026-04-18T08:00:00',
+        },
+        {
+          'id': 4,
+          'ma_van_don': 'VEX04',
+          'trang_thai': 'DA_HUY',
+          'phi_van_chuyen': 50000,
+          'cod': 200000,
+          'kho_hien_tai_id': 7,
+          'ngay_tao': '2026-04-17T08:00:00',
+        },
+      ],
+      staffCount: 6,
+      vehicleCount: 2,
+      tripCount: 4,
+    );
+
+    expect(stats['tong_don_hang'], 3);
+    expect(stats['don_tai_kho'], 2);
+    expect(stats['don_cho_lay'], 1);
+    expect(stats['don_cho_xu_ly'], 1);
+    expect(stats['don_dang_giao'], 1);
+    expect(stats['don_da_giao'], 1);
+    expect(stats['don_that_bai_hoac_huy'], 1);
+    expect(stats['tong_doanh_thu_van_chuyen'], 95000);
+    expect(stats['tong_cod'], 450000);
+    expect(stats['tong_nhan_vien'], 6);
+    expect(stats['so_xe'], 2);
+    expect(stats['so_chuyen_xe'], 4);
   });
 
   testWidgets('AdminVipRevenueOrderChart switches ranges and metrics cleanly', (
