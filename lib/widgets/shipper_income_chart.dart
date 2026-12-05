@@ -214,7 +214,9 @@ class _ShipperIncomeChartState extends State<ShipperIncomeChart> {
       from: _customRange?.start,
       to: _customRange?.end,
     );
-    final colors = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
     final maxAmount = trend.days.fold<double>(
       0,
       (max, day) => day.amount > max ? day.amount : max,
@@ -226,32 +228,67 @@ class _ShipperIncomeChartState extends State<ShipperIncomeChart> {
         '${trend.start.day}/${trend.start.month}/${trend.start.year} – '
         '${trend.end.day}/${trend.end.month}/${trend.end.year}';
 
-    return Card(
-      margin: EdgeInsets.zero,
-      elevation: 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(18),
-        side: BorderSide(color: colors.outlineVariant),
+    return Container(
+      decoration: BoxDecoration(
+        color: isDark ? colors.surfaceContainerLow : colors.surface,
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(
+          color: colors.outlineVariant.withValues(alpha: isDark ? 0.55 : 0.7),
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: isDark ? 0.16 : 0.04),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+        ],
       ),
       child: Padding(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(18),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
               children: [
-                Expanded(
-                  child: Text(
-                    'Phân tích thu nhập',
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
+                Container(
+                  width: 38,
+                  height: 38,
+                  decoration: BoxDecoration(
+                    color: AppColors.primary.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: const Icon(
+                    Icons.bar_chart_rounded,
+                    color: AppColors.primary,
+                    size: 21,
                   ),
                 ),
-                const Icon(Icons.bar_chart_rounded, color: AppColors.primary),
+                const SizedBox(width: 11),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Phân tích thu nhập',
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: -0.2,
+                        ),
+                      ),
+                      const SizedBox(height: 1),
+                      Text(
+                        rangeLabel,
+                        style: TextStyle(
+                          color: colors.onSurfaceVariant,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ],
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 14),
             Wrap(
               spacing: 6,
               runSpacing: 6,
@@ -263,32 +300,74 @@ class _ShipperIncomeChartState extends State<ShipperIncomeChart> {
                   (ShipperIncomePeriod.year, 'Năm'),
                 ])
                   ChoiceChip(
-                    label: Text(label),
+                    label: Text(
+                      label,
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: _period == period
+                            ? FontWeight.w700
+                            : FontWeight.w500,
+                      ),
+                    ),
                     selected: _period == period,
                     onSelected: (_) => setState(() => _period = period),
-                    selectedColor: AppColors.primary.withValues(alpha: .16),
+                    selectedColor: AppColors.primary.withValues(alpha: 0.16),
+                    side: BorderSide(
+                      color: _period == period
+                          ? AppColors.primary.withValues(alpha: 0.5)
+                          : colors.outlineVariant.withValues(alpha: 0.7),
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
                   ),
                 ActionChip(
-                  avatar: const Icon(Icons.date_range_rounded, size: 18),
-                  label: const Text('Từ ngày – đến ngày'),
+                  avatar: Icon(
+                    Icons.date_range_rounded,
+                    size: 16,
+                    color: _period == ShipperIncomePeriod.custom
+                        ? AppColors.primary
+                        : colors.onSurfaceVariant,
+                  ),
+                  label: Text(
+                    'Từ ngày – đến ngày',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: _period == ShipperIncomePeriod.custom
+                          ? FontWeight.w700
+                          : FontWeight.w500,
+                    ),
+                  ),
                   backgroundColor: _period == ShipperIncomePeriod.custom
-                      ? AppColors.primary.withValues(alpha: .16)
+                      ? AppColors.primary.withValues(alpha: 0.16)
                       : null,
+                  side: BorderSide(
+                    color: _period == ShipperIncomePeriod.custom
+                        ? AppColors.primary.withValues(alpha: 0.5)
+                        : colors.outlineVariant.withValues(alpha: 0.7),
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
                   onPressed: _chooseRange,
                 ),
               ],
             ),
-            const SizedBox(height: 10),
-            Text(
-              rangeLabel,
-              style: TextStyle(color: colors.onSurfaceVariant, fontSize: 12),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              '${_money(trend.total)} từ ${trend.orderCount} đơn đã giao',
-              style: Theme.of(
-                context,
-              ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+            const SizedBox(height: 14),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+              decoration: BoxDecoration(
+                color: colors.surfaceContainerHighest.withValues(alpha: 0.45),
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Text(
+                '${_money(trend.total)} từ ${trend.orderCount} đơn đã giao',
+                style: theme.textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w800,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
             ),
             const SizedBox(height: 18),
             if (widget.errorMessage != null)
@@ -298,7 +377,7 @@ class _ShipperIncomeChartState extends State<ShipperIncomeChart> {
               )
             else if (trend.orderCount == 0)
               Padding(
-                padding: const EdgeInsets.symmetric(vertical: 20),
+                padding: const EdgeInsets.symmetric(vertical: 22),
                 child: Center(
                   child: Text(
                     'Chưa có đơn giao trong khoảng ngày này',
@@ -323,11 +402,35 @@ class _ShipperIncomeChartState extends State<ShipperIncomeChart> {
                 ],
               ),
               const SizedBox(height: 14),
-              Text(
-                comparison == null
-                    ? 'Chưa có thu nhập ở kỳ trước để so sánh'
-                    : '${comparison >= 0 ? 'Tăng' : 'Giảm'} ${comparison.abs().toStringAsFixed(0)}% so với khoảng trước đó',
-                style: TextStyle(color: colors.onSurfaceVariant, fontSize: 12),
+              Row(
+                children: [
+                  Icon(
+                    comparison == null
+                        ? Icons.show_chart_rounded
+                        : comparison >= 0
+                        ? Icons.trending_up_rounded
+                        : Icons.trending_down_rounded,
+                    size: 16,
+                    color: comparison == null
+                        ? colors.onSurfaceVariant
+                        : comparison >= 0
+                        ? AppColors.success
+                        : AppColors.error,
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      comparison == null
+                          ? 'Chưa có thu nhập ở kỳ trước để so sánh'
+                          : '${comparison >= 0 ? 'Tăng' : 'Giảm'} ${comparison.abs().toStringAsFixed(0)}% so với khoảng trước đó',
+                      style: TextStyle(
+                        color: colors.onSurfaceVariant,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ],
           ],
@@ -352,9 +455,10 @@ class _IncomeBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
+    final barWidth = period == ShipperIncomePeriod.year ? 12.0 : 22.0;
     final height = day.amount == 0 || maximum == 0
         ? 0.0
-        : (day.amount / maximum * 100).clamp(7.0, 100.0);
+        : (day.amount / maximum * 100).clamp(8.0, 100.0);
     final detail = '${day.label}: ${_money(day.amount)}, ${day.orderCount} đơn';
     return Tooltip(
       message: detail,
@@ -364,20 +468,41 @@ class _IncomeBar extends StatelessWidget {
           children: [
             SizedBox(
               height: 104,
-              child: Align(
+              child: Stack(
                 alignment: Alignment.bottomCenter,
-                child: Container(
-                  width: period == ShipperIncomePeriod.year ? 12 : 22,
-                  height: height,
-                  decoration: BoxDecoration(
-                    color: isLast
-                        ? AppColors.primary
-                        : AppColors.primary.withValues(alpha: .48),
-                    borderRadius: const BorderRadius.vertical(
-                      top: Radius.circular(7),
+                children: [
+                  Container(
+                    width: barWidth,
+                    height: 100,
+                    decoration: BoxDecoration(
+                      color: colors.surfaceContainerHighest.withValues(
+                        alpha: 0.45,
+                      ),
+                      borderRadius: BorderRadius.circular(8),
                     ),
                   ),
-                ),
+                  AnimatedContainer(
+                    duration: const Duration(milliseconds: 240),
+                    width: barWidth,
+                    height: height,
+                    decoration: BoxDecoration(
+                      gradient: isLast
+                          ? const LinearGradient(
+                              colors: [AppColors.secondary, AppColors.primary],
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                            )
+                          : null,
+                      color: isLast
+                          ? null
+                          : AppColors.primary.withValues(alpha: 0.46),
+                      borderRadius: const BorderRadius.vertical(
+                        top: Radius.circular(8),
+                        bottom: Radius.circular(4),
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
             const SizedBox(height: 8),
@@ -386,9 +511,9 @@ class _IncomeBar extends StatelessWidget {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                color: isLast ? colors.onSurface : colors.onSurfaceVariant,
+                color: isLast ? AppColors.primary : colors.onSurfaceVariant,
                 fontSize: period == ShipperIncomePeriod.year ? 10 : 11,
-                fontWeight: isLast ? FontWeight.w700 : FontWeight.w400,
+                fontWeight: isLast ? FontWeight.w800 : FontWeight.w500,
               ),
             ),
           ],

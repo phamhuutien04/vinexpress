@@ -8,9 +8,10 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../core/constants/app_colors.dart';
 import '../../services/payos_service.dart';
 import '../../services/shipper_service.dart';
-import '../../widgets/wallet_withdrawal_sheet.dart';
-import '../../widgets/shipper_income_chart.dart';
 import '../../widgets/dots_loading_indicator.dart';
+import '../../widgets/shipper_income_chart.dart';
+import '../../widgets/wallet_withdrawal_sheet.dart';
+import 'widgets/shipper_design.dart';
 
 class ShipperWalletScreen extends StatefulWidget {
   const ShipperWalletScreen({super.key, required this.isActive});
@@ -171,6 +172,7 @@ class _ShipperWalletScreenState extends State<ShipperWalletScreen> {
         SnackBar(
           content: Text(error.message),
           backgroundColor: AppColors.error,
+          behavior: SnackBarBehavior.floating,
         ),
       );
     }
@@ -193,7 +195,10 @@ class _ShipperWalletScreenState extends State<ShipperWalletScreen> {
       final id = await _service.requestWalletWithdrawal(amount: request.amount);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Yêu cầu rút #$id đang chờ admin duyệt.')),
+        SnackBar(
+          content: Text('Yêu cầu rút #$id đang chờ admin duyệt.'),
+          behavior: SnackBarBehavior.floating,
+        ),
       );
       await _load();
     } on ShipperServiceException catch (error) {
@@ -202,6 +207,7 @@ class _ShipperWalletScreenState extends State<ShipperWalletScreen> {
           SnackBar(
             content: Text(error.message),
             backgroundColor: AppColors.error,
+            behavior: SnackBarBehavior.floating,
           ),
         );
       }
@@ -212,84 +218,91 @@ class _ShipperWalletScreenState extends State<ShipperWalletScreen> {
   Widget build(BuildContext context) {
     if (_loading) return const Center(child: DotsLoadingIndicator());
 
+    final colors = Theme.of(context).colorScheme;
+
     return RefreshIndicator(
+      color: AppColors.primary,
       onRefresh: _load,
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final contentWidth = constraints.maxWidth > 760
-              ? 720.0
-              : double.infinity;
           return ListView(
             physics: const AlwaysScrollableScrollPhysics(),
-            padding: EdgeInsets.symmetric(
-              horizontal: constraints.maxWidth < 380 ? 12 : 16,
-              vertical: 16,
-            ),
+            padding: ShipperUi.pagePadding(constraints.maxWidth, bottom: 32),
             children: [
-              Center(
-                child: SizedBox(
-                  width: contentWidth,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      _WalletHero(
-                        balance: _balance,
-                        pendingWithdrawal: _pendingWithdrawal,
-                        onTopUp: _showTopUpSheet,
-                        onWithdraw: _showWithdrawalSheet,
+              ShipperConstrained(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _WalletHero(
+                      balance: _balance,
+                      pendingWithdrawal: _pendingWithdrawal,
+                      onTopUp: _showTopUpSheet,
+                      onWithdraw: _showWithdrawalSheet,
+                    ),
+                    const SizedBox(height: 14),
+                    _CodNotice(balance: _balance),
+                    const SizedBox(height: 22),
+                    const ShipperSectionHeader(
+                      title: 'Thu nhập giao hàng',
+                      subtitle: 'Tổng quan hiệu suất và biểu đồ thu nhập',
+                    ),
+                    const SizedBox(height: 12),
+                    _IncomeGrid(
+                      total: _totalIncome,
+                      orderCount: _incomeEntries.length,
+                    ),
+                    const SizedBox(height: 14),
+                    ShipperIncomeChart(
+                      entries: _incomeEntries,
+                      errorMessage: _error,
+                    ),
+                    const SizedBox(height: 24),
+                    ShipperSectionHeader(
+                      title: 'Sao kê ví',
+                      subtitle: 'Lịch sử biến động số dư gần đây',
+                      trailing: IconButton.filledTonal(
+                        onPressed: _load,
+                        tooltip: 'Làm mới',
+                        icon: const Icon(Icons.refresh_rounded, size: 20),
                       ),
-                      const SizedBox(height: 14),
-                      _CodNotice(balance: _balance),
-                      const SizedBox(height: 18),
-                      Text(
-                        'Thu nhập giao hàng',
-                        style: Theme.of(context).textTheme.titleMedium
-                            ?.copyWith(fontWeight: FontWeight.bold),
-                      ),
-                      const SizedBox(height: 10),
-                      _IncomeGrid(
-                        total: _totalIncome,
-                        orderCount: _incomeEntries.length,
-                      ),
-                      const SizedBox(height: 14),
-                      ShipperIncomeChart(
-                        entries: _incomeEntries,
-                        errorMessage: _error,
-                      ),
-                      const SizedBox(height: 22),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              'Sao kê ví',
-                              style: Theme.of(context).textTheme.titleMedium
-                                  ?.copyWith(fontWeight: FontWeight.bold),
-                            ),
-                          ),
-                          IconButton(
-                            onPressed: _load,
-                            tooltip: 'Làm mới',
-                            icon: const Icon(Icons.refresh_rounded),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 6),
-                      if (_error != null)
-                        _EmptyState(
-                          icon: Icons.error_outline_rounded,
-                          message: _error!,
-                        )
-                      else if (_transactions.isEmpty)
-                        const _EmptyState(
-                          icon: Icons.receipt_long_outlined,
-                          message: 'Chưa có giao dịch ví',
-                        )
-                      else
-                        ..._transactions.map(
-                          (entry) => _TransactionTile(entry: entry),
+                    ),
+                    const SizedBox(height: 12),
+                    if (_error != null)
+                      ShipperEmptyStateCard(
+                        icon: Icons.error_outline_rounded,
+                        title: 'Không tải được sao kê ví',
+                        message: _error!,
+                        accentColor: AppColors.error,
+                        actionLabel: 'Thử lại',
+                        onAction: _load,
+                      )
+                    else if (_transactions.isEmpty)
+                      const ShipperEmptyStateCard(
+                        icon: Icons.receipt_long_outlined,
+                        title: 'Chưa có giao dịch ví',
+                        message:
+                            'Các khoản nạp tiền, rút tiền và thu nhập giao hàng sẽ hiển thị tại đây.',
+                      )
+                    else
+                      ShipperSurfaceCard(
+                        padding: EdgeInsets.zero,
+                        child: Column(
+                          children: [
+                            for (var i = 0; i < _transactions.length; i++) ...[
+                              _TransactionTile(entry: _transactions[i]),
+                              if (i < _transactions.length - 1)
+                                Divider(
+                                  height: 1,
+                                  indent: 68,
+                                  color: colors.outlineVariant.withValues(
+                                    alpha: 0.45,
+                                  ),
+                                ),
+                            ],
+                          ],
                         ),
-                    ],
-                  ),
+                      ),
+                  ],
                 ),
               ),
             ],
@@ -315,80 +328,133 @@ class _WalletHero extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        gradient: AppColors.primaryGradient,
-        borderRadius: BorderRadius.circular(24),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.primary.withValues(alpha: .22),
-            blurRadius: 20,
-            offset: const Offset(0, 8),
-          ),
-        ],
-      ),
+    return ShipperHeroBackdrop(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Row(
+          Row(
             children: [
-              Icon(Icons.account_balance_wallet_rounded, color: Colors.white),
-              SizedBox(width: 9),
-              Text(
-                'VÍ HOẠT ĐỘNG',
-                style: TextStyle(
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.18),
+                  borderRadius: BorderRadius.circular(11),
+                ),
+                child: const Icon(
+                  Icons.account_balance_wallet_rounded,
                   color: Colors.white,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: .7,
+                  size: 19,
                 ),
               ),
+              const SizedBox(width: 10),
+              const Expanded(
+                child: Text(
+                  'VÍ HOẠT ĐỘNG',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 12.5,
+                    letterSpacing: 0.8,
+                  ),
+                ),
+              ),
+              if (pendingWithdrawal > 0)
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.18),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    'Chờ rút ${ShipperUi.formatMoney(pendingWithdrawal)}',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
             ],
           ),
-          const SizedBox(height: 24),
-          const Text('Số dư khả dụng', style: TextStyle(color: Colors.white70)),
-          const SizedBox(height: 3),
+          const SizedBox(height: 20),
+          const Text(
+            'Số dư khả dụng',
+            style: TextStyle(
+              color: Colors.white70,
+              fontSize: 13,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+          const SizedBox(height: 4),
           FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
             child: Text(
-              _money(balance),
+              ShipperUi.formatMoney(balance),
               style: const TextStyle(
                 color: Colors.white,
-                fontSize: 34,
+                fontSize: 36,
                 fontWeight: FontWeight.w800,
+                letterSpacing: -0.8,
+                fontFeatures: [FontFeature.tabularFigures()],
               ),
             ),
           ),
-          const SizedBox(height: 18),
-          Wrap(
-            spacing: 10,
-            runSpacing: 10,
-            crossAxisAlignment: WrapCrossAlignment.center,
+          const SizedBox(height: 20),
+          Row(
             children: [
-              FilledButton.icon(
-                onPressed: onTopUp,
-                style: FilledButton.styleFrom(
-                  backgroundColor: Colors.white,
-                  foregroundColor: AppColors.primary,
+              Expanded(
+                child: FilledButton.icon(
+                  onPressed: onTopUp,
+                  style: FilledButton.styleFrom(
+                    backgroundColor: Colors.white,
+                    foregroundColor: AppColors.primary,
+                    minimumSize: const Size(0, 46),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                  ),
+                  icon: const Icon(Icons.add_card_rounded, size: 19),
+                  label: const Text(
+                    'Nạp tiền',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontWeight: FontWeight.w700),
+                  ),
                 ),
-                icon: const Icon(Icons.add_card_rounded),
-                label: const Text('Nạp tiền'),
               ),
-              OutlinedButton.icon(
-                onPressed: balance >= 50000 ? onWithdraw : null,
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: Colors.white,
-                  side: const BorderSide(color: Colors.white),
+              const SizedBox(width: 10),
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: balance >= 50000 ? onWithdraw : null,
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: Colors.white,
+                    disabledForegroundColor: Colors.white54,
+                    side: BorderSide(
+                      color: balance >= 50000
+                          ? Colors.white.withValues(alpha: 0.78)
+                          : Colors.white30,
+                    ),
+                    backgroundColor: Colors.white.withValues(alpha: 0.1),
+                    minimumSize: const Size(0, 46),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                  ),
+                  icon: const Icon(Icons.account_balance_rounded, size: 19),
+                  label: const Text(
+                    'Rút tiền',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontWeight: FontWeight.w700),
+                  ),
                 ),
-                icon: const Icon(Icons.account_balance_rounded),
-                label: const Text('Rút tiền'),
               ),
-              if (pendingWithdrawal > 0)
-                Text(
-                  '${_money(pendingWithdrawal)} đang chờ rút',
-                  style: const TextStyle(color: Colors.white),
-                ),
             ],
           ),
         ],
@@ -404,24 +470,54 @@ class _CodNotice extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: AppColors.warning.withValues(alpha: .10),
+        color: AppColors.warning.withValues(alpha: 0.1),
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.warning.withValues(alpha: .3)),
+        border: Border.all(color: AppColors.warning.withValues(alpha: 0.32)),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Icon(Icons.shield_outlined, color: AppColors.warning),
-          const SizedBox(width: 11),
+          Container(
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: AppColors.warning.withValues(alpha: 0.16),
+              borderRadius: BorderRadius.circular(11),
+            ),
+            child: const Icon(
+              Icons.shield_outlined,
+              color: AppColors.warning,
+              size: 20,
+            ),
+          ),
+          const SizedBox(width: 12),
           Expanded(
-            child: Text(
-              balance > 0
-                  ? 'Bạn có thể nhận đơn COD tối đa ${_money(balance)}. '
-                        'Tiền COD được khấu trừ khi nhận đơn.'
-                  : 'Hãy nạp tiền để có thể nhận các đơn cần thu hộ COD.',
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Hạn mức nhận đơn thu hộ (COD)',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 13.5,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  balance > 0
+                      ? 'Bạn có thể nhận đơn COD tối đa ${ShipperUi.formatMoney(balance)}. '
+                            'Tiền COD được khấu trừ khi nhận đơn.'
+                      : 'Hãy nạp tiền để có thể nhận các đơn cần thu hộ COD.',
+                  style: TextStyle(
+                    color: colors.onSurfaceVariant,
+                    fontSize: 12.5,
+                    height: 1.4,
+                  ),
+                ),
+              ],
             ),
           ),
         ],
@@ -438,44 +534,38 @@ class _IncomeGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final width = (constraints.maxWidth - 10) / 2;
-        return Wrap(
-          spacing: 10,
-          runSpacing: 10,
-          children: [
-            _MetricCard(
-              width: width,
-              title: 'Số đơn đã giao',
-              value: '$orderCount đơn',
-              icon: Icons.inventory_2_outlined,
-              color: AppColors.primary,
-            ),
-            _MetricCard(
-              width: width,
-              title: 'Số tiền đã kiếm',
-              value: _money(total),
-              icon: Icons.payments_outlined,
-              color: AppColors.success,
-            ),
-          ],
-        );
-      },
+    return Row(
+      children: [
+        Expanded(
+          child: _MetricCard(
+            title: 'Số đơn đã giao',
+            value: '$orderCount đơn',
+            icon: Icons.inventory_2_outlined,
+            color: AppColors.primary,
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: _MetricCard(
+            title: 'Tổng thu nhập',
+            value: ShipperUi.formatMoney(total),
+            icon: Icons.payments_outlined,
+            color: AppColors.success,
+          ),
+        ),
+      ],
     );
   }
 }
 
 class _MetricCard extends StatelessWidget {
   const _MetricCard({
-    required this.width,
     required this.title,
     required this.value,
     required this.icon,
     required this.color,
   });
 
-  final double width;
   final String title;
   final String value;
   final IconData icon;
@@ -483,33 +573,47 @@ class _MetricCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      width: width,
-      child: Card(
-        margin: EdgeInsets.zero,
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Icon(icon, color: color),
-              const SizedBox(height: 10),
-              Text(title, style: Theme.of(context).textTheme.bodySmall),
-              const SizedBox(height: 3),
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  value,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 16,
-                  ),
-                ),
-              ),
-            ],
+    final colors = Theme.of(context).colorScheme;
+    return ShipperSurfaceCard(
+      padding: const EdgeInsets.all(15),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 38,
+            height: 38,
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(11),
+            ),
+            child: Icon(icon, color: color, size: 20),
           ),
-        ),
+          const SizedBox(height: 12),
+          Text(
+            title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: colors.onSurfaceVariant,
+              fontSize: 12.5,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+          const SizedBox(height: 4),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              value,
+              style: const TextStyle(
+                fontWeight: FontWeight.w800,
+                fontSize: 18,
+                letterSpacing: -0.3,
+                fontFeatures: [FontFeature.tabularFigures()],
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -522,38 +626,80 @@ class _TransactionTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     final credit = _isCredit(entry['loai']);
-    return Card(
-      margin: const EdgeInsets.only(bottom: 9),
-      child: ListTile(
-        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-        leading: CircleAvatar(
-          backgroundColor: (credit ? AppColors.success : AppColors.error)
-              .withValues(alpha: .12),
-          child: Icon(
-            credit ? Icons.south_west_rounded : Icons.north_east_rounded,
-            color: credit ? AppColors.success : AppColors.error,
-          ),
-        ),
-        title: Text(
-          _transactionTitle(entry['loai']),
-          style: const TextStyle(fontWeight: FontWeight.w600),
-        ),
-        subtitle: Text(
-          '${entry['ma_van_don'] ?? entry['noi_dung'] ?? ''}\n'
-          'Số dư sau: ${_money(entry['so_du_sau'])}',
-        ),
-        isThreeLine: true,
-        trailing: FittedBox(
-          fit: BoxFit.scaleDown,
-          child: Text(
-            '${credit ? '+' : '-'}${_money(entry['so_tien'])}',
-            style: TextStyle(
-              color: credit ? AppColors.success : AppColors.error,
-              fontWeight: FontWeight.bold,
+    final accent = credit ? AppColors.success : AppColors.error;
+    final reference = '${entry['ma_van_don'] ?? entry['noi_dung'] ?? ''}'
+        .trim();
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Container(
+            width: 42,
+            height: 42,
+            decoration: BoxDecoration(
+              color: accent.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(13),
+            ),
+            child: Icon(
+              credit ? Icons.south_west_rounded : Icons.north_east_rounded,
+              color: accent,
+              size: 20,
             ),
           ),
-        ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  _transactionTitle(entry['loai']),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 14,
+                  ),
+                ),
+                if (reference.isNotEmpty) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    reference,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: colors.onSurfaceVariant,
+                      fontSize: 12.5,
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 2),
+                Text(
+                  'Số dư sau: ${ShipperUi.formatMoney(entry['so_du_sau'])}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: colors.onSurfaceVariant,
+                    fontSize: 12,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 10),
+          Text(
+            '${credit ? '+' : '-'}${ShipperUi.formatMoney(entry['so_tien'])}',
+            style: TextStyle(
+              color: accent,
+              fontWeight: FontWeight.w800,
+              fontSize: 14.5,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -613,6 +759,7 @@ class _PayosQrDialogState extends State<_PayosQrDialog> {
           SnackBar(
             content: Text(error.message),
             backgroundColor: AppColors.error,
+            behavior: SnackBarBehavior.floating,
           ),
         );
       }
@@ -623,32 +770,49 @@ class _PayosQrDialogState extends State<_PayosQrDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     final qrCode = widget.checkout.qrCode;
     final compact = MediaQuery.sizeOf(context).width < 420;
     final qrSize = compact ? 190.0 : 240.0;
+
     return Dialog(
       insetPadding: const EdgeInsets.all(20),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 430, maxHeight: 680),
         child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(24, 24, 24, 18),
+          padding: const EdgeInsets.fromLTRB(24, 24, 24, 20),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
+              const ShipperStatusPill(
+                label: 'VIETQR TỰ ĐỘNG',
+                color: AppColors.primary,
+                icon: Icons.qr_code_scanner_rounded,
+              ),
+              const SizedBox(height: 12),
               const Text(
                 'Quét QR để nạp ví',
-                style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
+                style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 6),
               Text(
-                'Thanh toán ${_money(widget.checkout.amount)} qua ứng dụng ngân hàng.',
+                'Thanh toán ${ShipperUi.formatMoney(widget.checkout.amount)} qua ứng dụng ngân hàng.',
                 textAlign: TextAlign.center,
+                style: TextStyle(color: colors.onSurfaceVariant),
               ),
               const SizedBox(height: 18),
               if (qrCode != null && qrCode.isNotEmpty)
                 Container(
-                  padding: const EdgeInsets.all(12),
-                  color: Colors.white,
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(
+                      color: AppColors.primary.withValues(alpha: 0.28),
+                      width: 1.5,
+                    ),
+                  ),
                   child: QrImageView(
                     data: qrCode,
                     version: QrVersions.auto,
@@ -662,10 +826,14 @@ class _PayosQrDialogState extends State<_PayosQrDialog> {
                   child: Icon(Icons.qr_code_2_rounded, size: 96),
                 ),
               const SizedBox(height: 14),
-              const Text(
+              Text(
                 'QR sẽ tự đóng khi thanh toán thành công và ví được cộng tiền. Chọn “Hủy” sẽ hủy QR này.',
                 textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 12),
+                style: TextStyle(
+                  fontSize: 12,
+                  color: colors.onSurfaceVariant,
+                  height: 1.4,
+                ),
               ),
               const SizedBox(height: 18),
               Row(
@@ -673,6 +841,12 @@ class _PayosQrDialogState extends State<_PayosQrDialog> {
                   Expanded(
                     child: OutlinedButton(
                       onPressed: _cancelling ? null : _cancelPayment,
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(0, 46),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(13),
+                        ),
+                      ),
                       child: _cancelling
                           ? const SizedBox(
                               width: 18,
@@ -698,10 +872,17 @@ class _PayosQrDialogState extends State<_PayosQrDialog> {
                                   content: Text(
                                     'Không mở được trang thanh toán.',
                                   ),
+                                  behavior: SnackBarBehavior.floating,
                                 ),
                               );
                             },
-                      icon: const Icon(Icons.open_in_new_rounded),
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size(0, 46),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(13),
+                        ),
+                      ),
+                      icon: const Icon(Icons.open_in_new_rounded, size: 18),
                       label: const Text('Mở thanh toán'),
                     ),
                   ),
@@ -741,7 +922,9 @@ class _TopUpSheetState extends State<_TopUpSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     final bottom = MediaQuery.viewInsetsOf(context).bottom;
+
     return SafeArea(
       child: SingleChildScrollView(
         padding: EdgeInsets.fromLTRB(20, 4, 20, 20 + bottom),
@@ -752,12 +935,14 @@ class _TopUpSheetState extends State<_TopUpSheet> {
               'Nạp tiền vào ví',
               style: Theme.of(
                 context,
-              ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
+              ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
             ),
             const SizedBox(height: 6),
             Text(
               'Quét VietQR bằng ứng dụng ngân hàng. Ví tự cộng tiền sau khi thanh toán thành công.',
-              style: Theme.of(context).textTheme.bodyMedium,
+              style: Theme.of(
+                context,
+              ).textTheme.bodyMedium?.copyWith(color: colors.onSurfaceVariant),
             ),
             const SizedBox(height: 18),
             Wrap(
@@ -767,7 +952,19 @@ class _TopUpSheetState extends State<_TopUpSheet> {
                   .map(
                     (value) => ChoiceChip(
                       selected: _amount == value,
-                      label: Text(_money(value)),
+                      label: Text(
+                        ShipperUi.formatMoney(value),
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                      selectedColor: AppColors.primary.withValues(alpha: 0.16),
+                      side: BorderSide(
+                        color: _amount == value
+                            ? AppColors.primary
+                            : colors.outlineVariant,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
                       onSelected: (_) => _select(value.toDouble()),
                     ),
                   )
@@ -777,11 +974,14 @@ class _TopUpSheetState extends State<_TopUpSheet> {
             TextField(
               controller: _controller,
               keyboardType: TextInputType.number,
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 labelText: 'Số tiền muốn nạp',
                 suffixText: 'đ',
                 helperText: 'Tối thiểu 10.000đ',
-                prefixIcon: Icon(Icons.payments_outlined),
+                prefixIcon: const Icon(Icons.payments_outlined),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
               ),
               onChanged: (text) {
                 setState(() {
@@ -796,11 +996,18 @@ class _TopUpSheetState extends State<_TopUpSheet> {
               onPressed: (_amount ?? 0) < 10000
                   ? null
                   : () => Navigator.pop(context, _amount),
-              icon: const Icon(Icons.send_rounded),
+              style: FilledButton.styleFrom(
+                minimumSize: const Size(0, 50),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
+              ),
+              icon: const Icon(Icons.qr_code_rounded),
               label: Text(
                 (_amount ?? 0) >= 10000
-                    ? 'Thanh toán ${_money(_amount)}'
+                    ? 'Thanh toán ${ShipperUi.formatMoney(_amount)}'
                     : 'Thanh toán',
+                style: const TextStyle(fontWeight: FontWeight.w700),
               ),
             ),
           ],
@@ -808,36 +1015,6 @@ class _TopUpSheetState extends State<_TopUpSheet> {
       ),
     );
   }
-}
-
-class _EmptyState extends StatelessWidget {
-  const _EmptyState({required this.icon, required this.message});
-
-  final IconData icon;
-  final String message;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 40),
-      child: Column(
-        children: [
-          Icon(icon, size: 46, color: AppColors.textDisabled),
-          const SizedBox(height: 10),
-          Text(message, textAlign: TextAlign.center),
-        ],
-      ),
-    );
-  }
-}
-
-String _money(dynamic value) {
-  final number = (value as num?)?.round() ?? 0;
-  final formatted = number.toString().replaceAllMapped(
-    RegExp(r'(\d)(?=(\d{3})+(?!\d))'),
-    (match) => '${match[1]}.',
-  );
-  return '$formattedđ';
 }
 
 bool _isCredit(dynamic type) =>

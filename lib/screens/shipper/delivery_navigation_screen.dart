@@ -21,6 +21,7 @@ import '../../services/cloudinary_service.dart';
 import '../../services/evidence_image_service.dart';
 import '../../services/customer_auth_service.dart';
 import 'shipper_wallet_screen.dart';
+import 'widgets/shipper_design.dart';
 
 class DeliveryNavigationScreen extends StatefulWidget {
   const DeliveryNavigationScreen({super.key, required this.order});
@@ -1238,11 +1239,24 @@ class _DeliveryNavigationScreenState extends State<DeliveryNavigationScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     final shipper = _shipper;
     final pickup = _pickup;
     final delivery = _delivery;
+    final stageColor = _returning
+        ? AppColors.warning
+        : _toReceiver
+        ? AppColors.primary
+        : const Color(0xFF1976D2);
+    final stageBadgeLabel = _returning
+        ? 'Đang hoàn hàng'
+        : _toReceiver
+        ? 'Đang giao hàng'
+        : 'Đang lấy hàng';
+
     if (pickup == null || delivery == null) {
       return Scaffold(
+        backgroundColor: colors.surfaceContainerLowest,
         appBar: AppBar(
           title: Text('${widget.order['ma_van_don'] ?? 'Đơn hàng'}'),
         ),
@@ -1250,18 +1264,14 @@ class _DeliveryNavigationScreenState extends State<DeliveryNavigationScreen> {
           child: Padding(
             padding: const EdgeInsets.all(24),
             child: _error == null
-                ? const CircularProgressIndicator()
-                : Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(
-                        Icons.location_off_outlined,
-                        size: 52,
-                        color: AppColors.error,
-                      ),
-                      const SizedBox(height: 12),
-                      Text(_error!, textAlign: TextAlign.center),
-                    ],
+                ? const DotsLoadingIndicator()
+                : ShipperConstrained(
+                    child: ShipperEmptyStateCard(
+                      icon: Icons.location_off_outlined,
+                      title: 'Không xác định được tọa độ đơn',
+                      message: _error!,
+                      accentColor: AppColors.error,
+                    ),
                   ),
           ),
         ),
@@ -1269,7 +1279,32 @@ class _DeliveryNavigationScreenState extends State<DeliveryNavigationScreen> {
     }
     return Scaffold(
       appBar: AppBar(
-        title: Text(widget.order['ma_van_don'] as String),
+        backgroundColor: colors.surface,
+        surfaceTintColor: Colors.transparent,
+        titleSpacing: 4,
+        title: Row(
+          children: [
+            Expanded(
+              child: Text(
+                '${widget.order['ma_van_don'] ?? 'Đơn hàng'}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontWeight: FontWeight.w800,
+                  fontSize: 16.5,
+                  letterSpacing: -0.2,
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            ShipperStatusPill(
+              label: stageBadgeLabel,
+              color: stageColor,
+              showDot: true,
+            ),
+            const SizedBox(width: 10),
+          ],
+        ),
       ),
       body: Stack(
         children: [
@@ -1302,9 +1337,13 @@ class _DeliveryNavigationScreenState extends State<DeliveryNavigationScreen> {
                 markers: [
                   ...vietnamIslandMarkers,
                   if (shipper != null)
-                    _marker(shipper, Icons.delivery_dining, Colors.blue),
-                  _marker(pickup, Icons.inventory_2, Colors.orange),
-                  _marker(delivery, Icons.flag, Colors.red),
+                    _marker(
+                      shipper,
+                      Icons.delivery_dining_rounded,
+                      const Color(0xFF1976D2),
+                    ),
+                  _marker(pickup, Icons.inventory_2_rounded, AppColors.warning),
+                  _marker(delivery, Icons.flag_rounded, AppColors.error),
                 ],
               ),
             ],
@@ -1316,67 +1355,128 @@ class _DeliveryNavigationScreenState extends State<DeliveryNavigationScreen> {
           if (_navigationStarted)
             Positioned(
               top: 12,
-              left: 16,
-              right: 16,
+              left: 14,
+              right: 14,
               child: SafeArea(
-                child: Card(
-                  color: const Color(0xFF1769E0),
-                  elevation: 8,
-                  child: Padding(
-                    padding: const EdgeInsets.all(14),
-                    child: Row(
-                      children: [
-                        Icon(_turnIcon, color: Colors.white, size: 38),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
+                bottom: false,
+                child: Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(
+                      colors: [Color(0xFF0D47A1), Color(0xFF1976D2)],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                    ),
+                    borderRadius: BorderRadius.circular(20),
+                    boxShadow: [
+                      BoxShadow(
+                        color: const Color(0xFF0D47A1).withValues(alpha: 0.34),
+                        blurRadius: 18,
+                        offset: const Offset(0, 8),
+                      ),
+                    ],
+                  ),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 48,
+                        height: 48,
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.18),
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        child: Icon(_turnIcon, color: Colors.white, size: 30),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              _instruction,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w800,
+                                fontSize: 15.5,
+                              ),
+                            ),
+                            if (_nextTurnMeters != null) ...[
+                              const SizedBox(height: 2),
                               Text(
-                                _instruction,
+                                _nextTurnMeters! >= 1000
+                                    ? 'Còn ${(_nextTurnMeters! / 1000).toStringAsFixed(1)} km'
+                                    : 'Còn ${_nextTurnMeters!.round()} m',
                                 style: const TextStyle(
-                                  color: Colors.white,
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 16,
+                                  color: Colors.white70,
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 13,
                                 ),
                               ),
-                              if (_nextTurnMeters != null)
-                                Text(
-                                  _nextTurnMeters! >= 1000
-                                      ? 'Còn ${(_nextTurnMeters! / 1000).toStringAsFixed(1)} km'
-                                      : 'Còn ${_nextTurnMeters!.round()} m',
-                                  style: const TextStyle(color: Colors.white70),
-                                ),
                             ],
-                          ),
+                          ],
                         ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
                 ),
               ),
             ),
           Positioned(
-            top: _navigationStarted ? 92 : 16,
-            right: 16,
-            child: Tooltip(
-              message: 'Chỉ đường bằng Google Maps',
-              child: Material(
-                color: Colors.white,
-                elevation: 7,
-                shape: const CircleBorder(),
-                child: InkWell(
-                  onTap: _openGoogleMaps,
-                  customBorder: const CircleBorder(),
-                  child: Padding(
-                    padding: const EdgeInsets.all(13),
-                    child: const GoogleMapsLauncherIcon(size: 27),
+            top: _navigationStarted ? 104 : 16,
+            right: 14,
+            child: Column(
+              children: [
+                Tooltip(
+                  message: 'Chỉ đường bằng Google Maps',
+                  child: Material(
+                    color: Colors.white,
+                    elevation: 6,
+                    shadowColor: Colors.black26,
+                    shape: const CircleBorder(),
+                    child: InkWell(
+                      onTap: _openGoogleMaps,
+                      customBorder: const CircleBorder(),
+                      child: const Padding(
+                        padding: EdgeInsets.all(12),
+                        child: GoogleMapsLauncherIcon(size: 26),
+                      ),
+                    ),
                   ),
                 ),
-              ),
+                const SizedBox(height: 10),
+                Tooltip(
+                  message: 'Căn giữa tuyến đường',
+                  child: Material(
+                    color: colors.surface,
+                    elevation: 6,
+                    shadowColor: Colors.black26,
+                    shape: const CircleBorder(),
+                    child: InkWell(
+                      onTap: _fitRoute,
+                      customBorder: const CircleBorder(),
+                      child: const Padding(
+                        padding: EdgeInsets.all(12),
+                        child: Icon(
+                          Icons.my_location_rounded,
+                          size: 24,
+                          color: AppColors.primary,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
-          Positioned(left: 16, right: 16, bottom: 16, child: _deliveryCard()),
+          Positioned(
+            left: 14,
+            right: 14,
+            bottom: 14,
+            child: SafeArea(
+              top: false,
+              child: ShipperConstrained(child: _deliveryCard(stageColor)),
+            ),
+          ),
         ],
       ),
     );
@@ -1393,11 +1493,12 @@ class _DeliveryNavigationScreenState extends State<DeliveryNavigationScreen> {
         border: Border.all(color: Colors.white, width: 3),
         boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 8)],
       ),
-      child: Icon(icon, color: Colors.white),
+      child: Icon(icon, color: Colors.white, size: 22),
     ),
   );
 
-  Widget _deliveryCard() {
+  Widget _deliveryCard(Color stageColor) {
+    final colors = Theme.of(context).colorScheme;
     final cod = (widget.order['cod'] as num?)?.toDouble() ?? 0;
     final address = _toReceiver
         ? '${widget.order['nguoi_nhan_dia_chi'] ?? ''}'
@@ -1408,287 +1509,537 @@ class _DeliveryNavigationScreenState extends State<DeliveryNavigationScreen> {
     final contactPhone = _toReceiver
         ? '${widget.order['nguoi_nhan_sdt'] ?? ''}'
         : '${widget.order['nguoi_gui_sdt'] ?? ''}';
-    return Card(
-      elevation: 8,
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    _toReceiver
-                        ? 'Đang giao tới người nhận'
-                        : _returning
-                        ? 'Đang hoàn hàng về người gửi'
-                        : 'Đang đến lấy hàng',
-                    style: Theme.of(context).textTheme.titleMedium,
+    final stageTitle = _toReceiver
+        ? 'Đang giao tới người nhận'
+        : _returning
+        ? 'Đang hoàn hàng về người gửi'
+        : 'Đang đến lấy hàng';
+
+    return ShipperSurfaceCard(
+      elevated: true,
+      radius: 24,
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(context).height * 0.56,
+        ),
+        child: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Center(
+                child: Container(
+                  width: 36,
+                  height: 4,
+                  margin: const EdgeInsets.only(bottom: 10),
+                  decoration: BoxDecoration(
+                    color: colors.outlineVariant.withValues(alpha: 0.8),
+                    borderRadius: BorderRadius.circular(999),
                   ),
-                ),
-                IconButton(
-                  tooltip: _detailsExpanded ? 'Thu gọn' : 'Mở thông tin',
-                  onPressed: () {
-                    setState(() => _detailsExpanded = !_detailsExpanded);
-                    _fitRoute();
-                  },
-                  icon: Icon(
-                    _detailsExpanded
-                        ? Icons.keyboard_arrow_down
-                        : Icons.keyboard_arrow_up,
-                  ),
-                ),
-              ],
-            ),
-            if (!_detailsExpanded) ...[
-              Text(address, maxLines: 1, overflow: TextOverflow.ellipsis),
-              if (_toReceiver && !_returning && cod > 0) ...[
-                const SizedBox(height: 7),
-                Text(
-                  'THU COD: ${_money(cod)}',
-                  style: const TextStyle(
-                    color: AppColors.warning,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ],
-              if (_distanceKm != null && _durationMinutes != null)
-                Text(
-                  '${_distanceKm!.toStringAsFixed(1)} km • '
-                  '${_durationMinutes!.ceil()} phút',
-                  style: const TextStyle(
-                    color: AppColors.primary,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-            ],
-            if (_detailsExpanded) ...[
-              const SizedBox(height: 6),
-              Text(address, maxLines: 2, overflow: TextOverflow.ellipsis),
-              const SizedBox(height: 10),
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 10,
-                ),
-                decoration: BoxDecoration(
-                  color: AppColors.primary.withValues(alpha: 0.08),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Row(
-                  children: [
-                    const Icon(Icons.phone_outlined, color: AppColors.primary),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            contactName,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(fontWeight: FontWeight.w600),
-                          ),
-                          InkWell(
-                            onTap: contactPhone.isEmpty
-                                ? null
-                                : () => _callPhone(contactPhone),
-                            borderRadius: BorderRadius.circular(6),
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 3),
-                              child: Text(
-                                contactPhone.isEmpty
-                                    ? 'Chưa có số điện thoại'
-                                    : contactPhone,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: contactPhone.isEmpty
-                                      ? null
-                                      : AppColors.primary,
-                                  fontWeight: contactPhone.isEmpty
-                                      ? null
-                                      : FontWeight.w600,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    IconButton.filled(
-                      tooltip: _toReceiver
-                          ? 'Gọi số điện thoại người nhận'
-                          : 'Gọi người đặt qua ứng dụng',
-                      onPressed: _toReceiver && contactPhone.isEmpty
-                          ? null
-                          : _toReceiver
-                          ? () => _callPhone(contactPhone)
-                          : () => _startInAppCall(contactName),
-                      icon: const Icon(Icons.call),
-                    ),
-                  ],
                 ),
               ),
-              if (_toReceiver) ...[
-                const SizedBox(height: 10),
-                SizedBox(
-                  width: double.infinity,
-                  child: OutlinedButton.icon(
-                    onPressed: () => _startInAppCall(
-                      '${widget.order['nguoi_gui_ten'] ?? 'Người đặt đơn'}',
+              Row(
+                children: [
+                  Container(
+                    width: 36,
+                    height: 36,
+                    decoration: BoxDecoration(
+                      color: stageColor.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(11),
                     ),
-                    icon: const Icon(Icons.phone_in_talk_outlined),
-                    label: const Text('Gọi người đặt qua ứng dụng'),
+                    child: Icon(
+                      _returning
+                          ? Icons.keyboard_return_rounded
+                          : _toReceiver
+                          ? Icons.local_shipping_rounded
+                          : Icons.inventory_2_rounded,
+                      color: stageColor,
+                      size: 19,
+                    ),
                   ),
-                ),
-              ],
-              if (_distanceKm != null && _durationMinutes != null) ...[
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          stageTitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w800,
+                            fontSize: 15,
+                          ),
+                        ),
+                        if (_distanceKm != null && _durationMinutes != null)
+                          Text(
+                            '${_distanceKm!.toStringAsFixed(1)} km • '
+                            '${_durationMinutes!.ceil()} phút',
+                            style: TextStyle(
+                              color: stageColor,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 12.5,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  IconButton.filledTonal(
+                    tooltip: _detailsExpanded ? 'Thu gọn' : 'Mở thông tin',
+                    onPressed: () {
+                      setState(() => _detailsExpanded = !_detailsExpanded);
+                      _fitRoute();
+                    },
+                    icon: Icon(
+                      _detailsExpanded
+                          ? Icons.keyboard_arrow_down_rounded
+                          : Icons.keyboard_arrow_up_rounded,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              _StageStepBar(toReceiver: _toReceiver, returning: _returning),
+              const SizedBox(height: 10),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(
+                    Icons.place_outlined,
+                    size: 18,
+                    color: colors.onSurfaceVariant,
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      address,
+                      maxLines: _detailsExpanded ? 2 : 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: colors.onSurfaceVariant,
+                        fontSize: 13,
+                        height: 1.35,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              if (!_detailsExpanded && _toReceiver && !_returning && cod > 0) ...[
                 const SizedBox(height: 8),
-                Text(
-                  '${_distanceKm!.toStringAsFixed(1)} km • '
-                  '${_durationMinutes!.ceil()} phút',
-                  style: const TextStyle(
-                    color: AppColors.primary,
-                    fontWeight: FontWeight.bold,
-                  ),
+                ShipperStatusPill(
+                  label: 'THU COD: ${_money(cod)}',
+                  color: AppColors.warning,
+                  icon: Icons.payments_outlined,
                 ),
               ],
-              if (_toReceiver && !_returning && cod > 0) ...[
-                const SizedBox(height: 10),
+              if (_detailsExpanded) ...[
+                const SizedBox(height: 12),
                 Container(
                   width: double.infinity,
-                  padding: const EdgeInsets.all(12),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
                   decoration: BoxDecoration(
-                    color: AppColors.warning.withValues(alpha: .12),
-                    borderRadius: BorderRadius.circular(12),
+                    color: AppColors.primary.withValues(alpha: 0.08),
+                    borderRadius: BorderRadius.circular(14),
                     border: Border.all(
-                      color: AppColors.warning.withValues(alpha: .45),
+                      color: AppColors.primary.withValues(alpha: 0.16),
                     ),
                   ),
                   child: Row(
                     children: [
-                      const Icon(
-                        Icons.payments_outlined,
-                        color: AppColors.warning,
+                      Container(
+                        width: 38,
+                        height: 38,
+                        decoration: BoxDecoration(
+                          color: AppColors.primary.withValues(alpha: 0.14),
+                          borderRadius: BorderRadius.circular(11),
+                        ),
+                        child: const Icon(
+                          Icons.person_outline_rounded,
+                          color: AppColors.primary,
+                          size: 20,
+                        ),
                       ),
                       const SizedBox(width: 10),
-                      const Expanded(
-                        child: Text(
-                          'Tiền COD cần thu từ người nhận',
-                          style: TextStyle(fontWeight: FontWeight.w700),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              contactName,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                                fontSize: 13.5,
+                              ),
+                            ),
+                            InkWell(
+                              onTap: contactPhone.isEmpty
+                                  ? null
+                                  : () => _callPhone(contactPhone),
+                              borderRadius: BorderRadius.circular(6),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 2,
+                                ),
+                                child: Text(
+                                  contactPhone.isEmpty
+                                      ? 'Chưa có số điện thoại'
+                                      : contactPhone,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: contactPhone.isEmpty
+                                        ? colors.onSurfaceVariant
+                                        : AppColors.primary,
+                                    fontWeight: contactPhone.isEmpty
+                                        ? null
+                                        : FontWeight.w700,
+                                    fontSize: 13,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                      Text(
-                        _money(cod),
-                        style: const TextStyle(
-                          color: AppColors.warning,
-                          fontWeight: FontWeight.w800,
-                          fontSize: 17,
+                      if (_toReceiver) ...[
+                        IconButton.filledTonal(
+                          tooltip: 'Gọi người đặt qua ứng dụng',
+                          onPressed: () => _startInAppCall(
+                            '${widget.order['nguoi_gui_ten'] ?? 'Người đặt đơn'}',
+                          ),
+                          style: IconButton.styleFrom(
+                            backgroundColor: AppColors.info.withValues(
+                              alpha: 0.14,
+                            ),
+                            foregroundColor: AppColors.info,
+                          ),
+                          icon: const Icon(
+                            Icons.phone_in_talk_outlined,
+                            size: 20,
+                          ),
                         ),
+                        const SizedBox(width: 6),
+                      ],
+                      IconButton.filled(
+                        tooltip: _toReceiver
+                            ? 'Gọi số điện thoại người nhận'
+                            : 'Gọi người đặt qua ứng dụng',
+                        onPressed: _toReceiver && contactPhone.isEmpty
+                            ? null
+                            : _toReceiver
+                            ? () => _callPhone(contactPhone)
+                            : () => _startInAppCall(contactName),
+                        style: IconButton.styleFrom(
+                          backgroundColor: AppColors.primary,
+                          foregroundColor: Colors.white,
+                        ),
+                        icon: const Icon(Icons.call_rounded, size: 20),
                       ),
                     ],
                   ),
                 ),
-              ],
-              if (_error != null) ...[
-                const SizedBox(height: 6),
-                Text(_error!, style: const TextStyle(color: AppColors.error)),
-              ],
-              const SizedBox(height: 12),
-              SizedBox(
-                width: double.infinity,
-                child: OutlinedButton.icon(
-                  onPressed: _loadingRoute ? null : _startNavigation,
-                  icon: Icon(
-                    _navigationStarted
-                        ? Icons.navigation_rounded
-                        : Icons.directions_rounded,
+                if (_toReceiver && !_returning && cod > 0) ...[
+                  const SizedBox(height: 10),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppColors.warning.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: AppColors.warning.withValues(alpha: 0.4),
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(
+                          Icons.payments_outlined,
+                          color: AppColors.warning,
+                          size: 20,
+                        ),
+                        const SizedBox(width: 10),
+                        const Expanded(
+                          child: Text(
+                            'Tiền COD cần thu',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 13,
+                            ),
+                          ),
+                        ),
+                        Text(
+                          _money(cod),
+                          style: const TextStyle(
+                            color: AppColors.warning,
+                            fontWeight: FontWeight.w800,
+                            fontSize: 16.5,
+                            fontFeatures: [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                  label: Text(
-                    _navigationStarted
-                        ? 'Cập nhật chỉ đường'
-                        : 'Bắt đầu chỉ đường',
+                ],
+                if (_error != null) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    _error!,
+                    style: const TextStyle(
+                      color: AppColors.error,
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
+                ],
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: _loadingRoute ? null : _startNavigation,
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size(0, 44),
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(13),
+                          ),
+                        ),
+                        icon: Icon(
+                          _navigationStarted
+                              ? Icons.navigation_rounded
+                              : Icons.directions_rounded,
+                          size: 18,
+                        ),
+                        label: Text(
+                          _navigationStarted ? 'Cập nhật đường' : 'Chỉ đường',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: _loadingRoute ? null : _toggleSimulation,
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size(0, 44),
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(13),
+                          ),
+                        ),
+                        icon: Icon(
+                          _simulating
+                              ? Icons.pause_circle_outline_rounded
+                              : Icons.play_circle_outline_rounded,
+                          size: 18,
+                        ),
+                        label: Text(
+                          _simulating ? 'Dừng giả lập' : 'Giả lập đi',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-              ),
-              const SizedBox(height: 8),
-              SizedBox(
-                width: double.infinity,
-                child: OutlinedButton.icon(
-                  onPressed: _loadingRoute ? null : _toggleSimulation,
-                  icon: Icon(
-                    _simulating
-                        ? Icons.pause_circle_outline
-                        : Icons.play_circle_outline,
+                if (_toReceiver && !_returning) ...[
+                  const SizedBox(height: 8),
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      onPressed: _loadingRoute || _updatingStatus
+                          ? null
+                          : _reportDeliveryFailure,
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: AppColors.error,
+                        side: BorderSide(
+                          color: AppColors.error.withValues(alpha: 0.45),
+                        ),
+                        minimumSize: const Size(0, 44),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(13),
+                        ),
+                      ),
+                      icon: const Icon(
+                        Icons.assignment_return_outlined,
+                        size: 18,
+                      ),
+                      label: const Text(
+                        'Không giao được hàng',
+                        style: TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                    ),
                   ),
-                  label: Text(
-                    _simulating ? 'Dừng giả lập' : 'Giả lập di chuyển',
+                ],
+                if (!_toReceiver && !_returning) ...[
+                  const SizedBox(height: 8),
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      onPressed: _loadingRoute || _updatingStatus
+                          ? null
+                          : _reportPickupFailure,
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: AppColors.error,
+                        side: BorderSide(
+                          color: AppColors.error.withValues(alpha: 0.45),
+                        ),
+                        minimumSize: const Size(0, 44),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(13),
+                        ),
+                      ),
+                      icon: const Icon(Icons.inventory_2_outlined, size: 18),
+                      label: const Text(
+                        'Không nhận được hàng',
+                        style: TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                    ),
                   ),
-                ),
-              ),
-              const SizedBox(height: 8),
-              if (_toReceiver && !_returning) ...[
+                ],
+                const SizedBox(height: 10),
                 SizedBox(
                   width: double.infinity,
-                  child: OutlinedButton.icon(
+                  child: FilledButton.icon(
                     onPressed: _loadingRoute || _updatingStatus
                         ? null
-                        : _reportDeliveryFailure,
-                    icon: const Icon(Icons.assignment_return_outlined),
-                    label: const Text('Không giao được hàng'),
-                  ),
-                ),
-                const SizedBox(height: 8),
-              ],
-              if (!_toReceiver && !_returning) ...[
-                SizedBox(
-                  width: double.infinity,
-                  child: OutlinedButton.icon(
-                    onPressed: _loadingRoute || _updatingStatus
-                        ? null
-                        : _reportPickupFailure,
-                    icon: const Icon(Icons.inventory_2_outlined),
-                    label: const Text('Không nhận được hàng'),
-                  ),
-                ),
-                const SizedBox(height: 8),
-              ],
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton.icon(
-                  onPressed: _loadingRoute || _updatingStatus
-                      ? null
-                      : _returning
-                      ? _completeReturn
-                      : _toReceiver
-                      ? _completeDelivery
-                      : _switchToDelivery,
-                  icon: Icon(
-                    _returning
-                        ? Icons.keyboard_return_rounded
-                        : _toReceiver
-                        ? Icons.check_circle
-                        : Icons.inventory,
-                  ),
-                  label: Text(
-                    _updatingStatus
-                        ? 'Đang xử lý ảnh...'
                         : _returning
-                        ? 'Xác nhận đã trả người gửi'
+                        ? _completeReturn
                         : _toReceiver
-                        ? 'Đã giao hàng'
-                        : 'Đã lấy hàng',
+                        ? _completeDelivery
+                        : _switchToDelivery,
+                    style: FilledButton.styleFrom(
+                      backgroundColor: stageColor,
+                      foregroundColor: Colors.white,
+                      minimumSize: const Size(0, 50),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
+                    icon: Icon(
+                      _returning
+                          ? Icons.keyboard_return_rounded
+                          : _toReceiver
+                          ? Icons.check_circle_rounded
+                          : Icons.inventory_2_rounded,
+                    ),
+                    label: Text(
+                      _updatingStatus
+                          ? 'Đang xử lý ảnh...'
+                          : _returning
+                          ? 'Xác nhận đã trả người gửi'
+                          : _toReceiver
+                          ? 'Đã giao hàng'
+                          : 'Đã lấy hàng',
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 15,
+                      ),
+                    ),
                   ),
                 ),
-              ),
+              ],
             ],
-          ],
+          ),
         ),
       ),
+    );
+  }
+}
+
+class _StageStepBar extends StatelessWidget {
+  const _StageStepBar({required this.toReceiver, required this.returning});
+
+  final bool toReceiver;
+  final bool returning;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final pickupDone = toReceiver || returning;
+
+    return Row(
+      children: [
+        _stepItem(
+          label: 'Lấy hàng',
+          active: !pickupDone,
+          done: pickupDone,
+          colors: colors,
+        ),
+        Expanded(
+          child: Container(
+            height: 2,
+            margin: const EdgeInsets.symmetric(horizontal: 8),
+            decoration: BoxDecoration(
+              color: pickupDone
+                  ? AppColors.primary
+                  : colors.outlineVariant.withValues(alpha: 0.7),
+              borderRadius: BorderRadius.circular(999),
+            ),
+          ),
+        ),
+        _stepItem(
+          label: returning ? 'Hoàn hàng' : 'Giao hàng',
+          active: pickupDone,
+          done: false,
+          colors: colors,
+          accentColor: returning ? AppColors.warning : AppColors.primary,
+        ),
+      ],
+    );
+  }
+
+  Widget _stepItem({
+    required String label,
+    required bool active,
+    required bool done,
+    required ColorScheme colors,
+    Color accentColor = AppColors.primary,
+  }) {
+    final color = done || active ? accentColor : colors.onSurfaceVariant;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(
+          done
+              ? Icons.check_circle_rounded
+              : active
+              ? Icons.radio_button_checked_rounded
+              : Icons.radio_button_unchecked_rounded,
+          size: 16,
+          color: color,
+        ),
+        const SizedBox(width: 5),
+        Text(
+          label,
+          style: TextStyle(
+            color: color,
+            fontSize: 12,
+            fontWeight: done || active ? FontWeight.w700 : FontWeight.w500,
+          ),
+        ),
+      ],
     );
   }
 }

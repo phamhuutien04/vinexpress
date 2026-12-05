@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/constants/app_colors.dart';
 import '../../services/shipper_service.dart';
 import '../../widgets/dots_loading_indicator.dart';
+import 'widgets/shipper_design.dart';
 
 enum _HistoryPeriod { day, month, year, range }
 
@@ -132,47 +133,65 @@ class _ShipperOrderHistoryScreenState extends State<ShipperOrderHistoryScreen> {
     if (_loading) return const Center(child: DotsLoadingIndicator());
 
     return RefreshIndicator(
+      color: AppColors.primary,
       onRefresh: _load,
-      child: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          _IncomeSummary(
-            total: _totalIncome,
-            orderCount: _filteredOrders.length,
-            periodLabel: _periodLabel,
-          ),
-          const SizedBox(height: 14),
-          _PeriodFilter(
-            period: _period,
-            periodLabel: _periodLabel,
-            onPeriodChanged: _changePeriod,
-            onSelectValue: _selectPeriodValue,
-          ),
-          const SizedBox(height: 20),
-          Row(
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          return ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: ShipperUi.pagePadding(constraints.maxWidth, bottom: 28),
             children: [
-              Expanded(
-                child: Text(
-                  'Đơn đã giao',
-                  style: Theme.of(context).textTheme.titleMedium,
+              ShipperConstrained(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _IncomeSummary(
+                      total: _totalIncome,
+                      orderCount: _filteredOrders.length,
+                      periodLabel: _periodLabel,
+                    ),
+                    const SizedBox(height: 14),
+                    _PeriodFilter(
+                      period: _period,
+                      periodLabel: _periodLabel,
+                      onPeriodChanged: _changePeriod,
+                      onSelectValue: _selectPeriodValue,
+                    ),
+                    const SizedBox(height: 22),
+                    ShipperSectionHeader(
+                      title: 'Đơn đã giao',
+                      subtitle: 'Chi tiết thu nhập và đối soát từng chuyến',
+                      countLabel: '${_filteredOrders.length} đơn',
+                    ),
+                    const SizedBox(height: 12),
+                    if (_error != null)
+                      ShipperEmptyStateCard(
+                        icon: Icons.error_outline_rounded,
+                        title: 'Không thể tải lịch sử đơn',
+                        message: _error!,
+                        accentColor: AppColors.error,
+                        actionLabel: 'Thử lại',
+                        onAction: _load,
+                      )
+                    else if (_filteredOrders.isEmpty)
+                      ShipperEmptyStateCard(
+                        icon: Icons.history_rounded,
+                        title: 'Chưa có đơn trong kỳ này',
+                        message: 'Không có đơn giao trong $_periodLabel.',
+                        actionLabel: 'Chọn thời gian khác',
+                        actionIcon: Icons.date_range_rounded,
+                        onAction: _selectPeriodValue,
+                      )
+                    else
+                      ..._filteredOrders.map(
+                        (order) => _DeliveredOrderCard(order: order),
+                      ),
+                  ],
                 ),
               ),
-              Text('${_filteredOrders.length} đơn'),
             ],
-          ),
-          const SizedBox(height: 12),
-          if (_error != null)
-            _MessageState(icon: Icons.error_outline_rounded, message: _error!)
-          else if (_filteredOrders.isEmpty)
-            _MessageState(
-              icon: Icons.history_rounded,
-              message: 'Không có đơn giao trong $_periodLabel',
-            )
-          else
-            ..._filteredOrders.map(
-              (order) => _DeliveredOrderCard(order: order),
-            ),
-        ],
+          );
+        },
       ),
     );
   }
@@ -193,62 +212,128 @@ class _PeriodFilter extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: AppColors.primary10,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.primary.withValues(alpha: .22)),
-      ),
+    final colors = Theme.of(context).colorScheme;
+
+    return ShipperSurfaceCard(
+      padding: const EdgeInsets.all(14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
+          Container(
+            padding: const EdgeInsets.all(4),
+            decoration: BoxDecoration(
+              color: colors.surfaceContainerHighest.withValues(alpha: 0.55),
+              borderRadius: BorderRadius.circular(14),
+            ),
             child: Row(
               children: _HistoryPeriod.values.map((value) {
-                return Padding(
-                  padding: const EdgeInsets.only(right: 7),
-                  child: ChoiceChip(
-                    selected: period == value,
-                    label: Text(_periodName(value)),
-                    onSelected: (_) => onPeriodChanged(value),
+                final selected = period == value;
+                return Expanded(
+                  child: GestureDetector(
+                    onTap: () => onPeriodChanged(value),
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 180),
+                      padding: const EdgeInsets.symmetric(
+                        vertical: 9,
+                        horizontal: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: selected
+                            ? AppColors.primary
+                            : Colors.transparent,
+                        borderRadius: BorderRadius.circular(10),
+                        boxShadow: selected
+                            ? [
+                                BoxShadow(
+                                  color: AppColors.primary.withValues(
+                                    alpha: 0.22,
+                                  ),
+                                  blurRadius: 8,
+                                  offset: const Offset(0, 2),
+                                ),
+                              ]
+                            : null,
+                      ),
+                      child: Text(
+                        _periodName(value),
+                        textAlign: TextAlign.center,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: selected
+                              ? Colors.white
+                              : colors.onSurfaceVariant,
+                          fontSize: 12.5,
+                          fontWeight: selected
+                              ? FontWeight.w700
+                              : FontWeight.w600,
+                        ),
+                      ),
+                    ),
                   ),
                 );
               }).toList(),
             ),
           ),
           const SizedBox(height: 10),
-          if (period == _HistoryPeriod.range)
-            OutlinedButton.icon(
-              onPressed: onSelectValue,
-              icon: const Icon(Icons.date_range_rounded),
-              label: Text(periodLabel),
-            )
-          else
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
-              decoration: BoxDecoration(
-                color: Theme.of(context).colorScheme.surface,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Row(
-                children: [
-                  const Icon(
-                    Icons.calendar_today_rounded,
-                    size: 18,
-                    color: AppColors.primary,
+          Material(
+            color: AppColors.primary.withValues(alpha: 0.08),
+            borderRadius: BorderRadius.circular(12),
+            child: InkWell(
+              onTap: onSelectValue,
+              borderRadius: BorderRadius.circular(12),
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 13,
+                  vertical: 11,
+                ),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: AppColors.primary.withValues(alpha: 0.2),
                   ),
-                  const SizedBox(width: 9),
-                  Expanded(
-                    child: Text(
-                      periodLabel,
-                      style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      period == _HistoryPeriod.range
+                          ? Icons.date_range_rounded
+                          : Icons.calendar_today_rounded,
+                      size: 18,
+                      color: AppColors.primary,
                     ),
-                  ),
-                ],
+                    const SizedBox(width: 9),
+                    Expanded(
+                      child: Text(
+                        periodLabel,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 13.5,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    const Text(
+                      'Đổi ngày',
+                      style: TextStyle(
+                        color: AppColors.primary,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 12.5,
+                      ),
+                    ),
+                    const SizedBox(width: 2),
+                    const Icon(
+                      Icons.chevron_right_rounded,
+                      size: 18,
+                      color: AppColors.primary,
+                    ),
+                  ],
+                ),
               ),
             ),
+          ),
         ],
       ),
     );
@@ -268,35 +353,120 @@ class _IncomeSummary extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        gradient: AppColors.primaryGradient,
-        borderRadius: BorderRadius.circular(20),
-      ),
+    final avgPerOrder = orderCount > 0 ? total / orderCount : 0.0;
+
+    return ShipperHeroBackdrop(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            'Tổng thu nhập đã ghi nhận',
-            style: TextStyle(color: Colors.white70),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            _money(total),
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 28,
-              fontWeight: FontWeight.bold,
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.18),
+              borderRadius: BorderRadius.circular(999),
+              border: Border.all(color: Colors.white.withValues(alpha: 0.24)),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(
+                  Icons.calendar_month_rounded,
+                  size: 14,
+                  color: Colors.white,
+                ),
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Text(
+                    periodLabel,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
-          const SizedBox(height: 8),
-          Text(
-            '$orderCount đơn giao thành công',
-            style: const TextStyle(color: Colors.white),
+          const SizedBox(height: 16),
+          const Text(
+            'Tổng thu nhập đã ghi nhận',
+            style: TextStyle(
+              color: Colors.white70,
+              fontSize: 13,
+              fontWeight: FontWeight.w500,
+            ),
           ),
           const SizedBox(height: 4),
-          Text(periodLabel, style: const TextStyle(color: Colors.white70)),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              ShipperUi.formatMoney(total),
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 32,
+                fontWeight: FontWeight.w800,
+                letterSpacing: -0.6,
+                fontFeatures: [FontFeature.tabularFigures()],
+              ),
+            ),
+          ),
+          const SizedBox(height: 14),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              _HeroChip(
+                icon: Icons.check_circle_outline_rounded,
+                label: '$orderCount đơn thành công',
+              ),
+              _HeroChip(
+                icon: Icons.trending_up_rounded,
+                label: 'TB ${ShipperUi.formatMoney(avgPerOrder)}/đơn',
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _HeroChip extends StatelessWidget {
+  const _HeroChip({required this.icon, required this.label});
+
+  final IconData icon;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+      decoration: BoxDecoration(
+        color: Colors.black.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 15, color: Colors.white),
+          const SizedBox(width: 6),
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+                fontFeatures: [FontFeature.tabularFigures()],
+              ),
+            ),
+          ),
         ],
       ),
     );
@@ -310,111 +480,118 @@ class _DeliveredOrderCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Card(
-      margin: const EdgeInsets.only(bottom: 12),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    '${order['ma_van_don'] ?? ''}',
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                ),
-                Text(
-                  _money(order['tien_shipper']),
-                  style: const TextStyle(
-                    color: AppColors.primary,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 17,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            _line(Icons.my_location_rounded, '${order['nguoi_gui_dia_chi']}'),
-            _line(Icons.flag_rounded, '${order['nguoi_nhan_dia_chi']}'),
-            if (_parseDate(order['ngay_giao_hang']) case final date?)
-              _line(
-                Icons.schedule_rounded,
-                'Giao lúc ${_formatDateTime(date)}',
-              ),
-            const Divider(height: 22),
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    'Sàn ${_percent(order['phan_tram_san'])}: '
-                    '${_money(order['tien_san'])}',
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                ),
-                Text(
-                  order['trang_thai_thanh_toan'] == 'DA_THANH_TOAN'
-                      ? 'Đã thanh toán'
-                      : 'Chưa thanh toán',
-                  style: TextStyle(
-                    color: order['trang_thai_thanh_toan'] == 'DA_THANH_TOAN'
-                        ? AppColors.success
-                        : AppColors.warning,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+    final colors = Theme.of(context).colorScheme;
+    final deliveredDate = _parseDate(order['ngay_giao_hang']);
+    final isPaid = order['trang_thai_thanh_toan'] == 'DA_THANH_TOAN';
 
-  Widget _line(IconData icon, String text) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 7),
-      child: Row(
+    return ShipperSurfaceCard(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(16),
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, size: 18, color: AppColors.textSecondary),
-          const SizedBox(width: 8),
-          Expanded(child: Text(text)),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '${order['ma_van_don'] ?? ''}',
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 15.5,
+                        letterSpacing: -0.2,
+                      ),
+                    ),
+                    if (deliveredDate != null) ...[
+                      const SizedBox(height: 4),
+                      Row(
+                        children: [
+                          Icon(
+                            Icons.schedule_rounded,
+                            size: 14,
+                            color: colors.onSurfaceVariant,
+                          ),
+                          const SizedBox(width: 5),
+                          Expanded(
+                            child: Text(
+                              'Giao lúc ${_formatDateTime(deliveredDate)}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: colors.onSurfaceVariant,
+                                fontSize: 12.5,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(width: 10),
+              Text(
+                '+${ShipperUi.formatMoney(order['tien_shipper'])}',
+                style: const TextStyle(
+                  color: AppColors.primary,
+                  fontWeight: FontWeight.w800,
+                  fontSize: 17,
+                  fontFeatures: [FontFeature.tabularFigures()],
+                ),
+              ),
+            ],
+          ),
+          Divider(
+            height: 22,
+            color: colors.outlineVariant.withValues(alpha: 0.55),
+          ),
+          ShipperRouteTimeline(
+            compact: true,
+            pickupTitle: 'Điểm lấy hàng',
+            pickupAddress: '${order['nguoi_gui_dia_chi'] ?? ''}',
+            dropoffTitle: 'Điểm giao hàng',
+            dropoffAddress: '${order['nguoi_nhan_dia_chi'] ?? ''}',
+          ),
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+            decoration: BoxDecoration(
+              color: colors.surfaceContainerHighest.withValues(alpha: 0.45),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Phí sàn ${_percent(order['phan_tram_san'])}: '
+                    '${ShipperUi.formatMoney(order['tien_san'])}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: colors.onSurfaceVariant,
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                ShipperStatusPill(
+                  label: isPaid ? 'Đã thanh toán' : 'Chưa thanh toán',
+                  color: isPaid ? AppColors.success : AppColors.warning,
+                  icon: isPaid
+                      ? Icons.check_circle_rounded
+                      : Icons.schedule_rounded,
+                ),
+              ],
+            ),
+          ),
         ],
       ),
     );
   }
-}
-
-class _MessageState extends StatelessWidget {
-  const _MessageState({required this.icon, required this.message});
-
-  final IconData icon;
-  final String message;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 48),
-      child: Column(
-        children: [
-          Icon(icon, size: 48, color: AppColors.textDisabled),
-          const SizedBox(height: 10),
-          Text(message, textAlign: TextAlign.center),
-        ],
-      ),
-    );
-  }
-}
-
-String _money(dynamic value) {
-  final number = (value as num?)?.round() ?? 0;
-  final formatted = number.toString().replaceAllMapped(
-    RegExp(r'(\d)(?=(\d{3})+(?!\d))'),
-    (match) => '${match[1]}.',
-  );
-  return '$formattedđ';
 }
 
 String _percent(dynamic value) {
