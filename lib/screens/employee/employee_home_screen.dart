@@ -19,9 +19,10 @@ class _EmployeeHomeScreenState extends State<EmployeeHomeScreen> {
   final _service = WarehouseEmployeeService();
   int _tab = 0;
   bool _loading = true;
+  bool _quickSaving = false;
   String? _error;
   Map<String, dynamic> _overview = {};
-  List<Map<String, dynamic>> _orders = [];
+  List<Map<String, dynamic>> _activities = [];
 
   @override
   void initState() {
@@ -35,14 +36,13 @@ class _EmployeeHomeScreenState extends State<EmployeeHomeScreen> {
       _error = null;
     });
     try {
-      final values = await Future.wait([
-        _service.overview(),
-        _service.assignedOrders(),
-      ]);
+      final overview = await _service.overview();
+      final staffId = (overview['nhan_vien_id'] as num?)?.toInt();
+      final activities = await _service.activityHistory(staffId: staffId);
       if (!mounted) return;
       setState(() {
-        _overview = values[0] as Map<String, dynamic>;
-        _orders = values[1] as List<Map<String, dynamic>>;
+        _overview = overview;
+        _activities = activities;
       });
     } on WarehouseEmployeeException catch (error) {
       if (mounted) setState(() => _error = error.message);
@@ -56,7 +56,7 @@ class _EmployeeHomeScreenState extends State<EmployeeHomeScreen> {
     appBar: AppBar(
       title: Text(switch (_tab) {
         0 => 'Tổng quan công việc',
-        1 => 'Đơn hàng tại kho',
+        1 => 'Lịch sử thao tác',
         2 => 'Quét hàng theo chuyến',
         _ => 'Tài khoản',
       }),
@@ -68,9 +68,27 @@ class _EmployeeHomeScreenState extends State<EmployeeHomeScreen> {
         : IndexedStack(
             index: _tab,
             children: [
-              _Dashboard(data: _overview, orders: _orders, onRefresh: _load),
-              _OrderList(orders: _orders, onRefresh: _load),
-              _TripScanner(service: _service, onChanged: _load),
+              _Dashboard(
+                service: _service,
+                data: _overview,
+                saving: _quickSaving,
+                onRefresh: _load,
+                onDataChanged: _refreshSilent,
+                onQuickScanReceive: _quickScanReceive,
+                onQuickManualReceive: _quickManualReceive,
+                onOpenTripScanner: () => setState(() => _tab = 2),
+              ),
+              _ActivityHistoryTab(
+                activities: _activities,
+                onRefresh: _refreshSilent,
+              ),
+              _TripScanner(
+                service: _service,
+                staffId: (_overview['nhan_vien_id'] as num?)?.toInt(),
+                warehouseId: (_overview['kho_id'] as num?)?.toInt(),
+                onChanged: _load,
+                onActivityLogged: _refreshSilent,
+              ),
               _Account(
                 data: _overview,
                 onRefresh: _load,
@@ -80,7 +98,12 @@ class _EmployeeHomeScreenState extends State<EmployeeHomeScreen> {
           ),
     bottomNavigationBar: NavigationBar(
       selectedIndex: _tab,
-      onDestinationSelected: (value) => setState(() => _tab = value),
+      onDestinationSelected: (value) {
+        setState(() => _tab = value);
+        if (value == 1) {
+          _refreshSilent();
+        }
+      },
       destinations: const [
         NavigationDestination(
           icon: Icon(Icons.dashboard_outlined),
@@ -88,9 +111,9 @@ class _EmployeeHomeScreenState extends State<EmployeeHomeScreen> {
           label: 'Tổng quan',
         ),
         NavigationDestination(
-          icon: Icon(Icons.inventory_2_outlined),
-          selectedIcon: Icon(Icons.inventory_2),
-          label: 'Đơn hàng',
+          icon: Icon(Icons.history_outlined),
+          selectedIcon: Icon(Icons.history_rounded),
+          label: 'Lịch sử',
         ),
         NavigationDestination(
           icon: Icon(Icons.qr_code_scanner),
@@ -106,6 +129,64 @@ class _EmployeeHomeScreenState extends State<EmployeeHomeScreen> {
     ),
   );
 
+  Future<void> _refreshSilent() async {
+    try {
+      final overview = await _service.overview();
+      final staffId = (overview['nhan_vien_id'] as num?)?.toInt();
+      final activities = await _service.activityHistory(staffId: staffId);
+      if (!mounted) return;
+      setState(() {
+        _overview = overview;
+        _activities = activities;
+      });
+    } on WarehouseEmployeeException {
+      // Bỏ qua lỗi làm mới nền.
+    }
+  }
+
+  Future<void> _submitQuickReceive(String code) async {
+    setState(() => _quickSaving = true);
+    try {
+      await _service.receiveParcel(code);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Đã nhập kiện hàng vào kho')),
+      );
+      await _load();
+    } on WarehouseEmployeeException catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(error.message),
+            backgroundColor: AppColors.error,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _quickSaving = false);
+    }
+  }
+
+  Future<void> _quickScanReceive() async {
+    final code = await Navigator.of(context).push<String>(
+      MaterialPageRoute(builder: (_) => const _WarehouseQrScanner()),
+    );
+    if (code == null || !mounted) return;
+    await _submitQuickReceive(code);
+  }
+
+  Future<void> _quickManualReceive() async {
+    final code = await showDialog<String>(
+      context: context,
+      builder: (_) => const _ManualParcelCodeDialog(
+        title: 'Nhập bằng mã',
+        helperText: 'Nhập mã vận đơn (ví dụ: VEX...) hoặc mã QR của kiện hàng.',
+      ),
+    );
+    if (code == null || !mounted) return;
+    await _submitQuickReceive(code);
+  }
+
   Future<void> _logout() async {
     await CustomerAuthService().logout();
     if (!mounted) return;
@@ -117,10 +198,19 @@ class _EmployeeHomeScreenState extends State<EmployeeHomeScreen> {
 }
 
 class _TripScanner extends StatefulWidget {
-  const _TripScanner({required this.service, required this.onChanged});
+  const _TripScanner({
+    required this.service,
+    required this.staffId,
+    required this.warehouseId,
+    required this.onChanged,
+    required this.onActivityLogged,
+  });
 
   final WarehouseEmployeeService service;
+  final int? staffId;
+  final int? warehouseId;
   final Future<void> Function() onChanged;
+  final Future<void> Function() onActivityLogged;
 
   @override
   State<_TripScanner> createState() => _TripScannerState();
@@ -293,10 +383,15 @@ class _TripScannerState extends State<_TripScanner> {
   Future<void> _submitTripParcel(String code) async {
     setState(() => _saving = true);
     try {
+      final trip = _selectedTrip;
       final result = await widget.service.scanParcel(
         tripId: _tripId!,
         code: code,
         action: _action,
+        staffId: widget.staffId,
+        warehouseId: widget.warehouseId,
+        tripCode: trip?['ma_chuyen']?.toString(),
+        plate: trip?['bien_so_xe']?.toString(),
       );
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -309,6 +404,7 @@ class _TripScannerState extends State<_TripScanner> {
         ),
       );
       await _findVehicle(notifyWhenEmpty: false);
+      await widget.onActivityLogged();
     } on WarehouseEmployeeException catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -469,6 +565,7 @@ class _TripScannerState extends State<_TripScanner> {
         const SnackBar(content: Text('Đã niêm phong xe thành công')),
       );
       await _findVehicle(notifyWhenEmpty: false);
+      await widget.onActivityLogged();
     } on WarehouseEmployeeException catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -534,6 +631,7 @@ class _TripScannerState extends State<_TripScanner> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Đã mở niêm phong, có thể dỡ kiện')),
       );
+      await widget.onActivityLogged();
     } on WarehouseEmployeeException catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -1560,256 +1658,1877 @@ class _ManualParcelCodeDialogState extends State<_ManualParcelCodeDialog> {
   );
 }
 
-class _Dashboard extends StatelessWidget {
+class _Dashboard extends StatefulWidget {
   const _Dashboard({
+    required this.service,
     required this.data,
-    required this.orders,
+    required this.saving,
     required this.onRefresh,
+    required this.onDataChanged,
+    required this.onQuickScanReceive,
+    required this.onQuickManualReceive,
+    required this.onOpenTripScanner,
   });
+
+  final WarehouseEmployeeService service;
   final Map<String, dynamic> data;
-  final List<Map<String, dynamic>> orders;
+  final bool saving;
   final Future<void> Function() onRefresh;
+  final Future<void> Function() onDataChanged;
+  final Future<void> Function() onQuickScanReceive;
+  final Future<void> Function() onQuickManualReceive;
+  final VoidCallback onOpenTripScanner;
+
+  @override
+  State<_Dashboard> createState() => _DashboardState();
+}
+
+class _DashboardState extends State<_Dashboard> {
+  bool _inspecting = false;
+  bool _removing = false;
+  String? _lastCode;
+  Map<String, dynamic>? _inspected;
+
+  int? get _warehouseId => (widget.data['kho_id'] as num?)?.toInt();
+  int? get _staffId => (widget.data['nhan_vien_id'] as num?)?.toInt();
+
+  Future<void> _inspectByCode(String code) async {
+    final trimmed = code.trim();
+    if (trimmed.isEmpty) return;
+    setState(() {
+      _inspecting = true;
+      _lastCode = trimmed;
+    });
+    try {
+      final result = await widget.service.inspectParcel(
+        trimmed,
+        warehouseId: _warehouseId,
+      );
+      if (!mounted) return;
+      setState(() => _inspected = result);
+    } on WarehouseEmployeeException catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(error.message),
+            backgroundColor: AppColors.error,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _inspecting = false);
+    }
+  }
+
+  Future<void> _scanToInspect() async {
+    final code = await Navigator.of(context).push<String>(
+      MaterialPageRoute(builder: (_) => const _WarehouseQrScanner()),
+    );
+    if (code == null || !mounted) return;
+    await _inspectByCode(code);
+  }
+
+  Future<void> _manualToInspect() async {
+    final code = await showDialog<String>(
+      context: context,
+      builder: (_) => const _ManualParcelCodeDialog(
+        title: 'Kiểm tra trạng thái kiện',
+        helperText: 'Nhập mã vận đơn (ví dụ: VEX...) hoặc mã QR cần kiểm tra.',
+      ),
+    );
+    if (code == null || !mounted) return;
+    await _inspectByCode(code);
+  }
+
+  Future<void> _removeFromTrip() async {
+    final inspected = _inspected;
+    if (inspected == null) return;
+    final order = Map<String, dynamic>.from(
+      (inspected['don_hang'] as Map?) ?? const {},
+    );
+    final trip = inspected['chuyen_xe_hien_tai'] == null
+        ? null
+        : Map<String, dynamic>.from(inspected['chuyen_xe_hien_tai'] as Map);
+    final orderId = (order['id'] as num?)?.toInt();
+    final tripId = (trip?['chuyen_xe_id'] as num?)?.toInt();
+    if (orderId == null || tripId == null) return;
+
+    final reason = await showDialog<String>(
+      context: context,
+      builder: (_) => _RemoveFromTripDialog(
+        orderCode: '${order['ma_van_don'] ?? ''}',
+        tripCode: '${trip?['ma_chuyen'] ?? ''}',
+        plate: '${trip?['bien_so_xe'] ?? ''}',
+      ),
+    );
+    if (reason == null || !mounted) return;
+
+    setState(() => _removing = true);
+    try {
+      await widget.service.removeParcelFromTrip(
+        orderId: orderId,
+        tripId: tripId,
+        warehouseId: _warehouseId,
+        staffId: _staffId,
+        reason: reason,
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Đã gỡ kiện ${order['ma_van_don']} khỏi chuyến ${trip?['ma_chuyen'] ?? ''}',
+          ),
+        ),
+      );
+      final lookupCode = _lastCode ?? '${order['ma_van_don'] ?? ''}';
+      if (lookupCode.isNotEmpty) {
+        await _inspectByCode(lookupCode);
+      }
+      await widget.onDataChanged();
+    } on WarehouseEmployeeException catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(error.message),
+            backgroundColor: AppColors.error,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _removing = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final columns = constraints.maxWidth >= 900
-            ? 3
-            : constraints.maxWidth >= 560
-            ? 2
-            : 1;
-        return RefreshIndicator(
-          onRefresh: onRefresh,
-          child: ListView(
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final data = widget.data;
+    final staffName = '${data['ho_ten'] ?? 'Nhân viên kho'}'.trim();
+    final warehouseName = '${data['ten_kho'] ?? 'Kho làm việc'}'.trim();
+    final warehouseCode = '${data['ma_kho'] ?? ''}'.trim();
+    final warehouseLevel = data['cap_kho'];
+    final busy = widget.saving || _inspecting || _removing;
+
+    return RefreshIndicator(
+      onRefresh: widget.onRefresh,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final horizontalPadding = constraints.maxWidth >= 900 ? 32.0 : 16.0;
+          return ListView(
             physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.all(16),
-          children: [
-            Container(
-              padding: const EdgeInsets.all(22),
-              decoration: BoxDecoration(
-                gradient: AppColors.primaryGradient,
-                borderRadius: BorderRadius.circular(22),
-              ),
-              child: Row(
-                children: [
-                  const CircleAvatar(
-                    radius: 30,
-                    backgroundColor: Colors.white,
-                    child: Icon(
-                      Icons.warehouse,
-                      size: 34,
-                      color: AppColors.primary,
-                    ),
-                  ),
-                  const SizedBox(width: 16),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          '${data['ho_ten'] ?? ''}',
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 22,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                        const SizedBox(height: 3),
-                        Text(
-                          '${data['ten_kho'] ?? ''} • Kho cấp ${data['cap_kho'] ?? ''}',
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 16,
-                          ),
-                        ),
-                        Text(
-                          '${data['ma_kho'] ?? ''}',
-                          style: const TextStyle(color: Colors.white70),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
+            padding: EdgeInsets.fromLTRB(
+              horizontalPadding,
+              18,
+              horizontalPadding,
+              32,
             ),
-            const SizedBox(height: 20),
-            Text(
-              'Công việc hôm nay',
-              style: Theme.of(
-                context,
-              ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
-            ),
-            const SizedBox(height: 12),
-            GridView.count(
-              crossAxisCount: columns,
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              childAspectRatio: columns == 1 ? 3.2 : 1.8,
-              crossAxisSpacing: 12,
-              mainAxisSpacing: 12,
-              children: [
-                _Metric(
-                  value: data['don_tai_kho'],
-                  label: 'Đơn đang tại kho',
-                  icon: Icons.inventory_2_outlined,
-                  color: AppColors.info,
-                ),
-                _Metric(
-                  value: data['cho_xu_ly'],
-                  label: 'Đơn chờ xử lý',
-                  icon: Icons.pending_actions,
-                  color: AppColors.warning,
-                ),
-                _Metric(
-                  value: data['da_xu_ly_hom_nay'],
-                  label: 'Đã xử lý hôm nay',
-                  icon: Icons.task_alt,
-                  color: AppColors.success,
-                ),
-              ],
-            ),
-            const SizedBox(height: 22),
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    'Cần xử lý gần đây',
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ),
-                Text(
-                  '${orders.length} đơn',
-                  style: TextStyle(color: colorScheme.primary),
-                ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            if (orders.isEmpty)
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(28),
+            children: [
+              Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 760),
                   child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Icon(
-                        Icons.inbox_outlined,
-                        size: 42,
-                        color: colorScheme.outline,
+                      // Hero Warehouse Card
+                      Container(
+                        decoration: BoxDecoration(
+                          gradient: AppColors.primaryGradient,
+                          borderRadius: BorderRadius.circular(24),
+                          boxShadow: [
+                            BoxShadow(
+                              color: AppColors.primaryShadow,
+                              blurRadius: 22,
+                              offset: const Offset(0, 10),
+                            ),
+                          ],
+                        ),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(24),
+                          child: Stack(
+                            children: [
+                              Positioned(
+                                right: -36,
+                                top: -36,
+                                child: Container(
+                                  width: 148,
+                                  height: 148,
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    color: Colors.white.withValues(alpha: 0.12),
+                                  ),
+                                ),
+                              ),
+                              Padding(
+                                padding: const EdgeInsets.all(22),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Row(
+                                      children: [
+                                        Container(
+                                          width: 56,
+                                          height: 56,
+                                          decoration: BoxDecoration(
+                                            color: Colors.white.withValues(
+                                              alpha: 0.22,
+                                            ),
+                                            borderRadius: BorderRadius.circular(
+                                              16,
+                                            ),
+                                          ),
+                                          child: const Icon(
+                                            Icons.warehouse_rounded,
+                                            color: Colors.white,
+                                            size: 30,
+                                          ),
+                                        ),
+                                        const SizedBox(width: 14),
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              Text(
+                                                staffName.isEmpty
+                                                    ? 'Nhân viên kho'
+                                                    : staffName,
+                                                style: theme
+                                                    .textTheme
+                                                    .titleLarge
+                                                    ?.copyWith(
+                                                      color: Colors.white,
+                                                      fontWeight:
+                                                          FontWeight.w800,
+                                                    ),
+                                              ),
+                                              const SizedBox(height: 3),
+                                              Text(
+                                                warehouseName,
+                                                style: TextStyle(
+                                                  color: Colors.white
+                                                      .withValues(alpha: 0.92),
+                                                  fontSize: 14.5,
+                                                  fontWeight: FontWeight.w600,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 14),
+                                    Wrap(
+                                      spacing: 8,
+                                      runSpacing: 6,
+                                      children: [
+                                        if (warehouseCode.isNotEmpty)
+                                          _AccountHeroChip(
+                                            icon: Icons.qr_code_2_rounded,
+                                            label: warehouseCode,
+                                          ),
+                                        if (warehouseLevel != null)
+                                          _AccountHeroChip(
+                                            icon: Icons.layers_outlined,
+                                            label: 'Kho cấp $warehouseLevel',
+                                          ),
+                                        const _AccountHeroChip(
+                                          icon: Icons.swap_horiz_rounded,
+                                          label: 'Xuất / Nhập kho',
+                                        ),
+                                      ],
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
                       ),
-                      const SizedBox(height: 8),
-                      const Text('Hiện không có đơn cần xử lý'),
+                      const SizedBox(height: 22),
+
+                      // Kiểm tra trạng thái kiện & gỡ kiện rớt lại khỏi xe
+                      Text(
+                        'Kiểm tra trạng thái kiện',
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Container(
+                        padding: const EdgeInsets.all(16),
+                        decoration: BoxDecoration(
+                          color: colors.surfaceContainerLow,
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(color: colors.outlineVariant),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Row(
+                              children: [
+                                Container(
+                                  width: 42,
+                                  height: 42,
+                                  decoration: BoxDecoration(
+                                    color: AppColors.primary10,
+                                    borderRadius: BorderRadius.circular(13),
+                                  ),
+                                  child: const Icon(
+                                    Icons.fact_check_outlined,
+                                    color: AppColors.primary,
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      const Text(
+                                        'Tra cứu kiện & gỡ khỏi chuyến xe',
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.w800,
+                                          fontSize: 14.5,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        'Xem kiện đang ở kho hay gắn trên chuyến nào; gỡ lại về kho nếu kiện rớt lại.',
+                                        style: TextStyle(
+                                          fontSize: 12.5,
+                                          color: colors.onSurfaceVariant,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 14),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: SizedBox(
+                                    height: 46,
+                                    child: FilledButton.icon(
+                                      onPressed: busy ? null : _scanToInspect,
+                                      icon: _inspecting
+                                          ? const SizedBox.square(
+                                              dimension: 16,
+                                              child: CircularProgressIndicator(
+                                                strokeWidth: 2,
+                                                color: Colors.white,
+                                              ),
+                                            )
+                                          : const Icon(
+                                              Icons.qr_code_scanner_rounded,
+                                              size: 19,
+                                            ),
+                                      label: const Text(
+                                        'Quét kiểm tra',
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: SizedBox(
+                                    height: 46,
+                                    child: OutlinedButton.icon(
+                                      onPressed: busy ? null : _manualToInspect,
+                                      icon: const Icon(
+                                        Icons.keyboard_alt_outlined,
+                                        size: 19,
+                                      ),
+                                      label: const Text(
+                                        'Nhập bằng mã',
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            if (_inspected != null) ...[
+                              const SizedBox(height: 14),
+                              _ParcelInspectResultCard(
+                                result: _inspected!,
+                                removing: _removing,
+                                onRemoveFromTrip: _removeFromTrip,
+                                onClose: () =>
+                                    setState(() => _inspected = null),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 22),
+
+                      // Thao tác xuất / nhập kho
+                      Text(
+                        'Thao tác xuất / nhập kho',
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      _WarehouseQuickActionCard(
+                        icon: Icons.qr_code_scanner_rounded,
+                        iconColor: Colors.white,
+                        iconBackground: AppColors.primary,
+                        title: 'Quét mã nhập kho',
+                        subtitle:
+                            'Quét QR hoặc Code 128 để nhận kiện hàng vào kho',
+                        highlighted: true,
+                        busy: widget.saving,
+                        onTap: busy ? null : widget.onQuickScanReceive,
+                      ),
+                      const SizedBox(height: 10),
+                      _WarehouseQuickActionCard(
+                        icon: Icons.keyboard_alt_outlined,
+                        iconColor: AppColors.info,
+                        iconBackground: AppColors.info.withValues(alpha: 0.12),
+                        title: 'Nhập kiện bằng mã',
+                        subtitle: 'Nhập trực tiếp mã vận đơn hoặc mã QR kiện',
+                        busy: widget.saving,
+                        onTap: busy ? null : widget.onQuickManualReceive,
+                      ),
+                      const SizedBox(height: 10),
+                      _WarehouseQuickActionCard(
+                        icon: Icons.local_shipping_rounded,
+                        iconColor: AppColors.warning,
+                        iconBackground: AppColors.warning.withValues(
+                          alpha: 0.14,
+                        ),
+                        title: 'Xuất / Dỡ theo chuyến xe',
+                        subtitle:
+                            'Kiểm tra biển số xe, xếp kiện lên xe, dỡ hàng & niêm phong',
+                        onTap: busy ? null : widget.onOpenTripScanner,
+                      ),
                     ],
                   ),
                 ),
-              )
-            else
-              ...orders.take(5).map((order) => _OrderCard(order: order)),
-          ],
-        ),
-        );
-      },
+              ),
+            ],
+          );
+        },
+      ),
     );
   }
 }
 
-class _Metric extends StatelessWidget {
-  const _Metric({
-    required this.value,
-    required this.label,
-    required this.icon,
-    required this.color,
+class _ParcelInspectResultCard extends StatelessWidget {
+  const _ParcelInspectResultCard({
+    required this.result,
+    required this.removing,
+    required this.onRemoveFromTrip,
+    required this.onClose,
   });
-  final dynamic value;
-  final String label;
-  final IconData icon;
-  final Color color;
+
+  final Map<String, dynamic> result;
+  final bool removing;
+  final VoidCallback onRemoveFromTrip;
+  final VoidCallback onClose;
+
+  String _orderStatusLabel(String status) => switch (status) {
+    'CHO_LAY_HANG' => 'Chờ lấy hàng',
+    'DA_LAY_HANG' => 'Đã lấy hàng • Đang về kho',
+    'DEN_KHO_TRUNG_CHUYEN' => 'Tại kho trung chuyển',
+    'DANG_VAN_CHUYEN' => 'Đang vận chuyển',
+    'DEN_KHO_DICH' => 'Tại kho đích',
+    'DANG_GIAO_HANG' => 'Đang giao hàng',
+    'DA_GIAO' => 'Đã giao thành công',
+    'HOAN_HANG' => 'Hoàn hàng',
+    'DA_HUY' => 'Đã hủy',
+    _ => status,
+  };
+
+  Color _orderStatusColor(String status) => switch (status) {
+    'DA_GIAO' => AppColors.success,
+    'DEN_KHO_TRUNG_CHUYEN' || 'DEN_KHO_DICH' => AppColors.primary,
+    'DANG_VAN_CHUYEN' || 'DANG_GIAO_HANG' => AppColors.info,
+    'DA_HUY' || 'HOAN_HANG' => AppColors.error,
+    _ => AppColors.warning,
+  };
+
+  String _tripStatusLabel(String status) => switch (status) {
+    'CHO_KHOI_HANH' => 'Chờ khởi hành',
+    'DANG_XEP_HANG' => 'Đang xếp hàng',
+    'DANG_DI' => 'Xe đang di chuyển',
+    'DA_DEN' => 'Xe đã đến kho',
+    'DA_HOAN_THANH' => 'Đã hoàn thành',
+    _ => status,
+  };
+
+  String _parcelOnTripLabel(String status, bool unloaded) {
+    if (unloaded || status == 'DA_DO_HANG') return 'Đã quét dỡ nhập kho';
+    return switch (status) {
+      'DA_XEP_HANG' => 'Đã quét xếp lên xe',
+      'DANG_VAN_CHUYEN' => 'Đang gắn trên xe đang chạy',
+      _ => status,
+    };
+  }
+
+  String _formatTime(dynamic raw) {
+    final parsed = DateTime.tryParse('${raw ?? ''}')?.toLocal();
+    if (parsed == null) return '';
+    String two(int n) => n.toString().padLeft(2, '0');
+    return '${two(parsed.day)}/${two(parsed.month)} ${two(parsed.hour)}:${two(parsed.minute)}';
+  }
+
   @override
-  Widget build(BuildContext context) => Card(
-    child: Padding(
-      padding: const EdgeInsets.all(18),
-      child: Row(
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final order = Map<String, dynamic>.from(
+      (result['don_hang'] as Map?) ?? const {},
+    );
+    final trip = result['chuyen_xe_hien_tai'] == null
+        ? null
+        : Map<String, dynamic>.from(result['chuyen_xe_hien_tai'] as Map);
+    final canRemove = result['co_the_go_khoi_xe'] == true;
+    final cannotRemoveReason = result['ly_do_khong_the_go']?.toString();
+    final logs = List<Map<String, dynamic>>.from(
+      ((result['nhat_ky_gan_day'] as List?) ?? const []).map(
+        (e) => Map<String, dynamic>.from(e as Map),
+      ),
+    );
+
+    final orderCode = '${order['ma_van_don'] ?? ''}';
+    final status = '${order['trang_thai'] ?? ''}';
+    final statusColor = _orderStatusColor(status);
+    final weight = order['can_nang'] ?? 0;
+    final atThisWarehouse = order['o_tai_kho_nay'] == true;
+    final currentWarehouse =
+        '${order['ten_kho_hien_tai'] ?? 'Chưa xác định kho'}';
+    final routeText =
+        '${order['ten_kho_gui'] ?? '—'} → ${order['ten_kho_dich'] ?? '—'}';
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: colors.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: trip != null
+              ? AppColors.warning.withValues(alpha: 0.6)
+              : AppColors.primary.withValues(alpha: 0.4),
+          width: 1.3,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          CircleAvatar(
-            backgroundColor: color.withValues(alpha: .12),
-            child: Icon(icon, color: color),
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      orderCode,
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 9,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: statusColor.withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Text(
+                            _orderStatusLabel(status),
+                            style: TextStyle(
+                              color: statusColor,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 9,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: colors.surfaceContainerHighest,
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Text(
+                            '$weight kg',
+                            style: TextStyle(
+                              color: colors.onSurfaceVariant,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              IconButton(
+                tooltip: 'Đóng kết quả',
+                onPressed: onClose,
+                icon: const Icon(Icons.close_rounded, size: 20),
+              ),
+            ],
           ),
-          const SizedBox(width: 14),
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: colors.surfaceContainerLow,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Icon(
+                      Icons.warehouse_outlined,
+                      size: 17,
+                      color: atThisWarehouse
+                          ? AppColors.success
+                          : colors.onSurfaceVariant,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Kho hiện tại: $currentWarehouse',
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 13,
+                        ),
+                      ),
+                    ),
+                    if (atThisWarehouse)
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 3,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.success.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: const Text(
+                          'Tại kho này',
+                          style: TextStyle(
+                            color: AppColors.success,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Row(
+                  children: [
+                    Icon(
+                      Icons.alt_route_rounded,
+                      size: 17,
+                      color: colors.onSurfaceVariant,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Tuyến kho: $routeText',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          if (trip == null)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: AppColors.success.withValues(alpha: 0.09),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: AppColors.success.withValues(alpha: 0.25),
+                ),
+              ),
+              child: const Row(
+                children: [
+                  Icon(
+                    Icons.check_circle_outline_rounded,
+                    color: AppColors.success,
+                    size: 19,
+                  ),
+                  SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Kiện chưa gắn trên chuyến xe nào, có thể xếp lên chuyến mới.',
+                      style: TextStyle(
+                        color: AppColors.success,
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            )
+          else
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: AppColors.warning.withValues(alpha: 0.1),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(
+                  color: AppColors.warning.withValues(alpha: 0.45),
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      const Icon(
+                        Icons.local_shipping_rounded,
+                        color: AppColors.warning,
+                        size: 20,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Đang gắn chuyến ${trip['ma_chuyen'] ?? ''}'
+                          '${trip['bien_so_xe'] == null ? '' : ' • ${trip['bien_so_xe']}'}',
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w800,
+                            fontSize: 13.5,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    'Chặng: ${trip['ten_kho_di'] ?? '—'} → ${trip['ten_kho_den'] ?? '—'}',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      color: colors.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 4,
+                    children: [
+                      Text(
+                        'Chuyến: ${_tripStatusLabel('${trip['trang_thai_chuyen'] ?? ''}')}',
+                        style: const TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      Text(
+                        '• ${_parcelOnTripLabel('${trip['trang_thai_kien_tren_chuyen'] ?? ''}', trip['da_quet_nhap_kho'] == true)}',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          color: colors.onSurfaceVariant,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      if (trip['da_niem_phong'] == true)
+                        const Text(
+                          '• Xe đã niêm phong',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            color: AppColors.error,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                    ],
+                  ),
+                  if (canRemove) ...[
+                    const SizedBox(height: 12),
+                    SizedBox(
+                      height: 44,
+                      child: FilledButton.icon(
+                        onPressed: removing ? null : onRemoveFromTrip,
+                        style: FilledButton.styleFrom(
+                          backgroundColor: AppColors.error,
+                          foregroundColor: Colors.white,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                        icon: removing
+                            ? const SizedBox.square(
+                                dimension: 16,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: Colors.white,
+                                ),
+                              )
+                            : const Icon(
+                                Icons.remove_circle_outline_rounded,
+                                size: 19,
+                              ),
+                        label: Text(
+                          removing
+                              ? 'Đang gỡ kiện...'
+                              : 'Gỡ kiện khỏi chuyến xe',
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                    ),
+                  ] else if (cannotRemoveReason != null &&
+                      cannotRemoveReason.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      cannotRemoveReason,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: colors.onSurfaceVariant,
+                        fontStyle: FontStyle.italic,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          if (logs.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Text(
+              'Lịch sử thao tác gần nhất',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w800,
+                color: colors.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 6),
+            ...logs.take(3).map(
+              (log) => Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      margin: const EdgeInsets.only(top: 5),
+                      width: 6,
+                      height: 6,
+                      decoration: const BoxDecoration(
+                        color: AppColors.primary,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '${log['hanh_dong'] ?? ''}',
+                            style: const TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          if ('${log['ghi_chu'] ?? ''}'.trim().isNotEmpty)
+                            Text(
+                              '${log['ghi_chu']}',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: colors.onSurfaceVariant,
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      _formatTime(log['thoi_gian']),
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _RemoveFromTripDialog extends StatefulWidget {
+  const _RemoveFromTripDialog({
+    required this.orderCode,
+    required this.tripCode,
+    required this.plate,
+  });
+
+  final String orderCode;
+  final String tripCode;
+  final String plate;
+
+  @override
+  State<_RemoveFromTripDialog> createState() => _RemoveFromTripDialogState();
+}
+
+class _RemoveFromTripDialogState extends State<_RemoveFromTripDialog> {
+  static const _quickReasons = [
+    'Kiện rớt lại tại kho',
+    'Quét nhầm lên xe',
+    'Giữ lại để phân chuyến khác',
+  ];
+
+  final _controller = TextEditingController(text: _quickReasons.first);
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Gỡ kiện khỏi chuyến xe'),
+    content: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Kiện ${widget.orderCode} sẽ được gỡ khỏi chuyến ${widget.tripCode}'
+          '${widget.plate.isEmpty ? '' : ' (${widget.plate})'} và đưa về lại trạng thái đang nằm tại kho.',
+        ),
+        const SizedBox(height: 12),
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: _quickReasons
+              .map(
+                (reason) => ActionChip(
+                  label: Text(reason, style: const TextStyle(fontSize: 12)),
+                  onPressed: () => setState(() => _controller.text = reason),
+                ),
+              )
+              .toList(),
+        ),
+        const SizedBox(height: 12),
+        TextField(
+          controller: _controller,
+          decoration: const InputDecoration(
+            labelText: 'Lý do gỡ kiện',
+            hintText: 'Nhập lý do ghi vào nhật ký...',
+            filled: true,
+          ),
+        ),
+      ],
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.of(context).pop(),
+        child: const Text('Hủy'),
+      ),
+      FilledButton.icon(
+        onPressed: () => Navigator.of(context).pop(_controller.text.trim()),
+        style: FilledButton.styleFrom(
+          backgroundColor: AppColors.error,
+          foregroundColor: Colors.white,
+        ),
+        icon: const Icon(Icons.remove_circle_outline_rounded, size: 18),
+        label: const Text('Xác nhận gỡ'),
+      ),
+    ],
+  );
+}
+
+class _WarehouseQuickActionCard extends StatelessWidget {
+  const _WarehouseQuickActionCard({
+    required this.icon,
+    required this.iconColor,
+    required this.iconBackground,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+    this.highlighted = false,
+    this.busy = false,
+  });
+
+  final IconData icon;
+  final Color iconColor;
+  final Color iconBackground;
+  final String title;
+  final String subtitle;
+  final VoidCallback? onTap;
+  final bool highlighted;
+  final bool busy;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Material(
+      color: highlighted ? AppColors.primary10 : colors.surfaceContainerLow,
+      borderRadius: BorderRadius.circular(18),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(18),
+        child: Container(
+          padding: const EdgeInsets.all(15),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(
+              color: highlighted
+                  ? AppColors.primary.withValues(alpha: 0.45)
+                  : colors.outlineVariant,
+              width: highlighted ? 1.4 : 1,
+            ),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 46,
+                height: 46,
+                decoration: BoxDecoration(
+                  color: iconBackground,
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: busy
+                    ? Padding(
+                        padding: const EdgeInsets.all(12),
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2.2,
+                          color: iconColor,
+                        ),
+                      )
+                    : Icon(icon, color: iconColor, size: 23),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w800,
+                        color: highlighted
+                            ? AppColors.primary
+                            : colors.onSurface,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle,
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Icon(
+                Icons.chevron_right_rounded,
+                color: highlighted
+                    ? AppColors.primary
+                    : colors.onSurfaceVariant,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+
+
+class _ActivityHistoryTab extends StatefulWidget {
+  const _ActivityHistoryTab({
+    required this.activities,
+    required this.onRefresh,
+  });
+
+  final List<Map<String, dynamic>> activities;
+  final Future<void> Function() onRefresh;
+
+  @override
+  State<_ActivityHistoryTab> createState() => _ActivityHistoryTabState();
+}
+
+class _ActivityHistoryTabState extends State<_ActivityHistoryTab> {
+  final _searchController = TextEditingController();
+  String _selectedType = 'ALL';
+  String _datePreset = 'ALL';
+  DateTime? _customDate;
+  DateTimeRange? _customRange;
+  String _query = '';
+
+  static const _filters = [
+    ('ALL', 'Tất cả'),
+    ('NHAP_KHO', 'Nhập kho'),
+    ('XEP_LEN_XE', 'Xếp lên xe'),
+    ('DO_XE', 'Dỡ xe'),
+    ('NIEM_PHONG_GROUP', 'Niêm phong'),
+    ('GO_KIEN', 'Gỡ kiện'),
+  ];
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  String _formatShortDate(DateTime dt) {
+    String two(int n) => n.toString().padLeft(2, '0');
+    return '${two(dt.day)}/${two(dt.month)}/${dt.year}';
+  }
+
+  String _formatDayMonth(DateTime dt) {
+    String two(int n) => n.toString().padLeft(2, '0');
+    return '${two(dt.day)}/${two(dt.month)}';
+  }
+
+  bool _matchesDate(Map<String, dynamic> item) {
+    if (_datePreset == 'ALL' && _customDate == null && _customRange == null) {
+      return true;
+    }
+    final dt = DateTime.tryParse('${item['thoi_gian'] ?? ''}')?.toLocal();
+    if (dt == null) return false;
+    final day = DateTime(dt.year, dt.month, dt.day);
+
+    if (_customDate != null) {
+      final target = DateTime(
+        _customDate!.year,
+        _customDate!.month,
+        _customDate!.day,
+      );
+      return day == target;
+    }
+    if (_customRange != null) {
+      final start = DateTime(
+        _customRange!.start.year,
+        _customRange!.start.month,
+        _customRange!.start.day,
+      );
+      final end = DateTime(
+        _customRange!.end.year,
+        _customRange!.end.month,
+        _customRange!.end.day,
+      );
+      return !day.isBefore(start) && !day.isAfter(end);
+    }
+
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    return switch (_datePreset) {
+      'LAST_7' =>
+        !day.isBefore(today.subtract(const Duration(days: 6))) &&
+            !day.isAfter(today),
+      _ => true,
+    };
+  }
+
+  bool _matchesFilter(Map<String, dynamic> item, String filter) {
+    final type = '${item['loai'] ?? ''}';
+    if (filter == 'ALL') return true;
+    if (filter == 'NIEM_PHONG_GROUP') {
+      return type == 'NIEM_PHONG' || type == 'MO_NIEM_PHONG';
+    }
+    return type == filter;
+  }
+
+  List<Map<String, dynamic>> get _dateFiltered =>
+      widget.activities.where(_matchesDate).toList();
+
+  List<Map<String, dynamic>> get _filtered {
+    final needle = _query.trim().toLowerCase();
+    return _dateFiltered.where((item) {
+      if (!_matchesFilter(item, _selectedType)) return false;
+      if (needle.isEmpty) return true;
+      final haystack = [
+        item['tieu_de'],
+        item['ghi_chu'],
+        item['ma_van_don'],
+        item['ma_chuyen'],
+        item['bien_so_xe'],
+        item['ma_niem_phong'],
+        item['ten_kho'],
+      ].join(' ').toLowerCase();
+      return haystack.contains(needle);
+    }).toList();
+  }
+
+  int _countForFilter(String filter) =>
+      _dateFiltered.where((item) => _matchesFilter(item, filter)).length;
+
+  bool get _hasDateFilter =>
+      _datePreset != 'ALL' || _customDate != null || _customRange != null;
+
+  bool get _hasActiveFilters =>
+      _selectedType != 'ALL' || _hasDateFilter || _query.trim().isNotEmpty;
+
+  void _clearDateFilter() {
+    setState(() {
+      _datePreset = 'ALL';
+      _customDate = null;
+      _customRange = null;
+    });
+  }
+
+  void _clearAllFilters() {
+    _searchController.clear();
+    setState(() {
+      _selectedType = 'ALL';
+      _datePreset = 'ALL';
+      _customDate = null;
+      _customRange = null;
+      _query = '';
+    });
+  }
+
+  Future<void> _pickSingleDate() async {
+    final now = DateTime.now();
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _customDate ?? now,
+      firstDate: DateTime(2024),
+      lastDate: DateTime(now.year + 2, 12, 31),
+      helpText: 'Chọn ngày cần xem lịch sử',
+      cancelText: 'Hủy',
+      confirmText: 'Áp dụng',
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      _datePreset = 'CUSTOM_DATE';
+      _customDate = picked;
+      _customRange = null;
+    });
+  }
+
+  Future<void> _pickDateRange() async {
+    final now = DateTime.now();
+    final picked = await showDateRangePicker(
+      context: context,
+      initialDateRange:
+          _customRange ??
+          DateTimeRange(
+            start: now.subtract(const Duration(days: 6)),
+            end: now,
+          ),
+      firstDate: DateTime(2024),
+      lastDate: DateTime(now.year + 2, 12, 31),
+      helpText: 'Chọn khoảng ngày',
+      cancelText: 'Hủy',
+      saveText: 'Áp dụng',
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      _datePreset = 'CUSTOM_RANGE';
+      _customDate = null;
+      _customRange = picked;
+    });
+  }
+
+  String _dayHeader(DateTime? dt) {
+    if (dt == null) return 'Khác';
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final target = DateTime(dt.year, dt.month, dt.day);
+    final diff = today.difference(target).inDays;
+    final dateStr = _formatShortDate(dt);
+    if (diff == 0) return 'Hôm nay • $dateStr';
+    if (diff == 1) return 'Hôm qua • $dateStr';
+    return dateStr;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final items = _filtered;
+
+    final grouped = <String, List<Map<String, dynamic>>>{};
+    for (final item in items) {
+      final dt = DateTime.tryParse('${item['thoi_gian'] ?? ''}')?.toLocal();
+      final key = _dayHeader(dt);
+      grouped.putIfAbsent(key, () => []).add(item);
+    }
+
+    return RefreshIndicator(
+      onRefresh: widget.onRefresh,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final horizontalPadding = constraints.maxWidth >= 900 ? 32.0 : 16.0;
+          return ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: EdgeInsets.fromLTRB(
+              horizontalPadding,
+              14,
+              horizontalPadding,
+              28,
+            ),
+            children: [
+              Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 760),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      // Thanh tìm kiếm nhanh
+                      TextField(
+                        controller: _searchController,
+                        onChanged: (value) => setState(() => _query = value),
+                        decoration: InputDecoration(
+                          hintText:
+                              'Tìm mã vận đơn, biển số xe, mã chuyến, niêm phong...',
+                          prefixIcon: const Icon(Icons.search_rounded),
+                          suffixIcon: _query.isEmpty
+                              ? null
+                              : IconButton(
+                                  onPressed: () {
+                                    _searchController.clear();
+                                    setState(() => _query = '');
+                                  },
+                                  icon: const Icon(Icons.close_rounded),
+                                ),
+                          filled: true,
+                          fillColor: colors.surfaceContainerLow,
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(16),
+                            borderSide: BorderSide(
+                              color: colors.outlineVariant,
+                            ),
+                          ),
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(16),
+                            borderSide: BorderSide(
+                              color: colors.outlineVariant,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+
+                      // Bộ lọc theo ngày: 7 ngày • Khoảng ngày • Chọn ngày
+                      Container(
+                        padding: const EdgeInsets.all(4),
+                        decoration: BoxDecoration(
+                          color: colors.surfaceContainerLow,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: colors.outlineVariant),
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: _DateSegmentButton(
+                                icon: Icons.history_rounded,
+                                label: '7 ngày',
+                                selected:
+                                    _datePreset == 'LAST_7' &&
+                                    _customDate == null &&
+                                    _customRange == null,
+                                onTap: () => setState(() {
+                                  if (_datePreset == 'LAST_7' &&
+                                      _customDate == null &&
+                                      _customRange == null) {
+                                    _datePreset = 'ALL';
+                                  } else {
+                                    _datePreset = 'LAST_7';
+                                    _customDate = null;
+                                    _customRange = null;
+                                  }
+                                }),
+                              ),
+                            ),
+                            const SizedBox(width: 4),
+                            Expanded(
+                              child: _DateSegmentButton(
+                                icon: Icons.date_range_rounded,
+                                label: _customRange == null
+                                    ? 'Khoảng ngày'
+                                    : '${_formatDayMonth(_customRange!.start)}-${_formatDayMonth(_customRange!.end)}',
+                                selected: _customRange != null,
+                                onTap: _pickDateRange,
+                              ),
+                            ),
+                            const SizedBox(width: 4),
+                            Expanded(
+                              child: _DateSegmentButton(
+                                icon: Icons.event_rounded,
+                                label: _customDate == null
+                                    ? 'Chọn ngày'
+                                    : _formatShortDate(_customDate!),
+                                selected: _customDate != null,
+                                onTap: _pickSingleDate,
+                              ),
+                            ),
+                            if (_hasDateFilter) ...[
+                              const SizedBox(width: 4),
+                              Material(
+                                color: Colors.transparent,
+                                child: InkWell(
+                                  onTap: _clearDateFilter,
+                                  borderRadius: BorderRadius.circular(10),
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(8),
+                                    child: Icon(
+                                      Icons.close_rounded,
+                                      size: 16,
+                                      color: colors.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+
+                      // Bộ lọc loại tác vụ
+                      SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Row(
+                          children: _filters.map((entry) {
+                            final code = entry.$1;
+                            final label = entry.$2;
+                            final count = _countForFilter(code);
+                            final selected = _selectedType == code;
+                            return Padding(
+                              padding: const EdgeInsets.only(right: 8),
+                              child: ChoiceChip(
+                                showCheckmark: false,
+                                label: Text(
+                                  '$label ($count)',
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: selected
+                                        ? FontWeight.w800
+                                        : FontWeight.w600,
+                                    color: selected
+                                        ? AppColors.primary
+                                        : colors.onSurface,
+                                  ),
+                                ),
+                                selected: selected,
+                                selectedColor: AppColors.primary10,
+                                side: BorderSide(
+                                  color: selected
+                                      ? AppColors.primary
+                                      : colors.outlineVariant,
+                                ),
+                                onSelected: (_) =>
+                                    setState(() => _selectedType = code),
+                              ),
+                            );
+                          }).toList(),
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+
+                      if (items.isEmpty)
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 24,
+                            vertical: 40,
+                          ),
+                          decoration: BoxDecoration(
+                            color: colors.surfaceContainerLow,
+                            borderRadius: BorderRadius.circular(20),
+                            border: Border.all(color: colors.outlineVariant),
+                          ),
+                          child: Column(
+                            children: [
+                              Container(
+                                width: 60,
+                                height: 60,
+                                decoration: BoxDecoration(
+                                  color: colors.surfaceContainerHighest,
+                                  shape: BoxShape.circle,
+                                ),
+                                child: Icon(
+                                  Icons.history_toggle_off_rounded,
+                                  size: 30,
+                                  color: colors.onSurfaceVariant,
+                                ),
+                              ),
+                              const SizedBox(height: 12),
+                              Text(
+                                widget.activities.isEmpty
+                                    ? 'Chưa có lịch sử thao tác'
+                                    : 'Không tìm thấy thao tác phù hợp',
+                                style: const TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                widget.activities.isEmpty
+                                    ? 'Các lần quét nhập kho, xếp lên xe, dỡ xe, gỡ kiện và niêm phong của bạn sẽ được ghi nhận tại đây.'
+                                    : 'Thử đổi ngày lọc, loại tác vụ hoặc từ khóa tìm kiếm.',
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  color: colors.onSurfaceVariant,
+                                  fontSize: 13,
+                                ),
+                              ),
+                              if (_hasActiveFilters) ...[
+                                const SizedBox(height: 14),
+                                OutlinedButton.icon(
+                                  onPressed: _clearAllFilters,
+                                  icon: const Icon(
+                                    Icons.filter_alt_off_rounded,
+                                    size: 18,
+                                  ),
+                                  label: const Text('Xóa bộ lọc'),
+                                ),
+                              ],
+                            ],
+                          ),
+                        )
+                      else
+                        ...grouped.entries.map(
+                          (group) => Padding(
+                            padding: const EdgeInsets.only(bottom: 18),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        group.key,
+                                        style: theme.textTheme.titleSmall
+                                            ?.copyWith(
+                                              fontWeight: FontWeight.w800,
+                                              color: colors.onSurfaceVariant,
+                                            ),
+                                      ),
+                                    ),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 9,
+                                        vertical: 3,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: AppColors.primary10,
+                                        borderRadius: BorderRadius.circular(
+                                          999,
+                                        ),
+                                      ),
+                                      child: Text(
+                                        '${group.value.length} tác vụ',
+                                        style: const TextStyle(
+                                          color: AppColors.primary,
+                                          fontSize: 11.5,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 10),
+                                ...group.value.map(
+                                  (activity) =>
+                                      _ActivityHistoryCard(activity: activity),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _ActivityHistoryCard extends StatelessWidget {
+  const _ActivityHistoryCard({required this.activity});
+
+  final Map<String, dynamic> activity;
+
+  (IconData, Color, String) _styleForType(String type) => switch (type) {
+    'XEP_LEN_XE' => (Icons.upload_rounded, AppColors.info, 'Xếp lên xe'),
+    'DO_XE' => (Icons.download_rounded, AppColors.secondary, 'Dỡ xe nhập kho'),
+    'GO_KIEN' => (
+      Icons.remove_circle_outline_rounded,
+      AppColors.error,
+      'Gỡ khỏi xe',
+    ),
+    'NIEM_PHONG' => (Icons.lock_rounded, AppColors.success, 'Niêm phong'),
+    'MO_NIEM_PHONG' => (
+      Icons.lock_open_rounded,
+      AppColors.warning,
+      'Mở niêm phong',
+    ),
+    _ => (Icons.move_to_inbox_rounded, AppColors.primary, 'Nhập kho'),
+  };
+
+  String _formatClock(dynamic raw) {
+    final dt = DateTime.tryParse('${raw ?? ''}')?.toLocal();
+    if (dt == null) return '--:--';
+    String two(int n) => n.toString().padLeft(2, '0');
+    return '${two(dt.hour)}:${two(dt.minute)}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final type = '${activity['loai'] ?? 'NHAP_KHO'}';
+    final (icon, accent, badgeText) = _styleForType(type);
+    final title = '${activity['tieu_de'] ?? badgeText}'.trim();
+    final note = '${activity['ghi_chu'] ?? ''}'.trim();
+    final orderCode = '${activity['ma_van_don'] ?? ''}'.trim();
+    final weight = activity['can_nang'];
+    final tripCode = '${activity['ma_chuyen'] ?? ''}'.trim();
+    final plate = '${activity['bien_so_xe'] ?? ''}'.trim();
+    final sealCode = '${activity['ma_niem_phong'] ?? ''}'.trim();
+    final clock = _formatClock(activity['thoi_gian']);
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: colors.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: colors.outlineVariant),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(
+              color: accent.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(13),
+            ),
+            child: Icon(icon, color: accent, size: 22),
+          ),
+          const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Text(
-                  '${value ?? 0}',
-                  style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                    fontWeight: FontWeight.w900,
-                  ),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Text(
+                        title,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 14.5,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: colors.surface,
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: colors.outlineVariant),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.schedule_rounded,
+                            size: 13,
+                            color: colors.onSurfaceVariant,
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            clock,
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: colors.onSurface,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
-                Text(label, style: Theme.of(context).textTheme.bodyMedium),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    if (orderCode.isNotEmpty)
+                      _HistoryTag(
+                        icon: Icons.inventory_2_outlined,
+                        label: weight == null
+                            ? orderCode
+                            : '$orderCode • $weight kg',
+                        color: AppColors.primary,
+                      ),
+                    if (plate.isNotEmpty)
+                      _HistoryTag(
+                        icon: Icons.directions_car_outlined,
+                        label: plate,
+                        color: AppColors.info,
+                      ),
+                    if (tripCode.isNotEmpty)
+                      _HistoryTag(
+                        icon: Icons.local_shipping_outlined,
+                        label: tripCode,
+                        color: AppColors.warning,
+                      ),
+                    if (sealCode.isNotEmpty)
+                      _HistoryTag(
+                        icon: Icons.lock_outline_rounded,
+                        label: 'Seal: $sealCode',
+                        color: AppColors.success,
+                      ),
+                  ],
+                ),
+                if (note.isNotEmpty) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    note,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      color: colors.onSurfaceVariant,
+                      height: 1.35,
+                    ),
+                  ),
+                ],
               ],
             ),
           ),
         ],
       ),
-    ),
-  );
+    );
+  }
 }
 
-class _OrderList extends StatelessWidget {
-  const _OrderList({required this.orders, required this.onRefresh});
-  final List<Map<String, dynamic>> orders;
-  final Future<void> Function() onRefresh;
+class _HistoryTag extends StatelessWidget {
+  const _HistoryTag({
+    required this.icon,
+    required this.label,
+    required this.color,
+  });
+
+  final IconData icon;
+  final String label;
+  final Color color;
+
   @override
-  Widget build(BuildContext context) => RefreshIndicator(
-    onRefresh: onRefresh,
-    child: orders.isEmpty
-        ? ListView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            children: const [
-              SizedBox(height: 180),
-              Center(child: Text('Không có đơn hàng tại kho')),
-            ],
-          )
-        : ListView.builder(
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.all(12),
-            itemCount: orders.length,
-            itemBuilder: (_, index) => _OrderCard(order: orders[index]),
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+    decoration: BoxDecoration(
+      color: color.withValues(alpha: 0.1),
+      borderRadius: BorderRadius.circular(8),
+    ),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 13, color: color),
+        const SizedBox(width: 4),
+        Text(
+          label,
+          style: TextStyle(
+            fontSize: 11.5,
+            fontWeight: FontWeight.w700,
+            color: color,
           ),
+        ),
+      ],
+    ),
   );
 }
 
-class _OrderCard extends StatelessWidget {
-  const _OrderCard({required this.order});
-  final Map<String, dynamic> order;
-  @override
-  Widget build(BuildContext context) => Card(
-    margin: const EdgeInsets.only(bottom: 10),
-    child: ListTile(
-      contentPadding: const EdgeInsets.all(14),
-      leading: const CircleAvatar(child: Icon(Icons.inventory_2_outlined)),
-      title: Text(
-        '${order['ma_van_don']}',
-        style: const TextStyle(fontWeight: FontWeight.w800),
-      ),
-      subtitle: Text(
-        '${order['nguoi_gui_ten']} → ${order['nguoi_nhan_ten']}\n${_status(order['trang_thai'])}',
-      ),
-      isThreeLine: true,
-      trailing: Text('${order['can_nang'] ?? 0} kg'),
-    ),
-  );
+class _DateSegmentButton extends StatelessWidget {
+  const _DateSegmentButton({
+    required this.icon,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
 
-  String _status(dynamic value) => switch ('$value') {
-    'DA_LAY_HANG' => 'Nhân viên đang mang về kho',
-    'DANG_VAN_CHUYEN' => 'Đang vận chuyển',
-    'DEN_KHO_TRUNG_CHUYEN' => 'Đến kho trung chuyển',
-    'DEN_KHO_DICH' => 'Đến kho đích',
-    _ => '$value',
-  };
+  final IconData icon;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Material(
+      color: selected ? AppColors.primary : Colors.transparent,
+      borderRadius: BorderRadius.circular(10),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(10),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 9),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                icon,
+                size: 15,
+                color: selected ? Colors.white : colors.onSurfaceVariant,
+              ),
+              const SizedBox(width: 5),
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                    color: selected ? Colors.white : colors.onSurface,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _Account extends StatelessWidget {
@@ -1891,9 +3610,6 @@ class _Account extends StatelessWidget {
     final address = '${data['dia_chi'] ?? 'Chưa cập nhật địa chỉ'}'.trim();
     final phone = '${data['so_dien_thoai'] ?? ''}'.trim();
     final email = '${data['email'] ?? ''}'.trim();
-    final ordersAtWarehouse = (data['don_tai_kho'] as num?)?.toInt() ?? 0;
-    final pendingOrders = (data['cho_xu_ly'] as num?)?.toInt() ?? 0;
-    final processedToday = (data['da_xu_ly_hom_nay'] as num?)?.toInt() ?? 0;
 
     return RefreshIndicator(
       onRefresh: onRefresh,
@@ -2050,60 +3766,6 @@ class _Account extends StatelessWidget {
                                           ),
                                         ),
                                       ],
-                                    ),
-                                    const SizedBox(height: 18),
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 12,
-                                        vertical: 12,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: Colors.white.withValues(
-                                          alpha: 0.16,
-                                        ),
-                                        borderRadius: BorderRadius.circular(16),
-                                        border: Border.all(
-                                          color: Colors.white.withValues(
-                                            alpha: 0.22,
-                                          ),
-                                        ),
-                                      ),
-                                      child: Row(
-                                        children: [
-                                          Expanded(
-                                            child: _AccountHeroStat(
-                                              value: '$ordersAtWarehouse',
-                                              label: 'Đơn tại kho',
-                                            ),
-                                          ),
-                                          Container(
-                                            width: 1,
-                                            height: 28,
-                                            color: Colors.white.withValues(
-                                              alpha: 0.28,
-                                            ),
-                                          ),
-                                          Expanded(
-                                            child: _AccountHeroStat(
-                                              value: '$pendingOrders',
-                                              label: 'Chờ xử lý',
-                                            ),
-                                          ),
-                                          Container(
-                                            width: 1,
-                                            height: 28,
-                                            color: Colors.white.withValues(
-                                              alpha: 0.28,
-                                            ),
-                                          ),
-                                          Expanded(
-                                            child: _AccountHeroStat(
-                                              value: '$processedToday',
-                                              label: 'Hôm nay',
-                                            ),
-                                          ),
-                                        ],
-                                      ),
                                     ),
                                   ],
                                 ),
@@ -2348,37 +4010,6 @@ class _AccountHeroChip extends StatelessWidget {
         ),
       ],
     ),
-  );
-}
-
-class _AccountHeroStat extends StatelessWidget {
-  const _AccountHeroStat({required this.value, required this.label});
-
-  final String value;
-  final String label;
-
-  @override
-  Widget build(BuildContext context) => Column(
-    children: [
-      Text(
-        value,
-        style: const TextStyle(
-          color: Colors.white,
-          fontSize: 19,
-          fontWeight: FontWeight.w800,
-        ),
-      ),
-      const SizedBox(height: 2),
-      Text(
-        label,
-        textAlign: TextAlign.center,
-        style: TextStyle(
-          color: Colors.white.withValues(alpha: 0.9),
-          fontSize: 11.5,
-          fontWeight: FontWeight.w600,
-        ),
-      ),
-    ],
   );
 }
 
