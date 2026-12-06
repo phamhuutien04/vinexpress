@@ -81,23 +81,6 @@ class _DeliveryHomeScreenState extends State<DeliveryHomeScreen> {
       .map((part) => part[0].toUpperCase())
       .join();
 
-  int get _navIndex => switch (_tab) {
-    0 => 0,
-    2 => 1,
-    1 => 2,
-    _ => 3,
-  };
-
-  void _selectNavTab(int navIndex) {
-    final targetTab = switch (navIndex) {
-      0 => 0,
-      1 => 2,
-      2 => 1,
-      _ => 3,
-    };
-    setState(() => _tab = targetTab);
-  }
-
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -219,45 +202,6 @@ class _DeliveryHomeScreenState extends State<DeliveryHomeScreen> {
               onLogout: _logout,
             ),
             const BankAccountScreen(embedded: true),
-          ],
-        ),
-        bottomNavigationBar: NavigationBar(
-          selectedIndex: _navIndex,
-          onDestinationSelected: _selectNavTab,
-          indicatorColor: AppColors.primary.withValues(alpha: 0.14),
-          destinations: const [
-            NavigationDestination(
-              icon: Icon(Icons.near_me_outlined),
-              selectedIcon: Icon(
-                Icons.near_me_rounded,
-                color: AppColors.primary,
-              ),
-              label: 'Đơn gần bạn',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.history_outlined),
-              selectedIcon: Icon(
-                Icons.history_rounded,
-                color: AppColors.primary,
-              ),
-              label: 'Lịch sử',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.account_balance_wallet_outlined),
-              selectedIcon: Icon(
-                Icons.account_balance_wallet_rounded,
-                color: AppColors.primary,
-              ),
-              label: 'Ví',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.person_outline_rounded),
-              selectedIcon: Icon(
-                Icons.person_rounded,
-                color: AppColors.primary,
-              ),
-              label: 'Tài khoản',
-            ),
           ],
         ),
       ),
