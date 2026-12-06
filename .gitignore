@@ -38,6 +38,9 @@ migrate_working_dir/
 .env.*
 !.env.example
 
+# Local database backups contain sensitive user data.
+/backups/
+
 # Symbolication related
 app.*.symbols
 
