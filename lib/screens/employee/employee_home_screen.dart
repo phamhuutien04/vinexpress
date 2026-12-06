@@ -59,13 +59,6 @@ class _EmployeeHomeScreenState extends State<EmployeeHomeScreen> {
         2 => 'Quét hàng theo chuyến',
         _ => 'Tài khoản',
       }),
-      actions: [
-        if (_tab != 3)
-          IconButton(
-            onPressed: _loading ? null : _load,
-            icon: const Icon(Icons.refresh),
-          ),
-      ],
     ),
     body: _loading
         ? const Center(child: DotsLoadingIndicator())
@@ -74,8 +67,8 @@ class _EmployeeHomeScreenState extends State<EmployeeHomeScreen> {
         : IndexedStack(
             index: _tab,
             children: [
-              _Dashboard(data: _overview, orders: _orders),
-              _OrderList(orders: _orders),
+              _Dashboard(data: _overview, orders: _orders, onRefresh: _load),
+              _OrderList(orders: _orders, onRefresh: _load),
               _TripScanner(service: _service, onChanged: _load),
               _Account(data: _overview, onLogout: _logout),
             ],
@@ -120,8 +113,10 @@ class _EmployeeHomeScreenState extends State<EmployeeHomeScreen> {
 
 class _TripScanner extends StatefulWidget {
   const _TripScanner({required this.service, required this.onChanged});
+
   final WarehouseEmployeeService service;
   final Future<void> Function() onChanged;
+
   @override
   State<_TripScanner> createState() => _TripScannerState();
 }
@@ -217,11 +212,18 @@ class _TripScannerState extends State<_TripScanner> {
     }
   }
 
-  Future<void> _receiveAtWarehouse() async {
-    final code = await Navigator.of(context).push<String>(
-      MaterialPageRoute(builder: (_) => const _WarehouseQrScanner()),
-    );
-    if (code == null || !mounted) return;
+  Future<String?> _askManualParcelCode({
+    required String title,
+    required String helperText,
+  }) => showDialog<String>(
+    context: context,
+    builder: (_) => _ManualParcelCodeDialog(
+      title: title,
+      helperText: helperText,
+    ),
+  );
+
+  Future<void> _submitReceiveParcel(String code) async {
     setState(() => _saving = true);
     try {
       await widget.service.receiveParcel(code);
@@ -244,12 +246,29 @@ class _TripScannerState extends State<_TripScanner> {
     }
   }
 
-  Future<void> _scan() async {
+  Future<void> _receiveAtWarehouse() async {
+    final code = await Navigator.of(context).push<String>(
+      MaterialPageRoute(builder: (_) => const _WarehouseQrScanner()),
+    );
+    if (code == null || !mounted) return;
+    await _submitReceiveParcel(code);
+  }
+
+  Future<void> _receiveAtWarehouseManual() async {
+    final code = await _askManualParcelCode(
+      title: 'Nhập bằng mã',
+      helperText: 'Nhập mã vận đơn (ví dụ: VEX...) hoặc mã QR của kiện hàng.',
+    );
+    if (code == null || !mounted) return;
+    await _submitReceiveParcel(code);
+  }
+
+  bool _canScanSelectedTrip() {
     if (_tripId == null) {
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(const SnackBar(content: Text('Hãy chọn chuyến xe trước')));
-      return;
+      return false;
     }
     if (_selectedTrip?['da_niem_phong'] == true) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -261,12 +280,12 @@ class _TripScannerState extends State<_TripScanner> {
           ),
         ),
       );
-      return;
+      return false;
     }
-    final code = await Navigator.of(context).push<String>(
-      MaterialPageRoute(builder: (_) => const _WarehouseQrScanner()),
-    );
-    if (code == null || !mounted) return;
+    return true;
+  }
+
+  Future<void> _submitTripParcel(String code) async {
     setState(() => _saving = true);
     try {
       final result = await widget.service.scanParcel(
@@ -297,6 +316,27 @@ class _TripScannerState extends State<_TripScanner> {
     } finally {
       if (mounted) setState(() => _saving = false);
     }
+  }
+
+  Future<void> _scan() async {
+    if (!_canScanSelectedTrip()) return;
+    final code = await Navigator.of(context).push<String>(
+      MaterialPageRoute(builder: (_) => const _WarehouseQrScanner()),
+    );
+    if (code == null || !mounted) return;
+    await _submitTripParcel(code);
+  }
+
+  Future<void> _scanManual() async {
+    if (!_canScanSelectedTrip()) return;
+    final code = await _askManualParcelCode(
+      title: _action == 'XEP_LEN_XE'
+          ? 'Nhập mã kiện xếp lên xe'
+          : 'Nhập mã kiện dỡ nhập kho',
+      helperText: 'Nhập chính xác mã vận đơn hoặc mã QR trên kiện hàng.',
+    );
+    if (code == null || !mounted) return;
+    await _submitTripParcel(code);
   }
 
   Future<void> _confirmUnloadComplete() async {
@@ -350,15 +390,7 @@ class _TripScannerState extends State<_TripScanner> {
           ),
         ),
       );
-      if (result == 'DA_HOAN_THANH') {
-        setState(() {
-          _trips = [];
-          _tripId = null;
-          _searched = true;
-        });
-      } else {
-        await _findVehicle(notifyWhenEmpty: false);
-      }
+      await _findVehicle(notifyWhenEmpty: false);
       await widget.onChanged();
     } on WarehouseEmployeeException catch (error) {
       if (mounted) {
@@ -543,6 +575,7 @@ class _TripScannerState extends State<_TripScanner> {
                     _WarehouseReceivePanel(
                       saving: _saving,
                       onScan: _receiveAtWarehouse,
+                      onManual: _receiveAtWarehouseManual,
                     ),
                     const SizedBox(height: 28),
                     Row(
@@ -559,7 +592,7 @@ class _TripScannerState extends State<_TripScanner> {
                               ),
                               const SizedBox(height: 4),
                               Text(
-                                'Chọn thao tác và chuyến xe trước khi quét kiện',
+                                'Kiểm tra xe để tự động xác định chuyến và thao tác quét kiện',
                                 style: theme.textTheme.bodyMedium?.copyWith(
                                   color: colors.onSurfaceVariant,
                                 ),
@@ -599,66 +632,6 @@ class _TripScannerState extends State<_TripScanner> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          LayoutBuilder(
-                            builder: (context, actionConstraints) {
-                              final narrow = actionConstraints.maxWidth < 560;
-                              final tiles = [
-                                _WarehouseActionTile(
-                                  icon: Icons.move_to_inbox_rounded,
-                                  title: 'Xếp lên xe',
-                                  subtitle: 'Quét kiện rời khỏi kho',
-                                  selected: _action == 'XEP_LEN_XE',
-                                  enabled:
-                                      selectedTrip == null ||
-                                      selectedTrip['thao_tac'] == 'XEP_LEN_XE',
-                                  onTap:
-                                      _saving ||
-                                          (selectedTrip != null &&
-                                              selectedTrip['thao_tac'] !=
-                                                  'XEP_LEN_XE')
-                                      ? null
-                                      : () => setState(
-                                          () => _action = 'XEP_LEN_XE',
-                                        ),
-                                ),
-                                _WarehouseActionTile(
-                                  icon: Icons.inventory_2_rounded,
-                                  title: 'Dỡ xe nhập kho',
-                                  subtitle: 'Quét kiện vừa đến kho',
-                                  selected: _action == 'NHAP_KHO',
-                                  enabled:
-                                      selectedTrip == null ||
-                                      selectedTrip['thao_tac'] == 'NHAP_KHO',
-                                  onTap:
-                                      _saving ||
-                                          (selectedTrip != null &&
-                                              selectedTrip['thao_tac'] !=
-                                                  'NHAP_KHO')
-                                      ? null
-                                      : () => setState(
-                                          () => _action = 'NHAP_KHO',
-                                        ),
-                                ),
-                              ];
-                              if (narrow) {
-                                return Column(
-                                  children: [
-                                    tiles.first,
-                                    const SizedBox(height: 10),
-                                    tiles.last,
-                                  ],
-                                );
-                              }
-                              return Row(
-                                children: [
-                                  Expanded(child: tiles.first),
-                                  const SizedBox(width: 12),
-                                  Expanded(child: tiles.last),
-                                ],
-                              );
-                            },
-                          ),
-                          const SizedBox(height: 16),
                           LayoutBuilder(
                             builder: (context, searchConstraints) {
                               final compact = searchConstraints.maxWidth < 560;
@@ -795,6 +768,19 @@ class _TripScannerState extends State<_TripScanner> {
                                     ),
                                   ),
                                 ),
+                                const SizedBox(height: 10),
+                                SizedBox(
+                                  height: 48,
+                                  child: OutlinedButton.icon(
+                                    onPressed: _saving || selectedTripSealed
+                                        ? null
+                                        : _scanManual,
+                                    icon: const Icon(
+                                      Icons.keyboard_alt_outlined,
+                                    ),
+                                    label: const Text('Nhập bằng mã'),
+                                  ),
+                                ),
                                 if (selectedTrip?['thao_tac'] ==
                                     'XEP_LEN_XE') ...[
                                   const SizedBox(height: 10),
@@ -865,7 +851,7 @@ class _TripScannerState extends State<_TripScanner> {
                             _WarehouseVehiclePrompt(
                               searched: _searched,
                               vehicleFound: _vehicle != null,
-                              onRetry: () => _findVehicle(),
+                              onRetry: _findVehicle,
                             ),
                         ],
                       ),
@@ -879,7 +865,21 @@ class _TripScannerState extends State<_TripScanner> {
                         ),
                       ),
                       const SizedBox(height: 10),
-                      ..._trips.map((trip) => _AssignedTripCard(trip: trip)),
+                      ..._trips.map((trip) {
+                        final id = (trip['id'] as num).toInt();
+                        return _AssignedTripCard(
+                          trip: trip,
+                          selected: id == _tripId,
+                          onTap: _saving
+                              ? null
+                              : () => setState(() {
+                                  _tripId = id;
+                                  if (trip['thao_tac'] != null) {
+                                    _action = '${trip['thao_tac']}';
+                                  }
+                                }),
+                        );
+                      }),
                     ],
                   ],
                 ),
@@ -1024,10 +1024,15 @@ class _OpenedSealNotice extends StatelessWidget {
 }
 
 class _WarehouseReceivePanel extends StatelessWidget {
-  const _WarehouseReceivePanel({required this.saving, required this.onScan});
+  const _WarehouseReceivePanel({
+    required this.saving,
+    required this.onScan,
+    required this.onManual,
+  });
 
   final bool saving;
   final VoidCallback onScan;
+  final VoidCallback onManual;
 
   @override
   Widget build(BuildContext context) => Container(
@@ -1076,7 +1081,7 @@ class _WarehouseReceivePanel extends StatelessWidget {
                   ),
                   SizedBox(height: 4),
                   Text(
-                    'Nhận kiện từ nhân viên lấy hàng bằng QR hoặc Code 128',
+                    'Nhận kiện từ nhân viên lấy hàng bằng QR, Code 128 hoặc nhập mã',
                     style: TextStyle(color: Colors.white, height: 1.35),
                   ),
                 ],
@@ -1084,7 +1089,7 @@ class _WarehouseReceivePanel extends StatelessWidget {
             ),
           ],
         );
-        final button = SizedBox(
+        final scanButton = SizedBox(
           height: 48,
           child: FilledButton.icon(
             onPressed: saving ? null : onScan,
@@ -1103,113 +1108,58 @@ class _WarehouseReceivePanel extends StatelessWidget {
             ),
           ),
         );
+        final manualButton = SizedBox(
+          height: 46,
+          child: OutlinedButton.icon(
+            onPressed: saving ? null : onManual,
+            style: OutlinedButton.styleFrom(
+              foregroundColor: Colors.white,
+              disabledForegroundColor: Colors.white54,
+              side: BorderSide(color: Colors.white.withValues(alpha: 0.65)),
+              backgroundColor: Colors.white.withValues(alpha: 0.12),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+              ),
+            ),
+            icon: const Icon(Icons.keyboard_alt_outlined, size: 19),
+            label: const Text(
+              'Nhập bằng mã',
+              style: TextStyle(fontWeight: FontWeight.w700),
+            ),
+          ),
+        );
         if (compact) {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [information, const SizedBox(height: 18), button],
+            children: [
+              information,
+              const SizedBox(height: 18),
+              scanButton,
+              const SizedBox(height: 10),
+              manualButton,
+            ],
           );
         }
         return Row(
           children: [
             Expanded(child: information),
             const SizedBox(width: 24),
-            SizedBox(width: 210, child: button),
+            SizedBox(
+              width: 240,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  scanButton,
+                  const SizedBox(height: 10),
+                  manualButton,
+                ],
+              ),
+            ),
           ],
         );
       },
     ),
   );
-}
-
-class _WarehouseActionTile extends StatelessWidget {
-  const _WarehouseActionTile({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-    required this.selected,
-    this.enabled = true,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  final bool selected;
-  final bool enabled;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    return AnimatedOpacity(
-      duration: const Duration(milliseconds: 180),
-      opacity: enabled ? 1 : 0.45,
-      child: Material(
-        color: selected ? AppColors.primary10 : colors.surface,
-        borderRadius: BorderRadius.circular(16),
-        child: InkWell(
-          onTap: enabled ? onTap : null,
-          borderRadius: BorderRadius.circular(16),
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 180),
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(
-                color: selected ? AppColors.primary : colors.outlineVariant,
-                width: selected ? 1.6 : 1,
-              ),
-            ),
-            child: Row(
-              children: [
-                Container(
-                  width: 44,
-                  height: 44,
-                  decoration: BoxDecoration(
-                    color: selected
-                        ? AppColors.primary
-                        : colors.surfaceContainerHighest,
-                    borderRadius: BorderRadius.circular(13),
-                  ),
-                  child: Icon(
-                    icon,
-                    color: selected ? Colors.white : colors.onSurfaceVariant,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        title,
-                        style: TextStyle(
-                          fontWeight: FontWeight.w800,
-                          color: selected
-                              ? AppColors.primary
-                              : colors.onSurface,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        subtitle,
-                        style: Theme.of(context).textTheme.bodySmall,
-                      ),
-                    ],
-                  ),
-                ),
-                if (selected)
-                  const Icon(
-                    Icons.check_circle_rounded,
-                    color: AppColors.primary,
-                  ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
 }
 
 class _VehicleLookupResult extends StatelessWidget {
@@ -1304,7 +1254,7 @@ class _WarehouseVehiclePrompt extends StatelessWidget {
                 : searched
                 ? 'Không tìm thấy xe'
                 : 'Nhập xe để tìm chuyến',
-            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
           ),
           const SizedBox(height: 4),
           Text(
@@ -1331,92 +1281,111 @@ class _WarehouseVehiclePrompt extends StatelessWidget {
 }
 
 class _AssignedTripCard extends StatelessWidget {
-  const _AssignedTripCard({required this.trip});
+  const _AssignedTripCard({
+    required this.trip,
+    this.selected = false,
+    this.onTap,
+  });
 
   final Map<String, dynamic> trip;
+  final bool selected;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: colors.surfaceContainerLow,
+        color: selected ? AppColors.primary10 : colors.surfaceContainerLow,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: colors.outlineVariant),
+        border: Border.all(
+          color: selected ? AppColors.primary : colors.outlineVariant,
+          width: selected ? 1.5 : 1,
+        ),
       ),
-      child: Row(
-        children: [
-          Container(
-            width: 48,
-            height: 48,
-            decoration: BoxDecoration(
-              color: AppColors.primary10,
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: const Icon(
-              Icons.local_shipping_rounded,
-              color: AppColors.primary,
-            ),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(18),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(18),
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Row(
               children: [
-                Text(
-                  '${trip['ma_chuyen']}',
-                  style: const TextStyle(fontWeight: FontWeight.w800),
+                Container(
+                  width: 48,
+                  height: 48,
+                  decoration: BoxDecoration(
+                    color: AppColors.primary10,
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: const Icon(
+                    Icons.local_shipping_rounded,
+                    color: AppColors.primary,
+                  ),
                 ),
-                const SizedBox(height: 3),
-                Text(
-                  '${trip['ten_kho_di']} → ${trip['ten_kho_den']}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(color: colors.onSurfaceVariant),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 12),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Text(
-                '${trip['so_kien']} kiện',
-                style: const TextStyle(fontWeight: FontWeight.w800),
-              ),
-              const SizedBox(height: 3),
-              Text(
-                '${trip['bien_so_xe']}',
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-              if (trip['da_niem_phong'] == true) ...[
-                const SizedBox(height: 4),
-                const Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.lock_rounded,
-                      size: 14,
-                      color: AppColors.success,
-                    ),
-                    SizedBox(width: 3),
-                    Text(
-                      'Đã niêm phong',
-                      style: TextStyle(
-                        color: AppColors.success,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '${trip['ma_chuyen']}',
+                        style: const TextStyle(fontWeight: FontWeight.w800),
                       ),
+                      const SizedBox(height: 3),
+                      Text(
+                        '${trip['ten_kho_di']} → ${trip['ten_kho_den']}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(color: colors.onSurfaceVariant),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Text(
+                      '${trip['so_kien']} kiện',
+                      style: const TextStyle(fontWeight: FontWeight.w800),
                     ),
+                    const SizedBox(height: 3),
+                    Text(
+                      '${trip['bien_so_xe']}',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                    if (trip['da_niem_phong'] == true) ...[
+                      const SizedBox(height: 4),
+                      const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.lock_rounded,
+                            size: 14,
+                            color: AppColors.success,
+                          ),
+                          SizedBox(width: 3),
+                          Text(
+                            'Đã niêm phong',
+                            style: TextStyle(
+                              color: AppColors.success,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
                   ],
                 ),
               ],
-            ],
+            ),
           ),
-        ],
+        ),
       ),
     );
   }
@@ -1437,6 +1406,19 @@ class _WarehouseQrScannerState extends State<_WarehouseQrScanner> {
   void dispose() {
     _controller.dispose();
     super.dispose();
+  }
+
+  Future<void> _enterManually() async {
+    final code = await showDialog<String>(
+      context: context,
+      builder: (_) => const _ManualParcelCodeDialog(
+        title: 'Nhập bằng mã',
+        helperText: 'Nhập mã vận đơn (ví dụ: VEX...) hoặc mã QR của kiện hàng.',
+      ),
+    );
+    if (code == null || !mounted || _handled) return;
+    _handled = true;
+    Navigator.pop(context, code);
   }
 
   @override
@@ -1465,15 +1447,123 @@ class _WarehouseQrScannerState extends State<_WarehouseQrScanner> {
             ),
           ),
         ),
+        Positioned(
+          left: 24,
+          right: 24,
+          bottom: 32,
+          child: SafeArea(
+            child: Center(
+              child: FilledButton.icon(
+                onPressed: _enterManually,
+                style: FilledButton.styleFrom(
+                  backgroundColor: Colors.black.withValues(alpha: 0.78),
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 20,
+                    vertical: 14,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                    side: BorderSide(
+                      color: Colors.white.withValues(alpha: 0.25),
+                    ),
+                  ),
+                ),
+                icon: const Icon(Icons.keyboard_alt_outlined),
+                label: const Text(
+                  'Nhập bằng mã',
+                  style: TextStyle(fontWeight: FontWeight.w700),
+                ),
+              ),
+            ),
+          ),
+        ),
       ],
     ),
   );
 }
 
+class _ManualParcelCodeDialog extends StatefulWidget {
+  const _ManualParcelCodeDialog({
+    required this.title,
+    required this.helperText,
+  });
+
+  final String title;
+  final String helperText;
+
+  @override
+  State<_ManualParcelCodeDialog> createState() =>
+      _ManualParcelCodeDialogState();
+}
+
+class _ManualParcelCodeDialogState extends State<_ManualParcelCodeDialog> {
+  final _controller = TextEditingController();
+  String get _code => _controller.text.trim();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    if (_code.isEmpty) return;
+    Navigator.of(context).pop(_code);
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: Text(widget.title),
+    content: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(widget.helperText),
+        const SizedBox(height: 16),
+        TextField(
+          controller: _controller,
+          autofocus: true,
+          cursorColor: AppColors.primary,
+          autocorrect: false,
+          enableSuggestions: false,
+          textCapitalization: TextCapitalization.characters,
+          textInputAction: TextInputAction.done,
+          style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+          decoration: const InputDecoration(
+            labelText: 'Mã vận đơn hoặc mã QR',
+            hintText: 'Ví dụ: VEX2026...',
+            prefixIcon: Icon(Icons.qr_code_2_rounded),
+            filled: true,
+          ),
+          onChanged: (_) => setState(() {}),
+          onSubmitted: (_) => _submit(),
+        ),
+      ],
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.of(context).pop(),
+        child: const Text('Hủy'),
+      ),
+      FilledButton.icon(
+        onPressed: _code.isEmpty ? null : _submit,
+        icon: const Icon(Icons.check_rounded),
+        label: const Text('Xác nhận'),
+      ),
+    ],
+  );
+}
+
 class _Dashboard extends StatelessWidget {
-  const _Dashboard({required this.data, required this.orders});
+  const _Dashboard({
+    required this.data,
+    required this.orders,
+    required this.onRefresh,
+  });
   final Map<String, dynamic> data;
   final List<Map<String, dynamic>> orders;
+  final Future<void> Function() onRefresh;
 
   @override
   Widget build(BuildContext context) {
@@ -1485,8 +1575,11 @@ class _Dashboard extends StatelessWidget {
             : constraints.maxWidth >= 560
             ? 2
             : 1;
-        return ListView(
-          padding: const EdgeInsets.all(16),
+        return RefreshIndicator(
+          onRefresh: onRefresh,
+          child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.all(16),
           children: [
             Container(
               padding: const EdgeInsets.all(22),
@@ -1610,6 +1703,7 @@ class _Dashboard extends StatelessWidget {
             else
               ...orders.take(5).map((order) => _OrderCard(order: order)),
           ],
+        ),
         );
       },
     );
@@ -1660,16 +1754,27 @@ class _Metric extends StatelessWidget {
 }
 
 class _OrderList extends StatelessWidget {
-  const _OrderList({required this.orders});
+  const _OrderList({required this.orders, required this.onRefresh});
   final List<Map<String, dynamic>> orders;
+  final Future<void> Function() onRefresh;
   @override
-  Widget build(BuildContext context) => orders.isEmpty
-      ? const Center(child: Text('Không có đơn hàng tại kho'))
-      : ListView.builder(
-          padding: const EdgeInsets.all(12),
-          itemCount: orders.length,
-          itemBuilder: (_, index) => _OrderCard(order: orders[index]),
-        );
+  Widget build(BuildContext context) => RefreshIndicator(
+    onRefresh: onRefresh,
+    child: orders.isEmpty
+        ? ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            children: const [
+              SizedBox(height: 180),
+              Center(child: Text('Không có đơn hàng tại kho')),
+            ],
+          )
+        : ListView.builder(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.all(12),
+            itemCount: orders.length,
+            itemBuilder: (_, index) => _OrderCard(order: orders[index]),
+          ),
+  );
 }
 
 class _OrderCard extends StatelessWidget {
