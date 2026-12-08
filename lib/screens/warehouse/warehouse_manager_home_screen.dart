@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/constants/app_colors.dart';
@@ -8,6 +9,7 @@ import '../../services/customer_auth_service.dart';
 import '../../services/warehouse_manager_service.dart';
 import '../../widgets/address_input.dart';
 import '../../widgets/dots_loading_indicator.dart';
+import '../../widgets/theme_toggle_button.dart';
 import '../auth/login_screen.dart';
 
 class WarehouseManagerHomeScreen extends StatefulWidget {
@@ -197,62 +199,213 @@ class _WarehouseManagerHomeScreenState
     return data;
   }
 
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: Text(switch (_tab) {
-        0 => 'Tổng quan kho',
-        1 => 'Đơn hàng tại kho',
-        2 => 'Nhân sự kho',
-        3 => 'Gán xe và chuyến xe',
-        _ => 'Tài khoản quản lý',
-      }),
-      actions: [
-        IconButton(
-          onPressed: _loading ? null : _load,
-          icon: const Icon(Icons.refresh),
+  Future<void> _confirmAndLogout() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Đăng xuất tài khoản'),
+        content: const Text(
+          'Bạn có chắc muốn đăng xuất khỏi tài khoản quản lý kho?',
         ),
-      ],
-    ),
-    body: _loading
-        ? const Center(child: DotsLoadingIndicator())
-        : _error != null
-        ? Center(child: Text(_error!, textAlign: TextAlign.center))
-        : Column(
-            children: [
-              if (_warehouses.length > 1)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
-                  child: DropdownButtonFormField<int>(
-                    initialValue: _warehouseId,
-                    isExpanded: true,
-                    decoration: const InputDecoration(
-                      labelText: 'Kho đang quản lý',
-                      prefixIcon: Icon(Icons.account_tree_outlined),
-                    ),
-                    items: _warehouses
-                        .map(
-                          (warehouse) => DropdownMenuItem(
-                            value: (warehouse['id'] as num).toInt(),
-                            child: Row(
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    '${warehouse['ten_kho']} • Cấp ${warehouse['cap_kho']}',
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Hủy'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            style: FilledButton.styleFrom(
+              backgroundColor: AppColors.error,
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('Đăng xuất'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true) {
+      await _logout();
+    }
+  }
+
+  String get _tabTitle => switch (_tab) {
+    0 => 'Tổng quan kho',
+    1 => 'Đơn hàng tại kho',
+    2 => 'Nhân sự kho',
+    3 => 'Chuyến xe & điều phối',
+    _ => 'Tài khoản quản lý',
+  };
+
+  String get _tabSubtitle => switch (_tab) {
+    0 => 'Theo dõi tồn kho, tiến độ xử lý và điều phối nhanh',
+    1 => 'Tra cứu vận đơn đang lưu, đi hoặc đến kho phụ trách',
+    2 => 'Quản lý tài khoản nhân viên kho, tài xế và giao nhận',
+    3 => 'Giám sát các chuyến xe hoạt động và gán xe chạy tuyến',
+    _ => 'Thông tin tài khoản quản lý và phạm vi kho phụ trách',
+  };
+
+  int get _activeTripsCount => _trips
+      .where(
+        (t) =>
+            t['trang_thai'] != 'DA_HOAN_THANH' && t['trang_thai'] != 'DA_HUY',
+      )
+      .length;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final displayOverview = _overviewForDisplay();
+    final warehouseLevel = (displayOverview['cap_kho'] as num?)?.toInt();
+    final profile = CustomerAuthService.currentEmployee ?? const {};
+    final managerName =
+        '${_overview['quan_ly_ten'] ?? profile['ho_ten'] ?? 'Quản lý kho'}'
+            .trim();
+
+    Widget buildBodyContent() {
+      if (_loading) return const Center(child: DotsLoadingIndicator());
+      if (_error != null) {
+        return _ManagerErrorState(message: _error!, onRetry: _load);
+      }
+      return IndexedStack(
+        index: _tab,
+        children: [
+          _Overview(
+            data: displayOverview,
+            trips: _trips,
+            employees: _employees,
+            warehouseId: _warehouseId,
+            onRefresh: _load,
+            onCreateTrip: _showCreateTrip,
+            onCreateEmployee: _showCreateEmployee,
+            onCreateLevel2Warehouse: _overview['cap_kho'] == 1
+                ? _showCreateLevel2Warehouse
+                : null,
+            onOpenTab: (tab) => setState(() => _tab = tab),
+          ),
+          _Orders(
+            items: _orders,
+            warehouseId: _warehouseId,
+            onRefresh: _load,
+          ),
+          _Employees(
+            items: _employees,
+            warehouseLevel: warehouseLevel,
+            onRefresh: _load,
+          ),
+          _WarehouseTrips(
+            items: _trips,
+            warehouseId: _warehouseId,
+            onRefresh: _load,
+          ),
+          _Account(
+            data: _overview,
+            warehouses: _warehouses,
+            selectedWarehouseId: _warehouseId,
+            onSelectWarehouse: (id) {
+              if (id == _warehouseId) return;
+              setState(() => _warehouseId = id);
+              _load();
+            },
+            onRefresh: _load,
+            onLogout: _logout,
+          ),
+        ],
+      );
+    }
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final desktop = constraints.maxWidth >= 900;
+        final wide = constraints.maxWidth >= 1180;
+
+        if (desktop) {
+          return Scaffold(
+            backgroundColor: colors.surfaceContainerLowest,
+            body: Row(
+              children: [
+                _ManagerDesktopSidebar(
+                  width: wide ? 264 : 232,
+                  selectedTab: _tab,
+                  managerName: managerName,
+                  warehouseName: '${displayOverview['ten_kho'] ?? ''}'.trim(),
+                  warehouseLevel: warehouseLevel,
+                  ordersCount: _orders.length,
+                  employeesCount: _employees.length,
+                  activeTripsCount: _activeTripsCount,
+                  onSelectTab: (value) => setState(() => _tab = value),
+                  onLogout: _confirmAndLogout,
+                ),
+                Expanded(
+                  child: Column(
+                    children: [
+                      _ManagerDesktopTopBar(
+                        title: _tabTitle,
+                        subtitle: _tabSubtitle,
+                        warehouses: _warehouses,
+                        selectedWarehouseId: _warehouseId,
+                        onSelectWarehouse: (value) {
+                          if (value == null || value == _warehouseId) return;
+                          setState(() => _warehouseId = value);
+                          _load();
+                        },
+                        primaryAction: _loading || _error != null
+                            ? null
+                            : switch (_tab) {
+                                0 when _overview['cap_kho'] == 1 => (
+                                  Icons.add_business_rounded,
+                                  'Thêm kho cấp 2',
+                                  _showCreateLevel2Warehouse,
                                 ),
-                                if ((warehouse['id'] as num).toInt() ==
-                                    _warehouseId)
-                                  const Icon(
-                                    Icons.check_rounded,
-                                    color: AppColors.primary,
-                                  ),
-                              ],
-                            ),
-                          ),
-                        )
-                        .toList(),
+                                2 => (
+                                  Icons.person_add_alt_1_rounded,
+                                  'Thêm nhân viên',
+                                  _showCreateEmployee,
+                                ),
+                                3 => (
+                                  Icons.add_road_rounded,
+                                  'Gán xe tạo chuyến',
+                                  _showCreateTrip,
+                                ),
+                                _ => null,
+                              },
+                      ),
+                      Expanded(child: buildBodyContent()),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          );
+        }
+
+        return Scaffold(
+          appBar: AppBar(
+            title: Text(
+              _tabTitle,
+              style: const TextStyle(fontWeight: FontWeight.w800),
+            ),
+            actions: const [
+              ThemeToggleButton(),
+              SizedBox(width: 6),
+            ],
+          ),
+          body: Column(
+            children: [
+              if (!_loading && _error == null && _warehouses.length > 1)
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
+                  decoration: BoxDecoration(
+                    color: colors.surface,
+                    border: Border(
+                      bottom: BorderSide(
+                        color: colors.outlineVariant.withValues(alpha: 0.6),
+                      ),
+                    ),
+                  ),
+                  child: _WarehouseSwitcherBar(
+                    warehouses: _warehouses,
+                    selectedId: _warehouseId,
                     onChanged: (value) {
                       if (value == null || value == _warehouseId) return;
                       setState(() => _warehouseId = value);
@@ -260,75 +413,73 @@ class _WarehouseManagerHomeScreenState
                     },
                   ),
                 ),
-              Expanded(
-                child: IndexedStack(
-                  index: _tab,
-                  children: [
-                    _Overview(data: _overviewForDisplay()),
-                    _Orders(items: _orders),
-                    _Employees(
-                      items: _employees,
-                      warehouseLevel: (_overviewForDisplay()['cap_kho'] as num?)
-                          ?.toInt(),
-                    ),
-                    _WarehouseTrips(items: _trips, warehouseId: _warehouseId),
-                    _Account(data: _overview, onLogout: _logout),
-                  ],
+              Expanded(child: buildBodyContent()),
+            ],
+          ),
+          bottomNavigationBar: NavigationBar(
+            selectedIndex: _tab,
+            indicatorColor: AppColors.primary.withValues(alpha: 0.14),
+            onDestinationSelected: (value) => setState(() => _tab = value),
+            destinations: const [
+              NavigationDestination(
+                icon: Icon(Icons.dashboard_outlined),
+                selectedIcon: Icon(Icons.dashboard, color: AppColors.primary),
+                label: 'Tổng quan',
+              ),
+              NavigationDestination(
+                icon: Icon(Icons.inventory_2_outlined),
+                selectedIcon: Icon(Icons.inventory_2, color: AppColors.primary),
+                label: 'Đơn hàng',
+              ),
+              NavigationDestination(
+                icon: Icon(Icons.groups_outlined),
+                selectedIcon: Icon(Icons.groups, color: AppColors.primary),
+                label: 'Nhân sự',
+              ),
+              NavigationDestination(
+                icon: Icon(Icons.local_shipping_outlined),
+                selectedIcon: Icon(
+                  Icons.local_shipping,
+                  color: AppColors.primary,
                 ),
+                label: 'Chuyến xe',
+              ),
+              NavigationDestination(
+                icon: Icon(Icons.person_outline),
+                selectedIcon: Icon(Icons.person, color: AppColors.primary),
+                label: 'Tài khoản',
               ),
             ],
           ),
-    bottomNavigationBar: NavigationBar(
-      selectedIndex: _tab,
-      onDestinationSelected: (value) => setState(() => _tab = value),
-      destinations: const [
-        NavigationDestination(
-          icon: Icon(Icons.dashboard_outlined),
-          selectedIcon: Icon(Icons.dashboard),
-          label: 'Tổng quan',
-        ),
-        NavigationDestination(
-          icon: Icon(Icons.inventory_2_outlined),
-          selectedIcon: Icon(Icons.inventory_2),
-          label: 'Đơn hàng',
-        ),
-        NavigationDestination(
-          icon: Icon(Icons.groups_outlined),
-          selectedIcon: Icon(Icons.groups),
-          label: 'Nhân sự',
-        ),
-        NavigationDestination(
-          icon: Icon(Icons.local_shipping_outlined),
-          selectedIcon: Icon(Icons.local_shipping),
-          label: 'Chuyến xe',
-        ),
-        NavigationDestination(
-          icon: Icon(Icons.person_outline),
-          selectedIcon: Icon(Icons.person),
-          label: 'Tài khoản',
-        ),
-      ],
-    ),
-    floatingActionButton: _tab == 0 && _overview['cap_kho'] == 1
-        ? FloatingActionButton.extended(
-            onPressed: _showCreateLevel2Warehouse,
-            icon: const Icon(Icons.add_business),
-            label: const Text('Thêm kho cấp 2'),
-          )
-        : _tab == 2
-        ? FloatingActionButton.extended(
-            onPressed: _showCreateEmployee,
-            icon: const Icon(Icons.person_add_alt_1),
-            label: const Text('Thêm nhân viên'),
-          )
-        : _tab == 3
-        ? FloatingActionButton.extended(
-            onPressed: _showCreateTrip,
-            icon: const Icon(Icons.add_road),
-            label: const Text('Gán xe'),
-          )
-        : null,
-  );
+          floatingActionButton: _loading || _error != null
+              ? null
+              : _tab == 2
+              ? FloatingActionButton.extended(
+                  onPressed: _showCreateEmployee,
+                  backgroundColor: AppColors.primary,
+                  foregroundColor: Colors.white,
+                  icon: const Icon(Icons.person_add_alt_1_rounded),
+                  label: const Text(
+                    'Thêm nhân viên',
+                    style: TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                )
+              : _tab == 3
+              ? FloatingActionButton.extended(
+                  onPressed: _showCreateTrip,
+                  backgroundColor: AppColors.primary,
+                  foregroundColor: Colors.white,
+                  icon: const Icon(Icons.add_road_rounded),
+                  label: const Text(
+                    'Gán xe',
+                    style: TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                )
+              : null,
+        );
+      },
+    );
+  }
 
   Future<void> _showCreateLevel2Warehouse() async {
     final created = await showDialog<bool>(
@@ -406,275 +557,2938 @@ class _WarehouseManagerHomeScreenState
   }
 }
 
-class _Overview extends StatelessWidget {
-  const _Overview({required this.data});
-  final Map<String, dynamic> data;
+class _ManagerDesktopSidebar extends StatelessWidget {
+  const _ManagerDesktopSidebar({
+    required this.width,
+    required this.selectedTab,
+    required this.managerName,
+    required this.warehouseName,
+    required this.warehouseLevel,
+    required this.ordersCount,
+    required this.employeesCount,
+    required this.activeTripsCount,
+    required this.onSelectTab,
+    required this.onLogout,
+  });
+
+  final double width;
+  final int selectedTab;
+  final String managerName;
+  final String warehouseName;
+  final int? warehouseLevel;
+  final int ordersCount;
+  final int employeesCount;
+  final int activeTripsCount;
+  final ValueChanged<int> onSelectTab;
+  final VoidCallback onLogout;
+
+  String _initials(String name) {
+    final parts = name
+        .trim()
+        .split(RegExp(r'\s+'))
+        .where((p) => p.isNotEmpty)
+        .toList();
+    if (parts.isEmpty) return 'QL';
+    if (parts.length == 1) return parts.first[0].toUpperCase();
+    return '${parts.first[0]}${parts.last[0]}'.toUpperCase();
+  }
 
   @override
-  Widget build(BuildContext context) => ListView(
-    padding: const EdgeInsets.all(16),
-    children: [
-      Container(
-        padding: const EdgeInsets.all(22),
-        decoration: BoxDecoration(
-          gradient: AppColors.primaryGradient,
-          borderRadius: BorderRadius.circular(20),
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final items = [
+      (0, Icons.dashboard_outlined, Icons.dashboard_rounded, 'Tổng quan', null),
+      (
+        1,
+        Icons.inventory_2_outlined,
+        Icons.inventory_2_rounded,
+        'Đơn hàng',
+        ordersCount > 0 ? '$ordersCount' : null,
+      ),
+      (
+        2,
+        Icons.groups_outlined,
+        Icons.groups_rounded,
+        'Nhân sự kho',
+        employeesCount > 0 ? '$employeesCount' : null,
+      ),
+      (
+        3,
+        Icons.local_shipping_outlined,
+        Icons.local_shipping_rounded,
+        'Chuyến xe',
+        activeTripsCount > 0 ? '$activeTripsCount' : null,
+      ),
+      (4, Icons.person_outline_rounded, Icons.person_rounded, 'Tài khoản', null),
+    ];
+
+    return Container(
+      width: width,
+      decoration: BoxDecoration(
+        color: colors.surface,
+        border: Border(
+          right: BorderSide(
+            color: colors.outlineVariant.withValues(alpha: 0.7),
+          ),
         ),
+      ),
+      child: SafeArea(
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Icon(Icons.warehouse, color: Colors.white, size: 34),
-            const SizedBox(height: 10),
-            Text(
-              '${data['ten_kho'] ?? ''}',
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 23,
-                fontWeight: FontWeight.w800,
+            // Brand Header
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 18, 18, 14),
+              child: Row(
+                children: [
+                  Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      gradient: AppColors.primaryGradient,
+                      borderRadius: BorderRadius.circular(12),
+                      boxShadow: [
+                        BoxShadow(
+                          color: AppColors.primaryShadow,
+                          blurRadius: 10,
+                          offset: const Offset(0, 4),
+                        ),
+                      ],
+                    ),
+                    child: const Icon(
+                      Icons.warehouse_rounded,
+                      color: Colors.white,
+                      size: 21,
+                    ),
+                  ),
+                  const SizedBox(width: 11),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'VinExpress',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: -0.3,
+                          ),
+                        ),
+                        Text(
+                          warehouseLevel == null
+                              ? 'Quản lý kho'
+                              : 'Quản lý kho cấp $warehouseLevel',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            color: colors.onSurfaceVariant,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
             ),
-            Text(
-              '${data['ma_kho'] ?? ''} • ${data['dia_chi'] ?? ''}',
-              style: const TextStyle(color: Colors.white),
+
+            if (warehouseName.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.primary10,
+                    borderRadius: BorderRadius.circular(13),
+                    border: Border.all(
+                      color: AppColors.primary.withValues(alpha: 0.25),
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.location_city_rounded,
+                        size: 16,
+                        color: AppColors.primary,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          warehouseName,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.primary,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
+              child: Text(
+                'ĐIỀU HÀNH KHO',
+                style: TextStyle(
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 0.9,
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
+            ),
+
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                children: items.map((entry) {
+                  final index = entry.$1;
+                  final icon = entry.$2;
+                  final selectedIcon = entry.$3;
+                  final label = entry.$4;
+                  final badge = entry.$5;
+                  final selected = selectedTab == index;
+
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 4),
+                    child: Material(
+                      color: selected ? AppColors.primary10 : Colors.transparent,
+                      borderRadius: BorderRadius.circular(13),
+                      child: InkWell(
+                        onTap: () => onSelectTab(index),
+                        borderRadius: BorderRadius.circular(13),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 11,
+                          ),
+                          child: Row(
+                            children: [
+                              Icon(
+                                selected ? selectedIcon : icon,
+                                size: 20,
+                                color: selected
+                                    ? AppColors.primary
+                                    : colors.onSurfaceVariant,
+                              ),
+                              const SizedBox(width: 11),
+                              Expanded(
+                                child: Text(
+                                  label,
+                                  style: TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: selected
+                                        ? FontWeight.w800
+                                        : FontWeight.w600,
+                                    color: selected
+                                        ? AppColors.primary
+                                        : colors.onSurface,
+                                  ),
+                                ),
+                              ),
+                              if (badge != null)
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 7,
+                                    vertical: 2,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: selected
+                                        ? AppColors.primary
+                                        : colors.surfaceContainerHighest,
+                                    borderRadius: BorderRadius.circular(999),
+                                  ),
+                                  child: Text(
+                                    badge,
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w700,
+                                      color: selected
+                                          ? Colors.white
+                                          : colors.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  );
+                }).toList(),
+              ),
+            ),
+
+            Divider(
+              height: 1,
+              color: colors.outlineVariant.withValues(alpha: 0.7),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(12),
+              child: Row(
+                children: [
+                  Container(
+                    width: 38,
+                    height: 38,
+                    decoration: BoxDecoration(
+                      gradient: AppColors.primaryGradient,
+                      shape: BoxShape.circle,
+                    ),
+                    alignment: Alignment.center,
+                    child: Text(
+                      _initials(managerName),
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 13.5,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          managerName.isEmpty ? 'Quản lý kho' : managerName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        Text(
+                          'Đang trực tuyến',
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: AppColors.success,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Đăng xuất',
+                    onPressed: onLogout,
+                    icon: const Icon(
+                      Icons.logout_rounded,
+                      color: AppColors.error,
+                      size: 20,
+                    ),
+                  ),
+                ],
+              ),
             ),
           ],
         ),
       ),
-      const SizedBox(height: 20),
-      GridView.count(
-        crossAxisCount: MediaQuery.sizeOf(context).width >= 700 ? 4 : 2,
-        shrinkWrap: true,
-        physics: const NeverScrollableScrollPhysics(),
-        // Thẻ điện thoại cần đủ chiều cao cho icon, số liệu và nhãn 2 dòng.
-        // Tỉ lệ cũ làm tràn 11px ở màn hình hẹp.
-        childAspectRatio: MediaQuery.sizeOf(context).width >= 700 ? 1.35 : 1.12,
-        crossAxisSpacing: 12,
-        mainAxisSpacing: 12,
-        children: [
-          _Metric(
-            'Đang tại kho',
-            data['don_tai_kho'],
-            Icons.inventory_2_outlined,
-            AppColors.primary,
-          ),
-          _Metric(
-            'Chờ xử lý',
-            data['don_cho_xu_ly'],
-            Icons.pending_actions,
-            AppColors.warning,
-          ),
-          _Metric(
-            'Đang vận chuyển',
-            data['dang_van_chuyen'],
-            Icons.local_shipping_outlined,
-            AppColors.info,
-          ),
-          _Metric(
-            'Đã giao',
-            data['da_giao'],
-            Icons.check_circle_outline,
-            AppColors.success,
-          ),
-        ],
-      ),
-    ],
-  );
+    );
+  }
 }
 
-class _Metric extends StatelessWidget {
-  const _Metric(this.label, this.value, this.icon, this.color);
-  final String label;
-  final dynamic value;
-  final IconData icon;
-  final Color color;
+class _ManagerDesktopTopBar extends StatelessWidget {
+  const _ManagerDesktopTopBar({
+    required this.title,
+    required this.subtitle,
+    required this.warehouses,
+    required this.selectedWarehouseId,
+    required this.onSelectWarehouse,
+    this.primaryAction,
+  });
+
+  final String title;
+  final String subtitle;
+  final List<Map<String, dynamic>> warehouses;
+  final int? selectedWarehouseId;
+  final ValueChanged<int?> onSelectWarehouse;
+  final (IconData, String, VoidCallback)? primaryAction;
+
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, constraints) {
-      final compact = constraints.maxHeight < 130;
-      return Card(
-        margin: EdgeInsets.zero,
-        child: Padding(
-          padding: EdgeInsets.all(compact ? 12 : 16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(icon, color: color, size: compact ? 21 : 24),
-              SizedBox(height: compact ? 5 : 8),
-              Text(
-                '${value ?? 0}',
-                style: TextStyle(
-                  fontSize: compact ? 22 : 25,
-                  height: 1,
-                  fontWeight: FontWeight.w800,
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Container(
+      height: 74,
+      padding: const EdgeInsets.symmetric(horizontal: 28),
+      decoration: BoxDecoration(
+        color: colors.surface,
+        border: Border(
+          bottom: BorderSide(
+            color: colors.outlineVariant.withValues(alpha: 0.7),
+          ),
+        ),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 19,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -0.3,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  subtitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (warehouses.length > 1) ...[
+            const SizedBox(width: 16),
+            SizedBox(
+              width: 300,
+              child: _WarehouseSwitcherBar(
+                warehouses: warehouses,
+                selectedId: selectedWarehouseId,
+                onChanged: onSelectWarehouse,
+              ),
+            ),
+          ],
+          if (primaryAction != null) ...[
+            const SizedBox(width: 12),
+            SizedBox(
+              height: 44,
+              child: FilledButton.icon(
+                onPressed: primaryAction!.$3,
+                style: FilledButton.styleFrom(
+                  backgroundColor: AppColors.primary,
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(13),
+                  ),
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                ),
+                icon: Icon(primaryAction!.$1, size: 19),
+                label: Text(
+                  primaryAction!.$2,
+                  style: const TextStyle(fontWeight: FontWeight.w700),
                 ),
               ),
-              SizedBox(height: compact ? 4 : 6),
+            ),
+          ],
+          const SizedBox(width: 8),
+          const ThemeToggleButton(),
+        ],
+      ),
+    );
+  }
+}
+
+class _ResponsiveCardGrid extends StatelessWidget {
+  const _ResponsiveCardGrid({
+    required this.columns,
+    required this.children,
+  });
+
+  final int columns;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    if (columns <= 1) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: children,
+      );
+    }
+    final rows = <Widget>[];
+    for (var i = 0; i < children.length; i += columns) {
+      final rowChildren = <Widget>[];
+      for (var c = 0; c < columns; c++) {
+        if (c > 0) rowChildren.add(const SizedBox(width: 12));
+        final index = i + c;
+        rowChildren.add(
+          Expanded(
+            child: index < children.length
+                ? children[index]
+                : const SizedBox.shrink(),
+          ),
+        );
+      }
+      rows.add(
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: rowChildren,
+        ),
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: rows,
+    );
+  }
+}
+
+class _ManagerErrorState extends StatelessWidget {
+  const _ManagerErrorState({required this.message, required this.onRetry});
+
+  final String message;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Container(
+          constraints: const BoxConstraints(maxWidth: 420),
+          padding: const EdgeInsets.all(24),
+          decoration: BoxDecoration(
+            color: colors.surfaceContainerLow,
+            borderRadius: BorderRadius.circular(22),
+            border: Border.all(color: colors.outlineVariant),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 56,
+                height: 56,
+                decoration: BoxDecoration(
+                  color: AppColors.error.withValues(alpha: 0.12),
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(
+                  Icons.cloud_off_rounded,
+                  color: AppColors.error,
+                  size: 28,
+                ),
+              ),
+              const SizedBox(height: 14),
               Text(
-                label,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: compact ? 12 : 14, height: 1.15),
+                message,
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
+              const SizedBox(height: 16),
+              FilledButton.icon(
+                onPressed: onRetry,
+                icon: const Icon(Icons.refresh_rounded),
+                label: const Text('Tải lại'),
               ),
             ],
           ),
         ),
-      );
-    },
+      ),
+    );
+  }
+}
+
+class _WarehouseSwitcherBar extends StatelessWidget {
+  const _WarehouseSwitcherBar({
+    required this.warehouses,
+    required this.selectedId,
+    required this.onChanged,
+  });
+
+  final List<Map<String, dynamic>> warehouses;
+  final int? selectedId;
+  final ValueChanged<int?> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+      decoration: BoxDecoration(
+        color: colors.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: colors.outlineVariant),
+      ),
+      child: DropdownButtonHideUnderline(
+        child: DropdownButton<int>(
+          value: selectedId,
+          isExpanded: true,
+          borderRadius: BorderRadius.circular(16),
+          icon: const Icon(
+            Icons.keyboard_arrow_down_rounded,
+            color: AppColors.primary,
+          ),
+          items: warehouses.map((warehouse) {
+            final id = (warehouse['id'] as num).toInt();
+            final selected = id == selectedId;
+            return DropdownMenuItem<int>(
+              value: id,
+              child: Row(
+                children: [
+                  Container(
+                    width: 28,
+                    height: 28,
+                    decoration: BoxDecoration(
+                      color: AppColors.primary10,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: const Icon(
+                      Icons.warehouse_rounded,
+                      size: 16,
+                      color: AppColors.primary,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      '${warehouse['ten_kho']}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontWeight: selected
+                            ? FontWeight.w800
+                            : FontWeight.w600,
+                        fontSize: 13.5,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 3,
+                    ),
+                    decoration: BoxDecoration(
+                      color: selected
+                          ? AppColors.primary10
+                          : colors.surfaceContainerHighest,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      'Cấp ${warehouse['cap_kho']}',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: selected
+                            ? AppColors.primary
+                            : colors.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            );
+          }).toList(),
+          onChanged: onChanged,
+        ),
+      ),
+    );
+  }
+}
+
+class _Overview extends StatelessWidget {
+  const _Overview({
+    required this.data,
+    required this.trips,
+    required this.employees,
+    required this.warehouseId,
+    required this.onRefresh,
+    required this.onCreateTrip,
+    required this.onCreateEmployee,
+    required this.onCreateLevel2Warehouse,
+    required this.onOpenTab,
+  });
+
+  final Map<String, dynamic> data;
+  final List<Map<String, dynamic>> trips;
+  final List<Map<String, dynamic>> employees;
+  final int? warehouseId;
+  final Future<void> Function() onRefresh;
+  final VoidCallback onCreateTrip;
+  final VoidCallback onCreateEmployee;
+  final VoidCallback? onCreateLevel2Warehouse;
+  final ValueChanged<int> onOpenTab;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final warehouseName = '${data['ten_kho'] ?? 'Kho quản lý'}'.trim();
+    final warehouseCode = '${data['ma_kho'] ?? ''}'.trim();
+    final warehouseLevel = data['cap_kho'];
+    final address = '${data['dia_chi'] ?? ''}'.trim();
+    final managerName = '${data['quan_ly_ten'] ?? ''}'.trim();
+
+    final activeTrips = trips
+        .where(
+          (t) =>
+              t['trang_thai'] != 'DA_HOAN_THANH' && t['trang_thai'] != 'DA_HUY',
+        )
+        .toList();
+
+    return RefreshIndicator(
+      onRefresh: onRefresh,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final desktop = constraints.maxWidth >= 820;
+          final wide = constraints.maxWidth >= 680;
+          final horizontalPadding = desktop ? 28.0 : 16.0;
+
+          final quickActionsPanel = Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: _CompactSummaryPill(
+                      icon: Icons.route_rounded,
+                      color: AppColors.info,
+                      label: 'Chuyến hoạt động',
+                      value: '${activeTrips.length}',
+                      onTap: () => onOpenTab(3),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: _CompactSummaryPill(
+                      icon: Icons.groups_rounded,
+                      color: AppColors.primary,
+                      label: 'Nhân sự kho',
+                      value: '${employees.length}',
+                      onTap: () => onOpenTab(2),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 18),
+              Text(
+                'Thao tác quản lý nhanh',
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 10),
+              _ManagerQuickActionCard(
+                icon: Icons.add_road_rounded,
+                iconColor: Colors.white,
+                iconBackground: AppColors.primary,
+                title: 'Gán xe & tạo chuyến mới',
+                subtitle:
+                    'Điều phối xe tải chạy tuyến liên kho hoặc chuyến quay về',
+                highlighted: true,
+                onTap: onCreateTrip,
+              ),
+              const SizedBox(height: 10),
+              _ManagerQuickActionCard(
+                icon: Icons.person_add_alt_1_rounded,
+                iconColor: AppColors.info,
+                iconBackground: AppColors.info.withValues(alpha: 0.12),
+                title: 'Thêm nhân sự vào kho',
+                subtitle:
+                    'Tạo tài khoản nhân viên kho, tài xế, lấy hàng hoặc giao hàng',
+                onTap: onCreateEmployee,
+              ),
+              if (onCreateLevel2Warehouse != null) ...[
+                const SizedBox(height: 10),
+                _ManagerQuickActionCard(
+                  icon: Icons.add_business_rounded,
+                  iconColor: AppColors.warning,
+                  iconBackground: AppColors.warning.withValues(alpha: 0.14),
+                  title: 'Thêm kho cấp 2 trực thuộc',
+                  subtitle:
+                      'Mở điểm trung chuyển mới thuộc phạm vi kho cấp 1 này',
+                  onTap: onCreateLevel2Warehouse!,
+                ),
+              ],
+            ],
+          );
+
+          final activeTripsPanel = Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Chuyến xe đang hoạt động',
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: () => onOpenTab(3),
+                    child: const Text(
+                      'Xem tất cả',
+                      style: TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              if (activeTrips.isEmpty)
+                _ManagerEmptyState(
+                  icon: Icons.local_shipping_outlined,
+                  title: 'Chưa có chuyến xe đang hoạt động',
+                  subtitle:
+                      'Sử dụng "Gán xe & tạo chuyến mới" để điều phối xe tải từ kho.',
+                )
+              else
+                ...activeTrips
+                    .take(desktop ? 5 : 3)
+                    .map(
+                      (trip) => _TripCard(
+                        trip: trip,
+                        warehouseId: warehouseId,
+                      ),
+                    ),
+            ],
+          );
+
+          return ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: EdgeInsets.fromLTRB(
+              horizontalPadding,
+              20,
+              horizontalPadding,
+              32,
+            ),
+            children: [
+              Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 1280),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      // Hero Warehouse Banner
+                      Container(
+                        decoration: BoxDecoration(
+                          gradient: AppColors.primaryGradient,
+                          borderRadius: BorderRadius.circular(22),
+                          boxShadow: [
+                            BoxShadow(
+                              color: AppColors.primaryShadow,
+                              blurRadius: 20,
+                              offset: const Offset(0, 8),
+                            ),
+                          ],
+                        ),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(22),
+                          child: Stack(
+                            children: [
+                              Positioned(
+                                right: -36,
+                                top: -36,
+                                child: Container(
+                                  width: 152,
+                                  height: 152,
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    color: Colors.white.withValues(alpha: 0.12),
+                                  ),
+                                ),
+                              ),
+                              Positioned(
+                                left: -24,
+                                bottom: -46,
+                                child: Container(
+                                  width: 118,
+                                  height: 118,
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    color: Colors.white.withValues(alpha: 0.08),
+                                  ),
+                                ),
+                              ),
+                              Padding(
+                                padding: EdgeInsets.symmetric(
+                                  horizontal: desktop ? 24 : 20,
+                                  vertical: desktop ? 18 : 20,
+                                ),
+                                child: desktop
+                                    ? Row(
+                                        children: [
+                                          Container(
+                                            width: 52,
+                                            height: 52,
+                                            decoration: BoxDecoration(
+                                              color: Colors.white.withValues(
+                                                alpha: 0.22,
+                                              ),
+                                              borderRadius:
+                                                  BorderRadius.circular(15),
+                                            ),
+                                            child: const Icon(
+                                              Icons.warehouse_rounded,
+                                              color: Colors.white,
+                                              size: 28,
+                                            ),
+                                          ),
+                                          const SizedBox(width: 16),
+                                          Expanded(
+                                            child: Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              children: [
+                                                Text(
+                                                  warehouseName,
+                                                  style: theme
+                                                      .textTheme
+                                                      .titleLarge
+                                                      ?.copyWith(
+                                                        color: Colors.white,
+                                                        fontWeight:
+                                                            FontWeight.w800,
+                                                      ),
+                                                ),
+                                                if (address.isNotEmpty) ...[
+                                                  const SizedBox(height: 3),
+                                                  Text(
+                                                    address,
+                                                    maxLines: 1,
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
+                                                    style: TextStyle(
+                                                      color: Colors.white
+                                                          .withValues(
+                                                            alpha: 0.9,
+                                                          ),
+                                                      fontSize: 13,
+                                                    ),
+                                                  ),
+                                                ],
+                                              ],
+                                            ),
+                                          ),
+                                          const SizedBox(width: 16),
+                                          Wrap(
+                                            spacing: 8,
+                                            runSpacing: 6,
+                                            alignment: WrapAlignment.end,
+                                            children: [
+                                              if (warehouseCode.isNotEmpty)
+                                                _ManagerHeroChip(
+                                                  icon: Icons.qr_code_2_rounded,
+                                                  label: warehouseCode,
+                                                ),
+                                              if (warehouseLevel != null)
+                                                _ManagerHeroChip(
+                                                  icon: Icons.layers_outlined,
+                                                  label:
+                                                      'Kho cấp $warehouseLevel',
+                                                ),
+                                              if (managerName.isNotEmpty)
+                                                _ManagerHeroChip(
+                                                  icon: Icons
+                                                      .manage_accounts_rounded,
+                                                  label: managerName,
+                                                ),
+                                            ],
+                                          ),
+                                        ],
+                                      )
+                                    : Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Row(
+                                            children: [
+                                              Container(
+                                                width: 54,
+                                                height: 54,
+                                                decoration: BoxDecoration(
+                                                  color: Colors.white
+                                                      .withValues(alpha: 0.22),
+                                                  borderRadius:
+                                                      BorderRadius.circular(16),
+                                                ),
+                                                child: const Icon(
+                                                  Icons.warehouse_rounded,
+                                                  color: Colors.white,
+                                                  size: 29,
+                                                ),
+                                              ),
+                                              const SizedBox(width: 14),
+                                              Expanded(
+                                                child: Column(
+                                                  crossAxisAlignment:
+                                                      CrossAxisAlignment.start,
+                                                  children: [
+                                                    Text(
+                                                      warehouseName,
+                                                      style: theme
+                                                          .textTheme
+                                                          .titleLarge
+                                                          ?.copyWith(
+                                                            color: Colors.white,
+                                                            fontWeight:
+                                                                FontWeight.w800,
+                                                          ),
+                                                    ),
+                                                    if (address.isNotEmpty) ...[
+                                                      const SizedBox(height: 3),
+                                                      Text(
+                                                        address,
+                                                        maxLines: 2,
+                                                        overflow: TextOverflow
+                                                            .ellipsis,
+                                                        style: TextStyle(
+                                                          color: Colors.white
+                                                              .withValues(
+                                                                alpha: 0.9,
+                                                              ),
+                                                          fontSize: 13,
+                                                        ),
+                                                      ),
+                                                    ],
+                                                  ],
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                          const SizedBox(height: 14),
+                                          Wrap(
+                                            spacing: 8,
+                                            runSpacing: 6,
+                                            children: [
+                                              if (warehouseCode.isNotEmpty)
+                                                _ManagerHeroChip(
+                                                  icon: Icons.qr_code_2_rounded,
+                                                  label: warehouseCode,
+                                                ),
+                                              if (warehouseLevel != null)
+                                                _ManagerHeroChip(
+                                                  icon: Icons.layers_outlined,
+                                                  label:
+                                                      'Kho cấp $warehouseLevel',
+                                                ),
+                                              if (managerName.isNotEmpty)
+                                                _ManagerHeroChip(
+                                                  icon: Icons
+                                                      .manage_accounts_rounded,
+                                                  label: managerName,
+                                                ),
+                                            ],
+                                          ),
+                                        ],
+                                      ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 20),
+
+                      // KPI Grid
+                      Text(
+                        'Chỉ số vận hành kho',
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      GridView.count(
+                        crossAxisCount: wide ? 4 : 2,
+                        shrinkWrap: true,
+                        physics: const NeverScrollableScrollPhysics(),
+                        childAspectRatio: desktop
+                            ? 1.85
+                            : wide
+                            ? 1.5
+                            : 1.38,
+                        crossAxisSpacing: 12,
+                        mainAxisSpacing: 12,
+                        children: [
+                          _Metric(
+                            'Đang tại kho',
+                            data['don_tai_kho'],
+                            Icons.inventory_2_rounded,
+                            AppColors.primary,
+                            onTap: () => onOpenTab(1),
+                          ),
+                          _Metric(
+                            'Chờ xử lý',
+                            data['don_cho_xu_ly'],
+                            Icons.pending_actions_rounded,
+                            AppColors.warning,
+                            onTap: () => onOpenTab(1),
+                          ),
+                          _Metric(
+                            'Đang vận chuyển',
+                            data['dang_van_chuyen'],
+                            Icons.local_shipping_rounded,
+                            AppColors.info,
+                            onTap: () => onOpenTab(3),
+                          ),
+                          _Metric(
+                            'Đã giao',
+                            data['da_giao'],
+                            Icons.task_alt_rounded,
+                            AppColors.success,
+                            onTap: () => onOpenTab(1),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 22),
+
+                      if (desktop)
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(flex: 7, child: activeTripsPanel),
+                            const SizedBox(width: 20),
+                            Expanded(flex: 5, child: quickActionsPanel),
+                          ],
+                        )
+                      else ...[
+                        quickActionsPanel,
+                        if (activeTrips.isNotEmpty) ...[
+                          const SizedBox(height: 22),
+                          activeTripsPanel,
+                        ],
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _ManagerHeroChip extends StatelessWidget {
+  const _ManagerHeroChip({required this.icon, required this.label});
+
+  final IconData icon;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+    decoration: BoxDecoration(
+      color: Colors.white.withValues(alpha: 0.2),
+      borderRadius: BorderRadius.circular(999),
+    ),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 14, color: Colors.white),
+        const SizedBox(width: 5),
+        Text(
+          label,
+          style: const TextStyle(
+            color: Colors.white,
+            fontSize: 12,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+      ],
+    ),
   );
 }
 
-class _Orders extends StatelessWidget {
-  const _Orders({required this.items});
-  final List<Map<String, dynamic>> items;
-  @override
-  Widget build(BuildContext context) => items.isEmpty
-      ? const Center(child: Text('Kho chưa có đơn hàng'))
-      : ListView.builder(
-          padding: const EdgeInsets.all(12),
-          itemCount: items.length,
-          itemBuilder: (_, index) {
-            final item = items[index];
-            return Card(
-              child: ListTile(
-                leading: const CircleAvatar(
-                  child: Icon(Icons.inventory_2_outlined),
-                ),
-                title: Text(
-                  '${item['ma_van_don']}',
-                  style: const TextStyle(fontWeight: FontWeight.w700),
-                ),
-                subtitle: Text(
-                  '${item['nguoi_gui_ten']} → ${item['nguoi_nhan_ten']}\n${item['trang_thai']}',
-                ),
-                isThreeLine: true,
-                trailing: Text('${item['can_nang'] ?? 0} kg'),
-              ),
-            );
-          },
-        );
-}
+class _Metric extends StatelessWidget {
+  const _Metric(this.label, this.value, this.icon, this.color, {this.onTap});
 
-class _Employees extends StatelessWidget {
-  const _Employees({required this.items, this.warehouseLevel});
-  final List<Map<String, dynamic>> items;
-  final int? warehouseLevel;
+  final String label;
+  final dynamic value;
+  final IconData icon;
+  final Color color;
+  final VoidCallback? onTap;
+
   @override
-  Widget build(BuildContext context) => items.isEmpty
-      ? const Center(child: Text('Kho chưa có nhân viên'))
-      : ListView.builder(
-          padding: const EdgeInsets.fromLTRB(12, 12, 12, 90),
-          itemCount: items.length,
-          itemBuilder: (_, index) {
-            final item = items[index];
-            final driver = item['vai_tro'] == 'VAN_CHUYEN';
-            final manager = item['vai_tro'] == 'QUAN_LY_KHO';
-            final pickup = item['vai_tro'] == 'NHAN_VIEN_LAY_HANG';
-            final delivery = item['vai_tro'] == 'NHAN_VIEN_GIAO_HANG';
-            return Card(
-              child: ListTile(
-                leading: CircleAvatar(
-                  child: Icon(
-                    manager
-                        ? Icons.manage_accounts_outlined
-                        : driver
-                        ? Icons.local_shipping
-                        : pickup
-                        ? Icons.inventory_2_outlined
-                        : delivery
-                        ? Icons.delivery_dining_outlined
-                        : Icons.badge_outlined,
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Material(
+      color: colors.surfaceContainerLow,
+      borderRadius: BorderRadius.circular(18),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(18),
+        child: Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: colors.outlineVariant),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Container(
+                    width: 38,
+                    height: 38,
+                    decoration: BoxDecoration(
+                      color: color.withValues(alpha: 0.13),
+                      borderRadius: BorderRadius.circular(11),
+                    ),
+                    child: Icon(icon, color: color, size: 20),
                   ),
-                ),
-                title: Text(
-                  '${item['ho_ten']}',
-                  style: const TextStyle(fontWeight: FontWeight.w700),
-                ),
-                subtitle: Text(
-                  '${manager
-                      ? warehouseLevel == null
-                            ? 'Quản lý kho'
-                            : 'Quản lý kho cấp $warehouseLevel'
-                      : driver
-                      ? 'Tài xế xe tải'
-                      : pickup
-                      ? 'Nhân viên lấy hàng'
-                      : delivery
-                      ? 'Nhân viên giao hàng'
-                      : 'Nhân viên kho'} • ${item['so_dien_thoai']}'
-                  '${driver && item['bien_so_xe'] != null ? '\nXe: ${item['bien_so_xe']} • ${item['tai_trong']} kg' : ''}',
-                ),
-                isThreeLine: driver,
-                trailing: Text('${item['trang_thai']}'),
+                  Icon(
+                    Icons.arrow_outward_rounded,
+                    size: 16,
+                    color: colors.onSurfaceVariant.withValues(alpha: 0.6),
+                  ),
+                ],
               ),
-            );
-          },
-        );
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '${value ?? 0}',
+                    style: const TextStyle(
+                      fontSize: 24,
+                      height: 1.05,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: colors.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
-class _WarehouseTrips extends StatelessWidget {
-  const _WarehouseTrips({required this.items, required this.warehouseId});
+class _CompactSummaryPill extends StatelessWidget {
+  const _CompactSummaryPill({
+    required this.icon,
+    required this.color,
+    required this.label,
+    required this.value,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final Color color;
+  final String label;
+  final String value;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Material(
+      color: colors.surfaceContainerLow,
+      borderRadius: BorderRadius.circular(16),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(16),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: colors.outlineVariant),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  color: color.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Icon(icon, color: color, size: 19),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      value,
+                      style: const TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w800,
+                        height: 1.05,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: colors.onSurfaceVariant,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(
+                Icons.chevron_right_rounded,
+                size: 18,
+                color: colors.onSurfaceVariant,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ManagerQuickActionCard extends StatelessWidget {
+  const _ManagerQuickActionCard({
+    required this.icon,
+    required this.iconColor,
+    required this.iconBackground,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+    this.highlighted = false,
+  });
+
+  final IconData icon;
+  final Color iconColor;
+  final Color iconBackground;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+  final bool highlighted;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Material(
+      color: highlighted ? AppColors.primary10 : colors.surfaceContainerLow,
+      borderRadius: BorderRadius.circular(18),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(18),
+        child: Container(
+          padding: const EdgeInsets.all(15),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(
+              color: highlighted
+                  ? AppColors.primary.withValues(alpha: 0.45)
+                  : colors.outlineVariant,
+              width: highlighted ? 1.4 : 1,
+            ),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 46,
+                height: 46,
+                decoration: BoxDecoration(
+                  color: iconBackground,
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Icon(icon, color: iconColor, size: 23),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w800,
+                        color: highlighted
+                            ? AppColors.primary
+                            : colors.onSurface,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle,
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Icon(
+                Icons.chevron_right_rounded,
+                color: highlighted
+                    ? AppColors.primary
+                    : colors.onSurfaceVariant,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Orders extends StatefulWidget {
+  const _Orders({
+    required this.items,
+    required this.warehouseId,
+    required this.onRefresh,
+  });
+
   final List<Map<String, dynamic>> items;
   final int? warehouseId;
+  final Future<void> Function() onRefresh;
 
-  String _status(Map<String, dynamic> trip) {
+  @override
+  State<_Orders> createState() => _OrdersState();
+}
+
+class _OrdersState extends State<_Orders> {
+  final _searchController = TextEditingController();
+  String _filter = 'ALL';
+  String _query = '';
+
+  static const _filters = [
+    ('ALL', 'Tất cả'),
+    ('AT_WAREHOUSE', 'Tại kho'),
+    ('IN_TRANSIT', 'Vận chuyển'),
+    ('DELIVERING', 'Đang giao'),
+    ('DELIVERED', 'Đã giao'),
+  ];
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  bool _matchesFilter(Map<String, dynamic> item, String filter) {
+    final status = '${item['trang_thai'] ?? ''}';
+    return switch (filter) {
+      'AT_WAREHOUSE' =>
+        status == 'DEN_KHO_TRUNG_CHUYEN' ||
+            status == 'DEN_KHO_DICH' ||
+            status == 'DA_LAY_HANG',
+      'IN_TRANSIT' => status == 'DANG_VAN_CHUYEN',
+      'DELIVERING' =>
+        status == 'DANG_GIAO_HANG' || status == 'GIAO_CHO_SHIPPER',
+      'DELIVERED' => status == 'DA_GIAO_HANG' || status == 'DA_GIAO',
+      _ => true,
+    };
+  }
+
+  List<Map<String, dynamic>> get _filtered {
+    final needle = _query.trim().toLowerCase();
+    return widget.items.where((item) {
+      if (!_matchesFilter(item, _filter)) return false;
+      if (needle.isEmpty) return true;
+      final haystack = [
+        item['ma_van_don'],
+        item['nguoi_gui_ten'],
+        item['nguoi_nhan_ten'],
+        item['nguoi_gui_sdt'],
+        item['nguoi_nhan_sdt'],
+        item['nguoi_nhan_dia_chi'],
+      ].join(' ').toLowerCase();
+      return haystack.contains(needle);
+    }).toList();
+  }
+
+  int _countFor(String filter) =>
+      widget.items.where((item) => _matchesFilter(item, filter)).length;
+
+  (String, Color) _orderStatus(String status) => switch (status) {
+    'CHO_LAY_HANG' => ('Chờ lấy hàng', AppColors.warning),
+    'DA_LAY_HANG' => ('Đã lấy hàng', AppColors.warning),
+    'DEN_KHO_TRUNG_CHUYEN' => ('Kho trung chuyển', AppColors.primary),
+    'DEN_KHO_DICH' => ('Tại kho đích', AppColors.primary),
+    'DANG_VAN_CHUYEN' => ('Đang vận chuyển', AppColors.info),
+    'GIAO_CHO_SHIPPER' => ('Giao cho shipper', AppColors.info),
+    'DANG_GIAO_HANG' => ('Đang giao hàng', AppColors.info),
+    'DA_GIAO_HANG' || 'DA_GIAO' => ('Đã giao', AppColors.success),
+    'HOAN_HANG' => ('Hoàn hàng', AppColors.error),
+    'DA_HUY' => ('Đã hủy', AppColors.error),
+    _ => (status, AppColors.textSecondary),
+  };
+
+  String _formatDate(dynamic raw) {
+    final dt = DateTime.tryParse('${raw ?? ''}')?.toLocal();
+    if (dt == null) return '';
+    String two(int n) => n.toString().padLeft(2, '0');
+    return '${two(dt.day)}/${two(dt.month)} ${two(dt.hour)}:${two(dt.minute)}';
+  }
+
+  String _formatMoney(dynamic raw) {
+    final value = (raw as num?)?.round() ?? 0;
+    if (value <= 0) return '';
+    final digits = value.toString();
+    final buffer = StringBuffer();
+    for (var i = 0; i < digits.length; i++) {
+      final fromEnd = digits.length - i;
+      buffer.write(digits[i]);
+      if (fromEnd > 1 && fromEnd % 3 == 1) buffer.write('.');
+    }
+    return '${buffer.toString()}đ';
+  }
+
+  void _showOrderDetails(Map<String, dynamic> item) {
+    final (statusLabel, statusColor) = _orderStatus('${item['trang_thai']}');
+    final cod = _formatMoney(item['cod']);
+    final fee = _formatMoney(item['phi_van_chuyen']);
+    final isDesktop = MediaQuery.sizeOf(context).width >= 900;
+
+    Widget buildDetailsBody(BuildContext bodyContext) {
+      final colors = Theme.of(bodyContext).colorScheme;
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  '${item['ma_van_don'] ?? ''}',
+                  style: const TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 5,
+                ),
+                decoration: BoxDecoration(
+                  color: statusColor.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text(
+                  statusLabel,
+                  style: TextStyle(
+                    color: statusColor,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: colors.surfaceContainerLow,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: colors.outlineVariant),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _OrderDetailRow(
+                  icon: Icons.upload_outlined,
+                  label: 'Người gửi',
+                  value:
+                      '${item['nguoi_gui_ten'] ?? '—'}'
+                      '${item['nguoi_gui_sdt'] == null ? '' : ' • ${item['nguoi_gui_sdt']}'}',
+                  subValue: '${item['nguoi_gui_dia_chi'] ?? ''}',
+                ),
+                Divider(
+                  height: 20,
+                  color: colors.outlineVariant.withValues(alpha: 0.7),
+                ),
+                _OrderDetailRow(
+                  icon: Icons.download_outlined,
+                  label: 'Người nhận',
+                  value:
+                      '${item['nguoi_nhan_ten'] ?? '—'}'
+                      '${item['nguoi_nhan_sdt'] == null ? '' : ' • ${item['nguoi_nhan_sdt']}'}',
+                  subValue: '${item['nguoi_nhan_dia_chi'] ?? ''}',
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              _ManagerPillTag(
+                icon: Icons.scale_outlined,
+                label: '${item['can_nang'] ?? 0} kg',
+                color: AppColors.primary,
+              ),
+              if (fee.isNotEmpty)
+                _ManagerPillTag(
+                  icon: Icons.payments_outlined,
+                  label: 'Cước: $fee',
+                  color: AppColors.info,
+                ),
+              if (cod.isNotEmpty)
+                _ManagerPillTag(
+                  icon: Icons.account_balance_wallet_outlined,
+                  label: 'COD: $cod',
+                  color: AppColors.warning,
+                ),
+            ],
+          ),
+          if ('${item['ghi_chu'] ?? ''}'.trim().isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Text(
+              'Ghi chú: ${item['ghi_chu']}',
+              style: TextStyle(color: colors.onSurfaceVariant),
+            ),
+          ],
+        ],
+      );
+    }
+
+    if (isDesktop) {
+      showDialog<void>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          contentPadding: const EdgeInsets.fromLTRB(24, 20, 24, 12),
+          content: SizedBox(width: 520, child: buildDetailsBody(dialogContext)),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('Đóng'),
+            ),
+          ],
+        ),
+      );
+      return;
+    }
+
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (sheetContext) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+          child: buildDetailsBody(sheetContext),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDesktopOrdersTable(
+    BuildContext context,
+    List<Map<String, dynamic>> items,
+  ) {
+    final colors = Theme.of(context).colorScheme;
+    return Container(
+      decoration: BoxDecoration(
+        color: colors.surface,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: colors.outlineVariant),
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(18),
+        child: LayoutBuilder(
+          builder: (context, tableConstraints) => SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minWidth: tableConstraints.maxWidth),
+              child: DataTable(
+                showCheckboxColumn: false,
+                headingRowHeight: 46,
+                dataRowMinHeight: 58,
+                dataRowMaxHeight: 68,
+                horizontalMargin: 18,
+                columnSpacing: 22,
+                headingRowColor: WidgetStatePropertyAll(
+                  colors.surfaceContainerLow,
+                ),
+                columns: const [
+                  DataColumn(
+                    label: Text(
+                      'Mã vận đơn',
+                      style: TextStyle(fontWeight: FontWeight.w800),
+                    ),
+                  ),
+                  DataColumn(
+                    label: Text(
+                      'Người gửi → Người nhận',
+                      style: TextStyle(fontWeight: FontWeight.w800),
+                    ),
+                  ),
+                  DataColumn(
+                    label: Text(
+                      'Trạng thái',
+                      style: TextStyle(fontWeight: FontWeight.w800),
+                    ),
+                  ),
+                  DataColumn(
+                    label: Text(
+                      'Cân nặng',
+                      style: TextStyle(fontWeight: FontWeight.w800),
+                    ),
+                  ),
+                  DataColumn(
+                    label: Text(
+                      'COD',
+                      style: TextStyle(fontWeight: FontWeight.w800),
+                    ),
+                  ),
+                  DataColumn(
+                    label: Text(
+                      'Cập nhật',
+                      style: TextStyle(fontWeight: FontWeight.w800),
+                    ),
+                  ),
+                ],
+                rows: items.map((item) {
+                  final (statusLabel, statusColor) = _orderStatus(
+                    '${item['trang_thai'] ?? ''}',
+                  );
+                  final atWarehouse =
+                      widget.warehouseId != null &&
+                      (item['kho_hien_tai_id'] as num?)?.toInt() ==
+                          widget.warehouseId;
+                  final cod = _formatMoney(item['cod']);
+                  final updatedAt = _formatDate(item['ngay_cap_nhat']);
+
+                  return DataRow(
+                    onSelectChanged: (_) => _showOrderDetails(item),
+                    cells: [
+                      DataCell(
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              '${item['ma_van_don'] ?? ''}',
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            if (atWarehouse) ...[
+                              const SizedBox(width: 6),
+                              Tooltip(
+                                message: 'Đang lưu tại kho này',
+                                child: Container(
+                                  width: 8,
+                                  height: 8,
+                                  decoration: const BoxDecoration(
+                                    color: AppColors.success,
+                                    shape: BoxShape.circle,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                      DataCell(
+                        SizedBox(
+                          width: 240,
+                          child: Text(
+                            '${item['nguoi_gui_ten'] ?? '—'} → ${item['nguoi_nhan_ten'] ?? '—'}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ),
+                      DataCell(
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: statusColor.withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Text(
+                            statusLabel,
+                            style: TextStyle(
+                              color: statusColor,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ),
+                      DataCell(
+                        Text(
+                          '${item['can_nang'] ?? 0} kg',
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                      DataCell(
+                        Text(
+                          cod.isEmpty ? '—' : cod,
+                          style: TextStyle(
+                            fontWeight: cod.isEmpty
+                                ? FontWeight.w400
+                                : FontWeight.w700,
+                            color: cod.isEmpty
+                                ? colors.onSurfaceVariant
+                                : AppColors.warning,
+                          ),
+                        ),
+                      ),
+                      DataCell(
+                        Text(
+                          updatedAt.isEmpty ? '—' : updatedAt,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            color: colors.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                    ],
+                  );
+                }).toList(),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final items = _filtered;
+
+    return RefreshIndicator(
+      onRefresh: widget.onRefresh,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final desktop = constraints.maxWidth >= 820;
+          final horizontalPadding = desktop ? 28.0 : 16.0;
+          final searchBox = TextField(
+            controller: _searchController,
+            onChanged: (value) => setState(() => _query = value),
+            decoration: InputDecoration(
+              hintText: 'Tìm mã vận đơn, người gửi, người nhận, SĐT...',
+              prefixIcon: const Icon(Icons.search_rounded),
+              suffixIcon: _query.isEmpty
+                  ? null
+                  : IconButton(
+                      onPressed: () {
+                        _searchController.clear();
+                        setState(() => _query = '');
+                      },
+                      icon: const Icon(Icons.close_rounded),
+                    ),
+              filled: true,
+              fillColor: colors.surfaceContainerLow,
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(14),
+                borderSide: BorderSide(color: colors.outlineVariant),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(14),
+                borderSide: BorderSide(color: colors.outlineVariant),
+              ),
+            ),
+          );
+          final filterChips = SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: _filters.map((entry) {
+                final code = entry.$1;
+                final label = entry.$2;
+                final selected = _filter == code;
+                return Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: ChoiceChip(
+                    showCheckmark: false,
+                    label: Text(
+                      '$label (${_countFor(code)})',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: selected
+                            ? FontWeight.w800
+                            : FontWeight.w600,
+                        color: selected ? AppColors.primary : colors.onSurface,
+                      ),
+                    ),
+                    selected: selected,
+                    selectedColor: AppColors.primary10,
+                    side: BorderSide(
+                      color: selected
+                          ? AppColors.primary
+                          : colors.outlineVariant,
+                    ),
+                    onSelected: (_) => setState(() => _filter = code),
+                  ),
+                );
+              }).toList(),
+            ),
+          );
+
+          return ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: EdgeInsets.fromLTRB(
+              horizontalPadding,
+              18,
+              horizontalPadding,
+              28,
+            ),
+            children: [
+              Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 1280),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (desktop)
+                        Row(
+                          children: [
+                            SizedBox(width: 340, child: searchBox),
+                            const SizedBox(width: 14),
+                            Expanded(child: filterChips),
+                          ],
+                        )
+                      else ...[
+                        searchBox,
+                        const SizedBox(height: 10),
+                        filterChips,
+                      ],
+                      const SizedBox(height: 16),
+                      if (items.isEmpty)
+                        _ManagerEmptyState(
+                          icon: Icons.inventory_2_outlined,
+                          title: widget.items.isEmpty
+                              ? 'Kho chưa có đơn hàng'
+                              : 'Không tìm thấy đơn phù hợp',
+                          subtitle: widget.items.isEmpty
+                              ? 'Các đơn hàng đi, đến hoặc đang lưu tại kho sẽ hiển thị tại đây.'
+                              : 'Thử đổi bộ lọc trạng thái hoặc từ khóa tìm kiếm.',
+                        )
+                      else if (desktop)
+                        _buildDesktopOrdersTable(context, items)
+                      else
+                        ...items.map((item) {
+                          final (statusLabel, statusColor) = _orderStatus(
+                            '${item['trang_thai'] ?? ''}',
+                          );
+                          final atWarehouse =
+                              widget.warehouseId != null &&
+                              (item['kho_hien_tai_id'] as num?)?.toInt() ==
+                                  widget.warehouseId;
+                          final updatedAt = _formatDate(item['ngay_cap_nhat']);
+                          final cod = _formatMoney(item['cod']);
+
+                          return Container(
+                            margin: const EdgeInsets.only(bottom: 10),
+                            decoration: BoxDecoration(
+                              color: colors.surfaceContainerLow,
+                              borderRadius: BorderRadius.circular(18),
+                              border: Border.all(color: colors.outlineVariant),
+                            ),
+                            child: Material(
+                              color: Colors.transparent,
+                              borderRadius: BorderRadius.circular(18),
+                              child: InkWell(
+                                onTap: () => _showOrderDetails(item),
+                                borderRadius: BorderRadius.circular(18),
+                                child: Padding(
+                                  padding: const EdgeInsets.all(14),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          Container(
+                                            width: 40,
+                                            height: 40,
+                                            decoration: BoxDecoration(
+                                              color: statusColor.withValues(
+                                                alpha: 0.12,
+                                              ),
+                                              borderRadius:
+                                                  BorderRadius.circular(12),
+                                            ),
+                                            child: Icon(
+                                              Icons.inventory_2_rounded,
+                                              color: statusColor,
+                                              size: 20,
+                                            ),
+                                          ),
+                                          const SizedBox(width: 12),
+                                          Expanded(
+                                            child: Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              children: [
+                                                Text(
+                                                  '${item['ma_van_don'] ?? ''}',
+                                                  style: const TextStyle(
+                                                    fontWeight: FontWeight.w800,
+                                                    fontSize: 14.5,
+                                                  ),
+                                                ),
+                                                const SizedBox(height: 2),
+                                                Text(
+                                                  '${item['nguoi_gui_ten'] ?? '—'} → ${item['nguoi_nhan_ten'] ?? '—'}',
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: TextStyle(
+                                                    fontSize: 12.5,
+                                                    color:
+                                                        colors.onSurfaceVariant,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                          const SizedBox(width: 8),
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 9,
+                                              vertical: 4,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: statusColor.withValues(
+                                                alpha: 0.12,
+                                              ),
+                                              borderRadius:
+                                                  BorderRadius.circular(999),
+                                            ),
+                                            child: Text(
+                                              statusLabel,
+                                              style: TextStyle(
+                                                color: statusColor,
+                                                fontSize: 11.5,
+                                                fontWeight: FontWeight.w700,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 10),
+                                      Wrap(
+                                        spacing: 6,
+                                        runSpacing: 6,
+                                        children: [
+                                          _ManagerPillTag(
+                                            icon: Icons.scale_outlined,
+                                            label: '${item['can_nang'] ?? 0} kg',
+                                            color: AppColors.primary,
+                                          ),
+                                          if (atWarehouse)
+                                            const _ManagerPillTag(
+                                              icon: Icons.warehouse_outlined,
+                                              label: 'Đang ở kho này',
+                                              color: AppColors.success,
+                                            ),
+                                          if (cod.isNotEmpty)
+                                            _ManagerPillTag(
+                                              icon: Icons.payments_outlined,
+                                              label: 'COD $cod',
+                                              color: AppColors.warning,
+                                            ),
+                                          if (updatedAt.isNotEmpty)
+                                            _ManagerPillTag(
+                                              icon: Icons.schedule_rounded,
+                                              label: updatedAt,
+                                              color: AppColors.textSecondary,
+                                            ),
+                                        ],
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          );
+                        }),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _OrderDetailRow extends StatelessWidget {
+  const _OrderDetailRow({
+    required this.icon,
+    required this.label,
+    required this.value,
+    required this.subValue,
+  });
+
+  final IconData icon;
+  final String label;
+  final String value;
+  final String subValue;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(icon, size: 18, color: AppColors.primary),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 11.5,
+                  color: colors.onSurfaceVariant,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                value,
+                style: const TextStyle(
+                  fontWeight: FontWeight.w800,
+                  fontSize: 13.5,
+                ),
+              ),
+              if (subValue.trim().isNotEmpty) ...[
+                const SizedBox(height: 2),
+                Text(
+                  subValue,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _Employees extends StatefulWidget {
+  const _Employees({
+    required this.items,
+    required this.onRefresh,
+    this.warehouseLevel,
+  });
+
+  final List<Map<String, dynamic>> items;
+  final Future<void> Function() onRefresh;
+  final int? warehouseLevel;
+
+  @override
+  State<_Employees> createState() => _EmployeesState();
+}
+
+class _EmployeesState extends State<_Employees> {
+  final _searchController = TextEditingController();
+  String _roleFilter = 'ALL';
+  String _query = '';
+
+  static const _roles = [
+    ('ALL', 'Tất cả'),
+    ('NHAN_VIEN_KHO', 'NV kho'),
+    ('VAN_CHUYEN', 'Tài xế'),
+    ('NHAN_VIEN_LAY_HANG', 'Lấy hàng'),
+    ('NHAN_VIEN_GIAO_HANG', 'Giao hàng'),
+    ('QUAN_LY_KHO', 'Quản lý'),
+  ];
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  List<Map<String, dynamic>> get _filtered {
+    final needle = _query.trim().toLowerCase();
+    return widget.items.where((item) {
+      if (_roleFilter != 'ALL' && '${item['vai_tro']}' != _roleFilter) {
+        return false;
+      }
+      if (needle.isEmpty) return true;
+      final haystack = [
+        item['ho_ten'],
+        item['so_dien_thoai'],
+        item['email'],
+        item['bien_so_xe'],
+      ].join(' ').toLowerCase();
+      return haystack.contains(needle);
+    }).toList();
+  }
+
+  int _countRole(String role) => role == 'ALL'
+      ? widget.items.length
+      : widget.items.where((item) => '${item['vai_tro']}' == role).length;
+
+  (String, IconData, Color) _roleMeta(String role) => switch (role) {
+    'QUAN_LY_KHO' => (
+      widget.warehouseLevel == null
+          ? 'Quản lý kho'
+          : 'Quản lý kho cấp ${widget.warehouseLevel}',
+      Icons.manage_accounts_rounded,
+      const Color(0xFF7C4DFF),
+    ),
+    'VAN_CHUYEN' => (
+      'Tài xế xe tải',
+      Icons.local_shipping_rounded,
+      AppColors.info,
+    ),
+    'NHAN_VIEN_LAY_HANG' => (
+      'Nhân viên lấy hàng',
+      Icons.inventory_2_rounded,
+      AppColors.warning,
+    ),
+    'NHAN_VIEN_GIAO_HANG' => (
+      'Nhân viên giao hàng',
+      Icons.delivery_dining_rounded,
+      AppColors.success,
+    ),
+    _ => ('Nhân viên kho', Icons.badge_rounded, AppColors.primary),
+  };
+
+  (String, Color) _statusMeta(String status) => switch (status) {
+    'HOAT_DONG' => ('Hoạt động', AppColors.success),
+    'TAM_KHOA' || 'BI_KHOA' => ('Tạm khóa', AppColors.error),
+    'NGHI_VIEC' => ('Nghỉ việc', AppColors.textSecondary),
+    _ => (status, AppColors.warning),
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final items = _filtered;
+
+    return RefreshIndicator(
+      onRefresh: widget.onRefresh,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final desktop = constraints.maxWidth >= 820;
+          final columns = constraints.maxWidth >= 1140
+              ? 3
+              : constraints.maxWidth >= 700
+              ? 2
+              : 1;
+          final horizontalPadding = desktop ? 28.0 : 16.0;
+          final searchBox = TextField(
+            controller: _searchController,
+            onChanged: (value) => setState(() => _query = value),
+            decoration: InputDecoration(
+              hintText: 'Tìm họ tên, SĐT, email, biển số xe...',
+              prefixIcon: const Icon(Icons.search_rounded),
+              suffixIcon: _query.isEmpty
+                  ? null
+                  : IconButton(
+                      onPressed: () {
+                        _searchController.clear();
+                        setState(() => _query = '');
+                      },
+                      icon: const Icon(Icons.close_rounded),
+                    ),
+              filled: true,
+              fillColor: colors.surfaceContainerLow,
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(14),
+                borderSide: BorderSide(color: colors.outlineVariant),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(14),
+                borderSide: BorderSide(color: colors.outlineVariant),
+              ),
+            ),
+          );
+          final roleChips = SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: _roles.map((entry) {
+                final code = entry.$1;
+                final label = entry.$2;
+                final count = _countRole(code);
+                if (code != 'ALL' && count == 0) {
+                  return const SizedBox.shrink();
+                }
+                final selected = _roleFilter == code;
+                return Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: ChoiceChip(
+                    showCheckmark: false,
+                    label: Text(
+                      '$label ($count)',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: selected
+                            ? FontWeight.w800
+                            : FontWeight.w600,
+                        color: selected ? AppColors.primary : colors.onSurface,
+                      ),
+                    ),
+                    selected: selected,
+                    selectedColor: AppColors.primary10,
+                    side: BorderSide(
+                      color: selected
+                          ? AppColors.primary
+                          : colors.outlineVariant,
+                    ),
+                    onSelected: (_) => setState(() => _roleFilter = code),
+                  ),
+                );
+              }).toList(),
+            ),
+          );
+
+          return ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: EdgeInsets.fromLTRB(
+              horizontalPadding,
+              18,
+              horizontalPadding,
+              desktop ? 32 : 96,
+            ),
+            children: [
+              Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 1280),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (desktop)
+                        Row(
+                          children: [
+                            SizedBox(width: 340, child: searchBox),
+                            const SizedBox(width: 14),
+                            Expanded(child: roleChips),
+                          ],
+                        )
+                      else ...[
+                        searchBox,
+                        const SizedBox(height: 10),
+                        roleChips,
+                      ],
+                      const SizedBox(height: 16),
+                      if (items.isEmpty)
+                        _ManagerEmptyState(
+                          icon: Icons.groups_outlined,
+                          title: widget.items.isEmpty
+                              ? 'Kho chưa có nhân viên'
+                              : 'Không tìm thấy nhân sự phù hợp',
+                          subtitle: widget.items.isEmpty
+                              ? 'Bấm nút "Thêm nhân viên" để tạo tài khoản nhân sự cho kho.'
+                              : 'Thử đổi bộ lọc vị trí hoặc từ khóa tìm kiếm.',
+                        )
+                      else
+                        _ResponsiveCardGrid(
+                          columns: columns,
+                          children: items.map((item) {
+                            final role = '${item['vai_tro'] ?? ''}';
+                            final (roleLabel, roleIcon, roleColor) = _roleMeta(
+                              role,
+                            );
+                            final (statusLabel, statusColor) = _statusMeta(
+                              '${item['trang_thai'] ?? ''}',
+                            );
+                            final driver = role == 'VAN_CHUYEN';
+                            final phone = '${item['so_dien_thoai'] ?? ''}'
+                                .trim();
+                            final email = '${item['email'] ?? ''}'.trim();
+
+                            return Container(
+                              margin: const EdgeInsets.only(bottom: 12),
+                              padding: const EdgeInsets.all(15),
+                              decoration: BoxDecoration(
+                                color: colors.surfaceContainerLow,
+                                borderRadius: BorderRadius.circular(18),
+                                border: Border.all(
+                                  color: colors.outlineVariant,
+                                ),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    children: [
+                                      Container(
+                                        width: 44,
+                                        height: 44,
+                                        decoration: BoxDecoration(
+                                          color: roleColor.withValues(
+                                            alpha: 0.13,
+                                          ),
+                                          borderRadius: BorderRadius.circular(
+                                            13,
+                                          ),
+                                        ),
+                                        child: Icon(
+                                          roleIcon,
+                                          color: roleColor,
+                                          size: 22,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 12),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              '${item['ho_ten'] ?? ''}',
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: const TextStyle(
+                                                fontWeight: FontWeight.w800,
+                                                fontSize: 15,
+                                              ),
+                                            ),
+                                            const SizedBox(height: 3),
+                                            Text(
+                                              roleLabel,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                fontSize: 12.5,
+                                                color: roleColor,
+                                                fontWeight: FontWeight.w700,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 9,
+                                          vertical: 4,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: statusColor.withValues(
+                                            alpha: 0.12,
+                                          ),
+                                          borderRadius: BorderRadius.circular(
+                                            999,
+                                          ),
+                                        ),
+                                        child: Text(
+                                          statusLabel,
+                                          style: TextStyle(
+                                            color: statusColor,
+                                            fontSize: 11.5,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 10),
+                                  Wrap(
+                                    spacing: 8,
+                                    runSpacing: 6,
+                                    children: [
+                                      if (phone.isNotEmpty)
+                                        _ManagerPillTag(
+                                          icon: Icons.phone_outlined,
+                                          label: phone,
+                                          color: AppColors.textSecondary,
+                                        ),
+                                      if (email.isNotEmpty)
+                                        _ManagerPillTag(
+                                          icon: Icons.email_outlined,
+                                          label: email,
+                                          color: AppColors.textSecondary,
+                                        ),
+                                      if (driver && item['bien_so_xe'] != null)
+                                        _ManagerPillTag(
+                                          icon: Icons.local_shipping_outlined,
+                                          label:
+                                              '${item['bien_so_xe']} • ${item['tai_trong'] ?? 0} kg',
+                                          color: AppColors.info,
+                                        ),
+                                    ],
+                                  ),
+                                ],
+                              ),
+                            );
+                          }).toList(),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _WarehouseTrips extends StatefulWidget {
+  const _WarehouseTrips({
+    required this.items,
+    required this.warehouseId,
+    required this.onRefresh,
+  });
+
+  final List<Map<String, dynamic>> items;
+  final int? warehouseId;
+  final Future<void> Function() onRefresh;
+
+  @override
+  State<_WarehouseTrips> createState() => _WarehouseTripsState();
+}
+
+class _WarehouseTripsState extends State<_WarehouseTrips> {
+  final _searchController = TextEditingController();
+  String _filter = 'ALL';
+  String _query = '';
+
+  static const _filters = [
+    ('ALL', 'Tất cả'),
+    ('ACTIVE', 'Đang chạy'),
+    ('LOADING', 'Chờ / Xếp hàng'),
+    ('ARRIVED', 'Đã đến / Dỡ'),
+    ('DONE', 'Hoàn thành'),
+  ];
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  bool _matchesFilter(Map<String, dynamic> trip, String filter) {
+    final status = '${trip['trang_thai'] ?? ''}';
+    return switch (filter) {
+      'ACTIVE' => status == 'DANG_DI',
+      'LOADING' => status == 'CHO_KHOI_HANH' || status == 'DANG_XEP_HANG',
+      'ARRIVED' => status == 'DA_DEN',
+      'DONE' => status == 'DA_HOAN_THANH' || status == 'DA_HUY',
+      _ => true,
+    };
+  }
+
+  List<Map<String, dynamic>> get _filtered {
+    final needle = _query.trim().toLowerCase();
+    return widget.items.where((trip) {
+      if (!_matchesFilter(trip, _filter)) return false;
+      if (needle.isEmpty) return true;
+      final haystack = [
+        trip['ma_chuyen'],
+        trip['bien_so_xe'],
+        trip['ten_tai_xe'],
+        trip['ten_kho_di'],
+        trip['ten_kho_den'],
+      ].join(' ').toLowerCase();
+      return haystack.contains(needle);
+    }).toList();
+  }
+
+  int _countFor(String filter) =>
+      widget.items.where((trip) => _matchesFilter(trip, filter)).length;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final items = _filtered;
+
+    return RefreshIndicator(
+      onRefresh: widget.onRefresh,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final desktop = constraints.maxWidth >= 820;
+          final columns = constraints.maxWidth >= 780 ? 2 : 1;
+          final horizontalPadding = desktop ? 28.0 : 16.0;
+          final searchBox = TextField(
+            controller: _searchController,
+            onChanged: (value) => setState(() => _query = value),
+            decoration: InputDecoration(
+              hintText: 'Tìm mã chuyến, biển số xe, tài xế, tên kho...',
+              prefixIcon: const Icon(Icons.search_rounded),
+              suffixIcon: _query.isEmpty
+                  ? null
+                  : IconButton(
+                      onPressed: () {
+                        _searchController.clear();
+                        setState(() => _query = '');
+                      },
+                      icon: const Icon(Icons.close_rounded),
+                    ),
+              filled: true,
+              fillColor: colors.surfaceContainerLow,
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(14),
+                borderSide: BorderSide(color: colors.outlineVariant),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(14),
+                borderSide: BorderSide(color: colors.outlineVariant),
+              ),
+            ),
+          );
+          final filterChips = SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: _filters.map((entry) {
+                final code = entry.$1;
+                final label = entry.$2;
+                final selected = _filter == code;
+                return Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: ChoiceChip(
+                    showCheckmark: false,
+                    label: Text(
+                      '$label (${_countFor(code)})',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: selected
+                            ? FontWeight.w800
+                            : FontWeight.w600,
+                        color: selected ? AppColors.primary : colors.onSurface,
+                      ),
+                    ),
+                    selected: selected,
+                    selectedColor: AppColors.primary10,
+                    side: BorderSide(
+                      color: selected
+                          ? AppColors.primary
+                          : colors.outlineVariant,
+                    ),
+                    onSelected: (_) => setState(() => _filter = code),
+                  ),
+                );
+              }).toList(),
+            ),
+          );
+
+          return ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: EdgeInsets.fromLTRB(
+              horizontalPadding,
+              18,
+              horizontalPadding,
+              desktop ? 32 : 96,
+            ),
+            children: [
+              Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 1280),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (desktop)
+                        Row(
+                          children: [
+                            SizedBox(width: 340, child: searchBox),
+                            const SizedBox(width: 14),
+                            Expanded(child: filterChips),
+                          ],
+                        )
+                      else ...[
+                        searchBox,
+                        const SizedBox(height: 10),
+                        filterChips,
+                      ],
+                      const SizedBox(height: 16),
+                      if (items.isEmpty)
+                        _ManagerEmptyState(
+                          icon: Icons.local_shipping_outlined,
+                          title: widget.items.isEmpty
+                              ? 'Chưa có chuyến xe của kho'
+                              : 'Không tìm thấy chuyến xe phù hợp',
+                          subtitle: widget.items.isEmpty
+                              ? 'Bấm nút "Gán xe" để tạo chuyến vận chuyển mới.'
+                              : 'Thử đổi bộ lọc trạng thái hoặc từ khóa tìm kiếm.',
+                        )
+                      else
+                        _ResponsiveCardGrid(
+                          columns: columns,
+                          children: items
+                              .map(
+                                (trip) => _TripCard(
+                                  trip: trip,
+                                  warehouseId: widget.warehouseId,
+                                ),
+                              )
+                              .toList(),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _TripCard extends StatelessWidget {
+  const _TripCard({required this.trip, required this.warehouseId});
+
+  final Map<String, dynamic> trip;
+  final int? warehouseId;
+
+  (String, Color) _statusMeta() {
     final status = '${trip['trang_thai']}';
     final destinationId = (trip['kho_den_id'] as num?)?.toInt();
     final originId = (trip['kho_di_id'] as num?)?.toInt();
     return switch (status) {
-      'DA_DEN' when destinationId == warehouseId => 'Đang dỡ hàng',
-      'DANG_XEP_HANG' when originId == warehouseId => 'Đang xếp hàng',
-      'DANG_XEP_HANG' => 'Đang xếp hàng',
-      'CHO_KHOI_HANH' => 'Chờ khởi hành',
-      'DANG_DI' => 'Đang vận chuyển',
-      'DA_DEN' => 'Đã đến kho',
-      'DA_HOAN_THANH' => 'Đã hoàn thành',
-      'DA_HUY' => 'Đã hủy',
-      _ => status,
+      'DA_DEN' when destinationId == warehouseId => (
+        'Đang dỡ hàng',
+        AppColors.warning,
+      ),
+      'DANG_XEP_HANG' when originId == warehouseId => (
+        'Đang xếp hàng',
+        AppColors.primary,
+      ),
+      'DANG_XEP_HANG' => ('Đang xếp hàng', AppColors.primary),
+      'CHO_KHOI_HANH' => ('Chờ khởi hành', AppColors.warning),
+      'DANG_DI' => ('Đang vận chuyển', AppColors.info),
+      'DA_DEN' => ('Đã đến kho', AppColors.info),
+      'DA_HOAN_THANH' => ('Hoàn thành', AppColors.success),
+      'DA_HUY' => ('Đã hủy', AppColors.error),
+      _ => (status, AppColors.textSecondary),
     };
   }
 
   @override
-  Widget build(BuildContext context) => items.isEmpty
-      ? const Center(child: Text('Chưa có chuyến xe của kho'))
-      : ListView.builder(
-          padding: const EdgeInsets.fromLTRB(12, 12, 12, 90),
-          itemCount: items.length,
-          itemBuilder: (_, index) {
-            final trip = items[index];
-            return Card(
-              child: ListTile(
-                leading: const CircleAvatar(child: Icon(Icons.local_shipping)),
-                title: Text(
-                  '${trip['ma_chuyen']} • ${trip['bien_so_xe']}',
-                  style: const TextStyle(fontWeight: FontWeight.w700),
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final (statusLabel, statusColor) = _statusMeta();
+    final isOutbound =
+        warehouseId != null &&
+        (trip['kho_di_id'] as num?)?.toInt() == warehouseId;
+    final isInbound =
+        warehouseId != null &&
+        (trip['kho_den_id'] as num?)?.toInt() == warehouseId;
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: colors.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: colors.outlineVariant),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 42,
+                height: 42,
+                decoration: BoxDecoration(
+                  color: statusColor.withValues(alpha: 0.13),
+                  borderRadius: BorderRadius.circular(12),
                 ),
-                subtitle: Text(
-                  '${trip['ten_kho_di']} → ${trip['ten_kho_den']}\nTài xế: ${trip['ten_tai_xe'] ?? 'Chưa có'} • ${trip['so_kien'] ?? 0} kiện',
+                child: Icon(
+                  Icons.local_shipping_rounded,
+                  color: statusColor,
+                  size: 21,
                 ),
-                isThreeLine: true,
-                trailing: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 6,
-                  ),
-                  decoration: BoxDecoration(
-                    color: AppColors.primary10,
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: Text(
-                    _status(trip),
-                    style: const TextStyle(
-                      color: AppColors.primary,
-                      fontWeight: FontWeight.w700,
-                      fontSize: 12,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '${trip['ma_chuyen'] ?? ''}',
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 14.5,
+                      ),
                     ),
+                    const SizedBox(height: 2),
+                    Text(
+                      '${trip['ten_kho_di'] ?? '—'} → ${trip['ten_kho_den'] ?? '—'}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                decoration: BoxDecoration(
+                  color: statusColor.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text(
+                  statusLabel,
+                  style: TextStyle(
+                    color: statusColor,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 11.5,
                   ),
                 ),
               ),
-            );
-          },
-        );
+            ],
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              if ('${trip['bien_so_xe'] ?? ''}'.trim().isNotEmpty)
+                _ManagerPillTag(
+                  icon: Icons.directions_car_outlined,
+                  label: '${trip['bien_so_xe']}',
+                  color: AppColors.info,
+                ),
+              _ManagerPillTag(
+                icon: Icons.person_outline_rounded,
+                label: '${trip['ten_tai_xe'] ?? 'Chưa có tài xế'}',
+                color: AppColors.textSecondary,
+              ),
+              _ManagerPillTag(
+                icon: Icons.inventory_2_outlined,
+                label: '${trip['so_kien'] ?? 0} kiện',
+                color: AppColors.primary,
+              ),
+              if (isOutbound)
+                const _ManagerPillTag(
+                  icon: Icons.north_east_rounded,
+                  label: 'Chuyến đi',
+                  color: AppColors.primary,
+                )
+              else if (isInbound)
+                const _ManagerPillTag(
+                  icon: Icons.south_west_rounded,
+                  label: 'Chuyến đến',
+                  color: AppColors.warning,
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ManagerPillTag extends StatelessWidget {
+  const _ManagerPillTag({
+    required this.icon,
+    required this.label,
+    required this.color,
+  });
+
+  final IconData icon;
+  final String label;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+    decoration: BoxDecoration(
+      color: color.withValues(alpha: 0.1),
+      borderRadius: BorderRadius.circular(8),
+    ),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 13, color: color),
+        const SizedBox(width: 4),
+        Flexible(
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w700,
+              color: color,
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+class _ManagerEmptyState extends StatelessWidget {
+  const _ManagerEmptyState({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 40),
+      decoration: BoxDecoration(
+        color: colors.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: colors.outlineVariant),
+      ),
+      child: Column(
+        children: [
+          Container(
+            width: 58,
+            height: 58,
+            decoration: BoxDecoration(
+              color: colors.surfaceContainerHighest,
+              shape: BoxShape.circle,
+            ),
+            child: Icon(icon, size: 28, color: colors.onSurfaceVariant),
+          ),
+          const SizedBox(height: 12),
+          Text(
+            title,
+            style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            subtitle,
+            textAlign: TextAlign.center,
+            style: TextStyle(color: colors.onSurfaceVariant, fontSize: 13),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class _CreateTripDialog extends StatefulWidget {
@@ -1550,41 +4364,563 @@ class _CreateManagedLevel2WarehouseDialogState
 }
 
 class _Account extends StatelessWidget {
-  const _Account({required this.data, required this.onLogout});
+  const _Account({
+    required this.data,
+    required this.warehouses,
+    required this.selectedWarehouseId,
+    required this.onSelectWarehouse,
+    required this.onRefresh,
+    required this.onLogout,
+  });
+
   final Map<String, dynamic> data;
+  final List<Map<String, dynamic>> warehouses;
+  final int? selectedWarehouseId;
+  final ValueChanged<int> onSelectWarehouse;
+  final Future<void> Function() onRefresh;
   final Future<void> Function() onLogout;
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.all(24),
-    child: Column(
-      children: [
-        const CircleAvatar(
-          radius: 42,
-          backgroundColor: AppColors.primary,
-          child: Icon(Icons.manage_accounts, color: Colors.white, size: 42),
+
+  String _initials(String name) {
+    final parts = name
+        .trim()
+        .split(RegExp(r'\s+'))
+        .where((p) => p.isNotEmpty)
+        .toList();
+    if (parts.isEmpty) return 'QL';
+    if (parts.length == 1) return parts.first[0].toUpperCase();
+    return '${parts.first[0]}${parts.last[0]}'.toUpperCase();
+  }
+
+  Future<void> _copyText(
+    BuildContext context,
+    String label,
+    String value,
+  ) async {
+    if (value.trim().isEmpty) return;
+    await Clipboard.setData(ClipboardData(text: value.trim()));
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('Đã sao chép $label'),
+        duration: const Duration(seconds: 2),
+      ),
+    );
+  }
+
+  Future<void> _confirmLogout(BuildContext context) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Đăng xuất tài khoản'),
+        content: const Text(
+          'Bạn có chắc muốn đăng xuất khỏi tài khoản quản lý kho?',
         ),
-        const SizedBox(height: 12),
-        Text(
-          '${data['quan_ly_ten'] ?? ''}',
-          style: Theme.of(context).textTheme.titleLarge,
-        ),
-        const Text('Quản lý kho'),
-        const SizedBox(height: 20),
-        ListTile(
-          leading: const Icon(Icons.warehouse_outlined),
-          title: Text('${data['ten_kho'] ?? ''}'),
-          subtitle: Text('${data['dia_chi'] ?? ''}'),
-        ),
-        const Spacer(),
-        SizedBox(
-          width: double.infinity,
-          child: OutlinedButton.icon(
-            onPressed: onLogout,
-            icon: const Icon(Icons.logout),
-            label: const Text('Đăng xuất'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Hủy'),
           ),
-        ),
-      ],
-    ),
-  );
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            style: FilledButton.styleFrom(
+              backgroundColor: AppColors.error,
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('Đăng xuất'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true) {
+      await onLogout();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final profile = CustomerAuthService.currentEmployee ?? const {};
+    final managerName =
+        '${data['quan_ly_ten'] ?? profile['ho_ten'] ?? 'Quản lý kho'}'.trim();
+    final phone = '${profile['so_dien_thoai'] ?? ''}'.trim();
+    final email = '${profile['email'] ?? ''}'.trim();
+    final warehouseName = '${data['ten_kho'] ?? 'Chưa cập nhật kho'}'.trim();
+    final warehouseCode = '${data['ma_kho'] ?? ''}'.trim();
+    final warehouseLevel = data['cap_kho'];
+    final address = '${data['dia_chi'] ?? 'Chưa cập nhật địa chỉ'}'.trim();
+
+    return RefreshIndicator(
+      onRefresh: onRefresh,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final desktop = constraints.maxWidth >= 820;
+          final horizontalPadding = desktop ? 28.0 : 16.0;
+
+          final profileSection = Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // Hero Profile Card
+              Container(
+                decoration: BoxDecoration(
+                  gradient: AppColors.primaryGradient,
+                  borderRadius: BorderRadius.circular(24),
+                  boxShadow: [
+                    BoxShadow(
+                      color: AppColors.primaryShadow,
+                      blurRadius: 22,
+                      offset: const Offset(0, 10),
+                    ),
+                  ],
+                ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(24),
+                  child: Stack(
+                    children: [
+                      Positioned(
+                        right: -36,
+                        top: -36,
+                        child: Container(
+                          width: 148,
+                          height: 148,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: Colors.white.withValues(alpha: 0.12),
+                          ),
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.all(22),
+                        child: Row(
+                          children: [
+                            Stack(
+                              clipBehavior: Clip.none,
+                              children: [
+                                Container(
+                                  width: 68,
+                                  height: 68,
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    color: Colors.white.withValues(alpha: 0.22),
+                                    border: Border.all(
+                                      color: Colors.white.withValues(
+                                        alpha: 0.85,
+                                      ),
+                                      width: 2.5,
+                                    ),
+                                  ),
+                                  alignment: Alignment.center,
+                                  child: Text(
+                                    _initials(managerName),
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 24,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                ),
+                                Positioned(
+                                  right: 2,
+                                  bottom: 2,
+                                  child: Container(
+                                    width: 16,
+                                    height: 16,
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xFF69F0AE),
+                                      shape: BoxShape.circle,
+                                      border: Border.all(
+                                        color: AppColors.primary,
+                                        width: 2.5,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(width: 16),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    managerName.isEmpty
+                                        ? 'Quản lý kho'
+                                        : managerName,
+                                    style: theme.textTheme.titleLarge?.copyWith(
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 8),
+                                  Wrap(
+                                    spacing: 8,
+                                    runSpacing: 6,
+                                    children: [
+                                      _ManagerHeroChip(
+                                        icon: Icons.manage_accounts_rounded,
+                                        label: warehouseLevel == null
+                                            ? 'Quản lý kho'
+                                            : 'Quản lý kho cấp $warehouseLevel',
+                                      ),
+                                      if (warehouses.length > 1)
+                                        _ManagerHeroChip(
+                                          icon: Icons.account_tree_outlined,
+                                          label:
+                                              '${warehouses.length} kho phụ trách',
+                                        ),
+                                    ],
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              if (phone.isNotEmpty || email.isNotEmpty) ...[
+                const SizedBox(height: 20),
+                Text(
+                  'Thông tin liên hệ',
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Container(
+                  decoration: BoxDecoration(
+                    color: colors.surfaceContainerLow,
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: colors.outlineVariant),
+                  ),
+                  child: Column(
+                    children: [
+                      if (phone.isNotEmpty)
+                        _ManagerInfoTile(
+                          icon: Icons.phone_outlined,
+                          iconColor: AppColors.success,
+                          iconBackground: AppColors.success.withValues(
+                            alpha: 0.12,
+                          ),
+                          label: 'Số điện thoại',
+                          value: phone,
+                          trailing: IconButton(
+                            tooltip: 'Sao chép số điện thoại',
+                            onPressed: () =>
+                                _copyText(context, 'số điện thoại', phone),
+                            icon: Icon(
+                              Icons.copy_rounded,
+                              size: 18,
+                              color: colors.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                      if (phone.isNotEmpty && email.isNotEmpty)
+                        Divider(
+                          height: 1,
+                          indent: 68,
+                          color: colors.outlineVariant.withValues(alpha: 0.7),
+                        ),
+                      if (email.isNotEmpty)
+                        _ManagerInfoTile(
+                          icon: Icons.email_outlined,
+                          iconColor: AppColors.secondary,
+                          iconBackground: AppColors.secondary.withValues(
+                            alpha: 0.14,
+                          ),
+                          label: 'Email công việc',
+                          value: email,
+                          trailing: IconButton(
+                            tooltip: 'Sao chép email',
+                            onPressed: () => _copyText(context, 'email', email),
+                            icon: Icon(
+                              Icons.copy_rounded,
+                              size: 18,
+                              color: colors.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+              const SizedBox(height: 20),
+              SizedBox(
+                height: 50,
+                child: OutlinedButton.icon(
+                  onPressed: () => _confirmLogout(context),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppColors.error,
+                    backgroundColor: AppColors.error.withValues(alpha: 0.06),
+                    side: BorderSide(
+                      color: AppColors.error.withValues(alpha: 0.35),
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                  ),
+                  icon: const Icon(Icons.logout_rounded),
+                  label: const Text(
+                    'Đăng xuất',
+                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+                  ),
+                ),
+              ),
+            ],
+          );
+
+          final warehouseSection = Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Kho đang quản lý',
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                  if (warehouseCode.isNotEmpty)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.primary10,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        warehouseLevel == null
+                            ? warehouseCode
+                            : '$warehouseCode • Cấp $warehouseLevel',
+                        style: const TextStyle(
+                          color: AppColors.primary,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Container(
+                decoration: BoxDecoration(
+                  color: colors.surfaceContainerLow,
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: colors.outlineVariant),
+                ),
+                child: Column(
+                  children: [
+                    _ManagerInfoTile(
+                      icon: Icons.warehouse_rounded,
+                      iconColor: AppColors.primary,
+                      iconBackground: AppColors.primary10,
+                      label: 'Tên kho',
+                      value: warehouseName,
+                    ),
+                    Divider(
+                      height: 1,
+                      indent: 68,
+                      color: colors.outlineVariant.withValues(alpha: 0.7),
+                    ),
+                    _ManagerInfoTile(
+                      icon: Icons.location_on_outlined,
+                      iconColor: AppColors.info,
+                      iconBackground: AppColors.info.withValues(alpha: 0.12),
+                      label: 'Địa chỉ',
+                      value: address,
+                    ),
+                  ],
+                ),
+              ),
+              if (warehouses.length > 1) ...[
+                const SizedBox(height: 20),
+                Text(
+                  'Danh sách kho trong phạm vi (${warehouses.length})',
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Container(
+                  decoration: BoxDecoration(
+                    color: colors.surfaceContainerLow,
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: colors.outlineVariant),
+                  ),
+                  child: Column(
+                    children: [
+                      for (var i = 0; i < warehouses.length; i++) ...[
+                        if (i > 0)
+                          Divider(
+                            height: 1,
+                            indent: 64,
+                            color: colors.outlineVariant.withValues(alpha: 0.7),
+                          ),
+                        Builder(
+                          builder: (_) {
+                            final w = warehouses[i];
+                            final wid = (w['id'] as num).toInt();
+                            final active = wid == selectedWarehouseId;
+                            return ListTile(
+                              onTap: () => onSelectWarehouse(wid),
+                              leading: Container(
+                                width: 38,
+                                height: 38,
+                                decoration: BoxDecoration(
+                                  color: active
+                                      ? AppColors.primary
+                                      : AppColors.primary10,
+                                  borderRadius: BorderRadius.circular(11),
+                                ),
+                                child: Icon(
+                                  Icons.warehouse_rounded,
+                                  size: 19,
+                                  color: active
+                                      ? Colors.white
+                                      : AppColors.primary,
+                                ),
+                              ),
+                              title: Text(
+                                '${w['ten_kho'] ?? ''}',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  color: active
+                                      ? AppColors.primary
+                                      : colors.onSurface,
+                                ),
+                              ),
+                              subtitle: Text(
+                                'Kho cấp ${w['cap_kho'] ?? ''}',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: colors.onSurfaceVariant,
+                                ),
+                              ),
+                              trailing: active
+                                  ? const Icon(
+                                      Icons.check_circle_rounded,
+                                      color: AppColors.primary,
+                                    )
+                                  : Icon(
+                                      Icons.chevron_right_rounded,
+                                      color: colors.onSurfaceVariant,
+                                    ),
+                            );
+                          },
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
+            ],
+          );
+
+          return ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: EdgeInsets.fromLTRB(
+              horizontalPadding,
+              20,
+              horizontalPadding,
+              32,
+            ),
+            children: [
+              Center(
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: desktop ? 1120 : 720),
+                  child: desktop
+                      ? Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(flex: 5, child: profileSection),
+                            const SizedBox(width: 24),
+                            Expanded(flex: 6, child: warehouseSection),
+                          ],
+                        )
+                      : Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            profileSection,
+                            const SizedBox(height: 20),
+                            warehouseSection,
+                          ],
+                        ),
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _ManagerInfoTile extends StatelessWidget {
+  const _ManagerInfoTile({
+    required this.icon,
+    required this.iconColor,
+    required this.iconBackground,
+    required this.label,
+    required this.value,
+    this.trailing,
+  });
+
+  final IconData icon;
+  final Color iconColor;
+  final Color iconBackground;
+  final String label;
+  final String value;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+      child: Row(
+        children: [
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              color: iconBackground,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Icon(icon, size: 20, color: iconColor),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: colors.onSurfaceVariant,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  value,
+                  style: const TextStyle(
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          ?trailing,
+        ],
+      ),
+    );
+  }
 }
