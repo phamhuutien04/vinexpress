@@ -119,11 +119,12 @@ class _TransportDriverHomeScreenState extends State<TransportDriverHomeScreen> {
           (trip) => ['DA_HOAN_THANH', 'DA_HUY'].contains(trip['trang_thai']),
         )
         .toList();
-    final completedTripsCount = historyTrips
-        .where((trip) => trip['trang_thai'] == 'DA_HOAN_THANH')
-        .length;
     final pendingIncidentsCount = _incidents
-        .where((item) => item['trang_thai'] != 'DA_DUYET' && item['trang_thai'] != 'TU_CHOI')
+        .where(
+          (item) =>
+              item['trang_thai'] != 'DA_DUYET' &&
+              item['trang_thai'] != 'TU_CHOI',
+        )
         .length;
 
     Widget buildBody() {
@@ -137,10 +138,8 @@ class _TransportDriverHomeScreenState extends State<TransportDriverHomeScreen> {
           _TripsView(
             profile: _profile,
             trips: activeTrips,
-            completedCount: completedTripsCount,
             onUpdate: _updateTrip,
             onRefresh: _load,
-            onOpenHistory: () => setState(() => _tab = 1),
           ),
           _TripHistoryView(trips: historyTrips, onRefresh: _load),
           _DriverIncidentView(incidents: _incidents, onRefresh: _load),
@@ -704,25 +703,26 @@ class _TripsView extends StatelessWidget {
   const _TripsView({
     required this.profile,
     required this.trips,
-    required this.completedCount,
     required this.onUpdate,
     required this.onRefresh,
-    required this.onOpenHistory,
   });
 
   final Map<String, dynamic> profile;
   final List<Map<String, dynamic>> trips;
-  final int completedCount;
   final Future<void> Function(int, String) onUpdate;
   final Future<void> Function() onRefresh;
-  final VoidCallback onOpenHistory;
 
   @override
   Widget build(BuildContext context) {
-    final packages = trips.fold<int>(
-      0,
-      (sum, t) => sum + ((t['so_don_hang'] as num?)?.toInt() ?? 0),
-    );
+    final waitingCount = trips
+        .where(
+          (t) =>
+              t['trang_thai'] == 'CHO_KHOI_HANH' ||
+              t['trang_thai'] == 'DANG_XEP_HANG',
+        )
+        .length;
+    final movingCount = trips.where((t) => t['trang_thai'] == 'DANG_DI').length;
+    final arrivedCount = trips.where((t) => t['trang_thai'] == 'DA_DEN').length;
     return RefreshIndicator(
       color: AppColors.primary,
       onRefresh: onRefresh,
@@ -742,29 +742,28 @@ class _TripsView extends StatelessWidget {
                       children: [
                         Expanded(
                           child: DriverMetricTile(
-                            icon: Icons.route_rounded,
+                            icon: Icons.schedule_rounded,
+                            color: DriverUi.amber,
+                            value: '$waitingCount',
+                            label: 'Chờ / Xếp hàng',
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: DriverMetricTile(
+                            icon: Icons.local_shipping_rounded,
                             color: AppColors.primary,
-                            value: '${trips.length}',
-                            label: 'Đang xử lý',
+                            value: '$movingCount',
+                            label: 'Đang chạy',
                           ),
                         ),
                         const SizedBox(width: 10),
                         Expanded(
                           child: DriverMetricTile(
-                            icon: Icons.inventory_2_rounded,
-                            color: AppColors.secondary,
-                            value: '$packages',
-                            label: 'Kiện trong chuyến',
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: DriverMetricTile(
-                            icon: Icons.verified_rounded,
+                            icon: Icons.warehouse_rounded,
                             color: AppColors.success,
-                            value: '$completedCount',
-                            label: 'Hoàn thành',
-                            onTap: onOpenHistory,
+                            value: '$arrivedCount',
+                            label: 'Đã đến kho',
                           ),
                         ),
                       ],
@@ -1164,7 +1163,12 @@ class _TripCard extends StatelessWidget {
                     to: '${trip['kho_den_ten'] ?? 'Chưa xác định'}',
                   )
                 else
-                  ...stages.map((stage) => _RouteStage(stage: stage)),
+                  ...stages.map(
+                    (stage) => _RouteStage(
+                      stage: stage,
+                      showStageNumber: stages.length > 1,
+                    ),
+                  ),
                 const SizedBox(height: 6),
                 _TripActions(
                   trip: trip,
@@ -1217,9 +1221,10 @@ class _InlineMeta extends StatelessWidget {
 }
 
 class _RouteStage extends StatelessWidget {
-  const _RouteStage({required this.stage});
+  const _RouteStage({required this.stage, this.showStageNumber = true});
 
   final Map<String, dynamic> stage;
+  final bool showStageNumber;
 
   @override
   Widget build(BuildContext context) {
@@ -1256,7 +1261,9 @@ class _RouteStage extends StatelessWidget {
                   borderRadius: BorderRadius.circular(6),
                 ),
                 child: Text(
-                  'CHẶNG ${stage['thu_tu_chuyen'] ?? ''}',
+                  showStageNumber
+                      ? 'CHẶNG ${stage['thu_tu_chuyen'] ?? ''}'
+                      : 'TUYẾN THẲNG',
                   style: TextStyle(
                     fontWeight: FontWeight.w900,
                     fontSize: 11,
@@ -1661,6 +1668,8 @@ class _MissingRoute extends StatelessWidget {
 
 enum _HistoryFilter { all, completed, cancelled }
 
+enum _HistoryTimeFilter { all, today, days7, days30, custom }
+
 class _TripHistoryView extends StatefulWidget {
   const _TripHistoryView({required this.trips, required this.onRefresh});
 
@@ -1674,6 +1683,9 @@ class _TripHistoryView extends StatefulWidget {
 class _TripHistoryViewState extends State<_TripHistoryView> {
   final _searchController = TextEditingController();
   _HistoryFilter _filter = _HistoryFilter.all;
+  _HistoryTimeFilter _timeFilter = _HistoryTimeFilter.all;
+  DateTimeRange? _customRange;
+  bool _newestFirst = true;
 
   @override
   void dispose() {
@@ -1681,23 +1693,102 @@ class _TripHistoryViewState extends State<_TripHistoryView> {
     super.dispose();
   }
 
+  DateTime? _tripDate(Map<String, dynamic> trip) {
+    final raw =
+        trip['ngay_den_thuc_te'] ??
+        trip['ngay_khoi_hanh'] ??
+        trip['ngay_du_kien'];
+    if (raw == null) return null;
+    return DateTime.tryParse('$raw')?.toLocal();
+  }
+
+  bool _matchesTime(Map<String, dynamic> trip) {
+    if (_timeFilter == _HistoryTimeFilter.all) return true;
+    final dt = _tripDate(trip);
+    if (dt == null) return false;
+    final now = DateTime.now();
+    final todayStart = DateTime(now.year, now.month, now.day);
+    final tripDay = DateTime(dt.year, dt.month, dt.day);
+
+    return switch (_timeFilter) {
+      _HistoryTimeFilter.all => true,
+      _HistoryTimeFilter.today => tripDay == todayStart,
+      _HistoryTimeFilter.days7 =>
+        !tripDay.isBefore(todayStart.subtract(const Duration(days: 6))),
+      _HistoryTimeFilter.days30 =>
+        !tripDay.isBefore(todayStart.subtract(const Duration(days: 29))),
+      _HistoryTimeFilter.custom => () {
+        final range = _customRange;
+        if (range == null) return true;
+        final start = DateTime(
+          range.start.year,
+          range.start.month,
+          range.start.day,
+        );
+        final end = DateTime(range.end.year, range.end.month, range.end.day);
+        return !tripDay.isBefore(start) && !tripDay.isAfter(end);
+      }(),
+    };
+  }
+
+  Future<void> _pickDateRange() async {
+    final now = DateTime.now();
+    final picked = await showDateRangePicker(
+      context: context,
+      firstDate: DateTime(now.year - 2),
+      lastDate: DateTime(now.year + 1),
+      initialDateRange:
+          _customRange ??
+          DateTimeRange(
+            start: now.subtract(const Duration(days: 6)),
+            end: now,
+          ),
+      helpText: 'Chọn khoảng thời gian lọc chuyến',
+      saveText: 'Áp dụng',
+      cancelText: 'Hủy',
+    );
+    if (picked != null) {
+      setState(() {
+        _customRange = picked;
+        _timeFilter = _HistoryTimeFilter.custom;
+      });
+    }
+  }
+
+  String _formatShortRange(DateTimeRange range) {
+    String d(DateTime dt) =>
+        '${dt.day.toString().padLeft(2, '0')}/${dt.month.toString().padLeft(2, '0')}';
+    return '${d(range.start)} – ${d(range.end)}';
+  }
+
+  bool get _hasActiveFilter =>
+      _filter != _HistoryFilter.all ||
+      _timeFilter != _HistoryTimeFilter.all ||
+      _searchController.text.trim().isNotEmpty;
+
+  void _resetFilters() {
+    _searchController.clear();
+    setState(() {
+      _filter = _HistoryFilter.all;
+      _timeFilter = _HistoryTimeFilter.all;
+      _customRange = null;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final query = _searchController.text.trim().toLowerCase();
-    final completed = widget.trips
+
+    final timeFiltered = widget.trips.where(_matchesTime).toList();
+    final completed = timeFiltered
         .where((trip) => trip['trang_thai'] == 'DA_HOAN_THANH')
         .length;
-    final cancelled = widget.trips
+    final cancelled = timeFiltered
         .where((trip) => trip['trang_thai'] == 'DA_HUY')
         .length;
-    final totalPackages = widget.trips
-        .where((trip) => trip['trang_thai'] == 'DA_HOAN_THANH')
-        .fold<int>(
-          0,
-          (sum, t) => sum + ((t['so_don_hang'] as num?)?.toInt() ?? 0),
-        );
-    final visibleTrips = widget.trips.where((trip) {
+
+    final visibleTrips = timeFiltered.where((trip) {
       final status = '${trip['trang_thai']}';
       final matchesFilter = switch (_filter) {
         _HistoryFilter.all => true,
@@ -1706,14 +1797,24 @@ class _TripHistoryViewState extends State<_TripHistoryView> {
       };
       if (!matchesFilter) return false;
       if (query.isEmpty) return true;
+      final stages = List<Map<String, dynamic>>.from(
+        (trip['chang_duong'] as List?) ?? const [],
+      );
       final searchable = [
         trip['ma_chuyen'],
         trip['bien_so_xe'],
         trip['kho_di_ten'],
         trip['kho_den_ten'],
+        for (final s in stages) ...[s['kho_di_ten'], s['kho_den_ten']],
       ].join(' ').toLowerCase();
       return searchable.contains(query);
     }).toList();
+
+    visibleTrips.sort((a, b) {
+      final da = _tripDate(a) ?? DateTime.fromMillisecondsSinceEpoch(0);
+      final db = _tripDate(b) ?? DateTime.fromMillisecondsSinceEpoch(0);
+      return _newestFirst ? db.compareTo(da) : da.compareTo(db);
+    });
 
     return RefreshIndicator(
       color: AppColors.primary,
@@ -1730,10 +1831,9 @@ class _TripHistoryViewState extends State<_TripHistoryView> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     _HistorySummary(
-                      total: widget.trips.length,
+                      total: timeFiltered.length,
                       completed: completed,
                       cancelled: cancelled,
-                      totalPackages: totalPackages,
                     ),
                     const SizedBox(height: 16),
                     TextField(
@@ -1772,9 +1872,59 @@ class _TripHistoryViewState extends State<_TripHistoryView> {
                       scrollDirection: Axis.horizontal,
                       child: Row(
                         children: [
+                          _TimeChip(
+                            label: 'Mọi lúc',
+                            selected: _timeFilter == _HistoryTimeFilter.all,
+                            onTap: () => setState(
+                              () => _timeFilter = _HistoryTimeFilter.all,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          _TimeChip(
+                            label: 'Hôm nay',
+                            selected: _timeFilter == _HistoryTimeFilter.today,
+                            onTap: () => setState(
+                              () => _timeFilter = _HistoryTimeFilter.today,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          _TimeChip(
+                            label: '7 ngày',
+                            selected: _timeFilter == _HistoryTimeFilter.days7,
+                            onTap: () => setState(
+                              () => _timeFilter = _HistoryTimeFilter.days7,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          _TimeChip(
+                            label: '30 ngày',
+                            selected: _timeFilter == _HistoryTimeFilter.days30,
+                            onTap: () => setState(
+                              () => _timeFilter = _HistoryTimeFilter.days30,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          _TimeChip(
+                            icon: Icons.date_range_rounded,
+                            label:
+                                _timeFilter == _HistoryTimeFilter.custom &&
+                                    _customRange != null
+                                ? _formatShortRange(_customRange!)
+                                : 'Chọn ngày',
+                            selected: _timeFilter == _HistoryTimeFilter.custom,
+                            onTap: _pickDateRange,
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: [
                           _FilterPill(
                             label: 'Tất cả',
-                            count: widget.trips.length,
+                            count: timeFiltered.length,
                             selected: _filter == _HistoryFilter.all,
                             onTap: () =>
                                 setState(() => _filter = _HistoryFilter.all),
@@ -1799,29 +1949,95 @@ class _TripHistoryViewState extends State<_TripHistoryView> {
                               () => _filter = _HistoryFilter.cancelled,
                             ),
                           ),
+                          if (_hasActiveFilter) ...[
+                            const SizedBox(width: 8),
+                            TextButton.icon(
+                              onPressed: _resetFilters,
+                              style: TextButton.styleFrom(
+                                foregroundColor: AppColors.error,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                ),
+                              ),
+                              icon: const Icon(Icons.filter_alt_off_rounded, size: 17),
+                              label: const Text(
+                                'Xóa lọc',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 12.5,
+                                ),
+                              ),
+                            ),
+                          ],
                         ],
                       ),
                     ),
-                    const SizedBox(height: 20),
+                    const SizedBox(height: 18),
                     DriverSectionHeader(
                       title: 'Các chuyến đã xử lý',
-                      trailing: DriverStatusBadge(
-                        label: '${visibleTrips.length} chuyến',
-                        color: AppColors.primary,
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          InkWell(
+                            onTap: () =>
+                                setState(() => _newestFirst = !_newestFirst),
+                            borderRadius: BorderRadius.circular(999),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 5,
+                              ),
+                              decoration: BoxDecoration(
+                                color: colors.surface,
+                                borderRadius: BorderRadius.circular(999),
+                                border: Border.all(
+                                  color: colors.outlineVariant.withValues(
+                                    alpha: 0.8,
+                                  ),
+                                ),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    _newestFirst
+                                        ? Icons.arrow_downward_rounded
+                                        : Icons.arrow_upward_rounded,
+                                    size: 14,
+                                    color: AppColors.primary,
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    _newestFirst ? 'Mới nhất' : 'Cũ nhất',
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          DriverStatusBadge(
+                            label: '${visibleTrips.length} chuyến',
+                            color: AppColors.primary,
+                          ),
+                        ],
                       ),
                     ),
                     const SizedBox(height: 12),
                     if (visibleTrips.isEmpty)
                       DriverEmptyState(
-                        icon: query.isEmpty
-                            ? Icons.history_toggle_off_rounded
-                            : Icons.search_off_rounded,
-                        title: query.isEmpty
-                            ? 'Chưa có chuyến nào trong mục này'
-                            : 'Không tìm thấy chuyến phù hợp',
-                        subtitle: query.isEmpty
-                            ? 'Các chuyến xe sau khi hoàn thành sẽ được lưu tại đây.'
-                            : 'Thử đổi bộ lọc hoặc từ khóa tìm kiếm khác.',
+                        icon: _hasActiveFilter
+                            ? Icons.search_off_rounded
+                            : Icons.history_toggle_off_rounded,
+                        title: _hasActiveFilter
+                            ? 'Không tìm thấy chuyến phù hợp'
+                            : 'Chưa có chuyến nào trong lịch sử',
+                        subtitle: _hasActiveFilter
+                            ? 'Thử đổi khoảng thời gian, trạng thái hoặc từ khóa tìm kiếm.'
+                            : 'Các chuyến xe sau khi hoàn thành sẽ được lưu tại đây.',
                       )
                     else
                       ...visibleTrips.map(
@@ -1854,18 +2070,75 @@ class _TripHistoryViewState extends State<_TripHistoryView> {
   }
 }
 
+class _TimeChip extends StatelessWidget {
+  const _TimeChip({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+    this.icon,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+  final IconData? icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Material(
+      color: selected ? AppColors.primary : colors.surface,
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: selected
+                  ? AppColors.primary
+                  : colors.outlineVariant.withValues(alpha: 0.8),
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (icon != null) ...[
+                Icon(
+                  icon,
+                  size: 15,
+                  color: selected ? Colors.white : AppColors.primary,
+                ),
+                const SizedBox(width: 5),
+              ],
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                  color: selected ? Colors.white : colors.onSurface,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _HistorySummary extends StatelessWidget {
   const _HistorySummary({
     required this.total,
     required this.completed,
     required this.cancelled,
-    required this.totalPackages,
   });
 
   final int total;
   final int completed;
   final int cancelled;
-  final int totalPackages;
 
   @override
   Widget build(BuildContext context) {
@@ -1918,7 +2191,7 @@ class _HistorySummary extends StatelessWidget {
                     ),
                     SizedBox(height: 3),
                     Text(
-                      'Tỷ lệ hoàn thành và tổng sản lượng kiện hàng đã chở',
+                      'Chạm vào từng chuyến để xem chi tiết số kiện và chặng đường',
                       style: TextStyle(color: Colors.white70, fontSize: 12.5),
                     ),
                   ],
@@ -1933,9 +2206,7 @@ class _HistorySummary extends StatelessWidget {
             children: [
               _HeroMiniMetric(value: '$total', label: 'Tổng chuyến'),
               _HeroMiniMetric(value: '$completed', label: 'Hoàn thành'),
-              _HeroMiniMetric(value: '$totalPackages', label: 'Kiện đã chở'),
-              if (cancelled > 0)
-                _HeroMiniMetric(value: '$cancelled', label: 'Đã hủy'),
+              _HeroMiniMetric(value: '$cancelled', label: 'Đã hủy'),
             ],
           );
 
@@ -2254,7 +2525,12 @@ class _TripHistoryDetails extends StatelessWidget {
                     to: '${trip['kho_den_ten'] ?? 'Chưa xác định'}',
                   )
                 else
-                  ...stages.map((stage) => _RouteStage(stage: stage)),
+                  ...stages.map(
+                    (stage) => _RouteStage(
+                      stage: stage,
+                      showStageNumber: stages.length > 1,
+                    ),
+                  ),
               ],
             ),
           ),
@@ -2715,15 +2991,14 @@ class _DriverAccount extends StatelessWidget {
     final email = '${profile['email'] ?? authEmployee['email'] ?? ''}'.trim();
     final plate = profile['bien_so_xe']?.toString();
     final vehicleStatus = profile['xe_trang_thai'];
+    final activeTripsCount = trips
+        .where(
+          (t) => !['DA_HOAN_THANH', 'DA_HUY'].contains(t['trang_thai']),
+        )
+        .length;
     final completedTrips = trips
         .where((t) => t['trang_thai'] == 'DA_HOAN_THANH')
         .length;
-    final totalPackages = trips
-        .where((t) => t['trang_thai'] == 'DA_HOAN_THANH')
-        .fold<int>(
-          0,
-          (sum, t) => sum + ((t['so_don_hang'] as num?)?.toInt() ?? 0),
-        );
 
     return RefreshIndicator(
       color: AppColors.primary,
@@ -2820,19 +3095,19 @@ class _DriverAccount extends StatelessWidget {
                 children: [
                   Expanded(
                     child: DriverMetricTile(
-                      icon: Icons.task_alt_rounded,
-                      color: AppColors.success,
-                      value: '$completedTrips',
-                      label: 'Chuyến xong',
+                      icon: Icons.route_rounded,
+                      color: AppColors.primary,
+                      value: '$activeTripsCount',
+                      label: 'Đang xử lý',
                     ),
                   ),
                   const SizedBox(width: 10),
                   Expanded(
                     child: DriverMetricTile(
-                      icon: Icons.inventory_2_rounded,
-                      color: DriverUi.blue,
-                      value: '$totalPackages',
-                      label: 'Kiện đã chở',
+                      icon: Icons.task_alt_rounded,
+                      color: AppColors.success,
+                      value: '$completedTrips',
+                      label: 'Hoàn thành',
                     ),
                   ),
                   const SizedBox(width: 10),
