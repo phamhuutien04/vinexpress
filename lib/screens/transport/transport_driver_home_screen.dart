@@ -1,12 +1,16 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:provider/provider.dart';
 
 import '../../core/constants/app_colors.dart';
+import '../../core/theme/theme_provider.dart';
 import '../../services/customer_auth_service.dart';
 import '../../services/transport_driver_service.dart';
 import '../../widgets/evidence_image_dialog.dart';
 import '../auth/login_screen.dart';
 import 'transport_driver_navigation_screen.dart';
 import 'transport_incident_report_screen.dart';
+import 'widgets/transport_driver_design.dart';
 
 class TransportDriverHomeScreen extends StatefulWidget {
   const TransportDriverHomeScreen({super.key});
@@ -55,8 +59,55 @@ class _TransportDriverHomeScreenState extends State<TransportDriverHomeScreen> {
     }
   }
 
+  static const _titles = <String>[
+    'Lộ trình vận chuyển',
+    'Lịch sử chuyến',
+    'Báo cáo sự cố',
+    'Tài khoản tài xế',
+  ];
+
+  static const _subtitles = <String>[
+    'Theo dõi chặng đường và cập nhật tiến độ xe tải',
+    'Tra cứu các chuyến liên kho đã hoàn thành hoặc hủy',
+    'Theo dõi phản hồi Admin cho các sự cố đã gửi',
+    'Thông tin cá nhân và phương tiện được phân công',
+  ];
+
+  Future<void> _confirmAndLogout() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        icon: const Icon(Icons.logout_rounded, color: AppColors.error),
+        title: const Text('Đăng xuất tài khoản'),
+        content: const Text(
+          'Bạn có chắc muốn đăng xuất khỏi tài khoản tài xế vận chuyển?',
+          textAlign: TextAlign.center,
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Ở lại'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            style: FilledButton.styleFrom(
+              backgroundColor: AppColors.error,
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('Đăng xuất'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true) {
+      await _logout();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final name = '${_profile['ho_ten'] ?? 'Tài xế xe tải'}';
     final activeTrips = _trips
         .where(
@@ -68,71 +119,265 @@ class _TransportDriverHomeScreenState extends State<TransportDriverHomeScreen> {
           (trip) => ['DA_HOAN_THANH', 'DA_HUY'].contains(trip['trang_thai']),
         )
         .toList();
-    const titles = <String>[
-      'Lộ trình vận chuyển',
-      'Lịch sử chuyến',
-      'Báo cáo của tôi',
-      'Tài khoản tài xế',
-    ];
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(titles[_tab]),
-        actions: [
-          if (_tab != 3)
-            IconButton(
-              onPressed: _loading ? null : _load,
-              tooltip: 'Làm mới dữ liệu',
-              icon: const Icon(Icons.refresh),
-            ),
+    final completedTripsCount = historyTrips
+        .where((trip) => trip['trang_thai'] == 'DA_HOAN_THANH')
+        .length;
+    final pendingIncidentsCount = _incidents
+        .where((item) => item['trang_thai'] != 'DA_DUYET' && item['trang_thai'] != 'TU_CHOI')
+        .length;
+
+    Widget buildBody() {
+      if (_loading) return const DriverLoadingSkeleton();
+      if (_error != null) {
+        return _ErrorView(message: _error!, onRetry: _load);
+      }
+      return IndexedStack(
+        index: _tab,
+        children: [
+          _TripsView(
+            profile: _profile,
+            trips: activeTrips,
+            completedCount: completedTripsCount,
+            onUpdate: _updateTrip,
+            onRefresh: _load,
+            onOpenHistory: () => setState(() => _tab = 1),
+          ),
+          _TripHistoryView(trips: historyTrips, onRefresh: _load),
+          _DriverIncidentView(incidents: _incidents, onRefresh: _load),
+          _DriverAccount(
+            profile: _profile,
+            name: name,
+            trips: _trips,
+            incidentsCount: _incidents.length,
+            onRefresh: _load,
+            onLogout: _confirmAndLogout,
+          ),
         ],
-      ),
-      body: _loading
-          ? const _TripsLoadingView()
-          : _error != null
-          ? _ErrorView(message: _error!, onRetry: _load)
-          : IndexedStack(
-              index: _tab,
+      );
+    }
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final desktop = constraints.maxWidth >= 900;
+        final wide = constraints.maxWidth >= 1180;
+
+        if (desktop) {
+          return Scaffold(
+            backgroundColor: colors.surfaceContainerLowest,
+            body: Row(
               children: [
-                _TripsView(
-                  profile: _profile,
-                  trips: activeTrips,
-                  onUpdate: _updateTrip,
+                _DriverDesktopSidebar(
+                  width: wide ? 264 : 232,
+                  selectedTab: _tab,
+                  driverName: name,
+                  plate: _profile['bien_so_xe']?.toString(),
+                  activeTripsCount: activeTrips.length,
+                  pendingIncidentsCount: pendingIncidentsCount,
+                  onSelectTab: (v) => setState(() => _tab = v),
+                  onLogout: _confirmAndLogout,
                 ),
-                _TripHistoryView(trips: historyTrips),
-                _DriverIncidentView(incidents: _incidents, onRefresh: _load),
-                _DriverAccount(
-                  profile: _profile,
-                  name: name,
-                  onLogout: _logout,
+                Expanded(
+                  child: Column(
+                    children: [
+                      Container(
+                        height: 74,
+                        padding: const EdgeInsets.symmetric(horizontal: 28),
+                        decoration: BoxDecoration(
+                          color: colors.surface,
+                          border: Border(
+                            bottom: BorderSide(
+                              color: colors.outlineVariant.withValues(
+                                alpha: isDark ? 0.45 : 0.65,
+                              ),
+                            ),
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    _titles[_tab],
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 19,
+                                      fontWeight: FontWeight.w800,
+                                      letterSpacing: -0.3,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    _subtitles[_tab],
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 12.5,
+                                      color: colors.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            if (_profile['bien_so_xe'] != null)
+                              DriverStatusBadge(
+                                label: DriverUi.vehicleStatusLabel(
+                                  _profile['xe_trang_thai'],
+                                ),
+                                color: DriverUi.vehicleStatusColor(
+                                  _profile['xe_trang_thai'],
+                                ),
+                                showDot: true,
+                              ),
+                          ],
+                        ),
+                      ),
+                      Expanded(child: buildBody()),
+                    ],
+                  ),
                 ),
               ],
             ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _tab,
-        onDestinationSelected: (value) => setState(() => _tab = value),
-        destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.local_shipping_outlined),
-            selectedIcon: Icon(Icons.local_shipping),
-            label: 'Chuyến xe',
+          );
+        }
+
+        return Scaffold(
+          backgroundColor: colors.surfaceContainerLowest,
+          appBar: AppBar(
+            backgroundColor: colors.surface,
+            surfaceTintColor: Colors.transparent,
+            elevation: 0,
+            scrolledUnderElevation: 0,
+            titleSpacing: 16,
+            bottom: PreferredSize(
+              preferredSize: const Size.fromHeight(1),
+              child: Divider(
+                height: 1,
+                color: colors.outlineVariant.withValues(
+                  alpha: isDark ? 0.4 : 0.65,
+                ),
+              ),
+            ),
+            title: Row(
+              children: [
+                Container(
+                  width: 36,
+                  height: 36,
+                  decoration: BoxDecoration(
+                    gradient: DriverUi.accentGradient,
+                    borderRadius: BorderRadius.circular(11),
+                    boxShadow: [
+                      BoxShadow(
+                        color: AppColors.primary.withValues(alpha: 0.25),
+                        blurRadius: 8,
+                        offset: const Offset(0, 3),
+                      ),
+                    ],
+                  ),
+                  child: const Icon(
+                    Icons.local_shipping_rounded,
+                    color: Colors.white,
+                    size: 20,
+                  ),
+                ),
+                const SizedBox(width: 11),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        _titles[_tab],
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 17,
+                          letterSpacing: -0.2,
+                        ),
+                      ),
+                      Text(
+                        _profile['bien_so_xe'] != null
+                            ? 'VinExpress · ${_profile['bien_so_xe']}'
+                            : 'VinExpress · Vận chuyển',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          color: colors.onSurfaceVariant,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ),
-          NavigationDestination(
-            icon: Icon(Icons.history_rounded),
-            selectedIcon: Icon(Icons.manage_history_rounded),
-            label: 'Lịch sử',
+          body: buildBody(),
+          bottomNavigationBar: NavigationBar(
+            selectedIndex: _tab,
+            indicatorColor: AppColors.primary.withValues(alpha: 0.16),
+            onDestinationSelected: (value) => setState(() => _tab = value),
+            destinations: [
+              NavigationDestination(
+                icon: Badge(
+                  isLabelVisible: activeTrips.isNotEmpty,
+                  label: Text('${activeTrips.length}'),
+                  backgroundColor: AppColors.primary,
+                  child: const Icon(Icons.local_shipping_outlined),
+                ),
+                selectedIcon: Badge(
+                  isLabelVisible: activeTrips.isNotEmpty,
+                  label: Text('${activeTrips.length}'),
+                  backgroundColor: AppColors.primary,
+                  child: const Icon(
+                    Icons.local_shipping_rounded,
+                    color: AppColors.primary,
+                  ),
+                ),
+                label: 'Chuyến xe',
+              ),
+              const NavigationDestination(
+                icon: Icon(Icons.history_rounded),
+                selectedIcon: Icon(
+                  Icons.manage_history_rounded,
+                  color: AppColors.primary,
+                ),
+                label: 'Lịch sử',
+              ),
+              NavigationDestination(
+                icon: Badge(
+                  isLabelVisible: pendingIncidentsCount > 0,
+                  label: Text('$pendingIncidentsCount'),
+                  backgroundColor: DriverUi.amber,
+                  child: const Icon(Icons.report_problem_outlined),
+                ),
+                selectedIcon: Badge(
+                  isLabelVisible: pendingIncidentsCount > 0,
+                  label: Text('$pendingIncidentsCount'),
+                  backgroundColor: DriverUi.amber,
+                  child: const Icon(
+                    Icons.report_problem_rounded,
+                    color: AppColors.primary,
+                  ),
+                ),
+                label: 'Sự cố',
+              ),
+              const NavigationDestination(
+                icon: Icon(Icons.person_outline_rounded),
+                selectedIcon: Icon(
+                  Icons.person_rounded,
+                  color: AppColors.primary,
+                ),
+                label: 'Tài khoản',
+              ),
+            ],
           ),
-          NavigationDestination(
-            icon: Icon(Icons.report_problem_outlined),
-            selectedIcon: Icon(Icons.report_problem_rounded),
-            label: 'Sự cố',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.person_outline),
-            selectedIcon: Icon(Icons.person),
-            label: 'Tài khoản',
-          ),
-        ],
-      ),
+        );
+      },
     );
   }
 
@@ -161,193 +406,584 @@ class _TransportDriverHomeScreenState extends State<TransportDriverHomeScreen> {
   }
 }
 
+class _DriverDesktopSidebar extends StatelessWidget {
+  const _DriverDesktopSidebar({
+    required this.width,
+    required this.selectedTab,
+    required this.driverName,
+    required this.plate,
+    required this.activeTripsCount,
+    required this.pendingIncidentsCount,
+    required this.onSelectTab,
+    required this.onLogout,
+  });
+
+  final double width;
+  final int selectedTab;
+  final String driverName;
+  final String? plate;
+  final int activeTripsCount;
+  final int pendingIncidentsCount;
+  final ValueChanged<int> onSelectTab;
+  final VoidCallback onLogout;
+
+  @override
+  Widget build(BuildContext context) {
+    final items = [
+      (
+        0,
+        Icons.local_shipping_outlined,
+        Icons.local_shipping_rounded,
+        'Chuyến xe',
+        activeTripsCount > 0 ? '$activeTripsCount' : null,
+      ),
+      (
+        1,
+        Icons.history_rounded,
+        Icons.manage_history_rounded,
+        'Lịch sử chuyến',
+        null,
+      ),
+      (
+        2,
+        Icons.report_problem_outlined,
+        Icons.report_problem_rounded,
+        'Báo cáo sự cố',
+        pendingIncidentsCount > 0 ? '$pendingIncidentsCount' : null,
+      ),
+      (
+        3,
+        Icons.person_outline_rounded,
+        Icons.person_rounded,
+        'Tài khoản',
+        null,
+      ),
+    ];
+
+    final colors = Theme.of(context).colorScheme;
+    return Container(
+      width: width,
+      decoration: BoxDecoration(
+        color: colors.surface,
+        border: Border(
+          right: BorderSide(
+            color: colors.outlineVariant.withValues(alpha: 0.7),
+          ),
+        ),
+      ),
+      child: SafeArea(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 20, 18, 16),
+              child: Row(
+                children: [
+                  Container(
+                    width: 42,
+                    height: 42,
+                    decoration: BoxDecoration(
+                      gradient: DriverUi.accentGradient,
+                      borderRadius: BorderRadius.circular(13),
+                      boxShadow: [
+                        BoxShadow(
+                          color: AppColors.primaryShadow,
+                          blurRadius: 12,
+                          offset: const Offset(0, 4),
+                        ),
+                      ],
+                    ),
+                    child: const Icon(
+                      Icons.local_shipping_rounded,
+                      color: Colors.white,
+                      size: 22,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'VinExpress',
+                          style: TextStyle(
+                            fontSize: 16.5,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: -0.3,
+                          ),
+                        ),
+                        Text(
+                          'Cổng tài xế xe tải',
+                          style: TextStyle(
+                            color: colors.onSurfaceVariant,
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (plate != null && plate!.trim().isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: DriverLicensePlateBadge(plate: plate),
+                ),
+              ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
+              child: Text(
+                'ĐIỀU HƯỚNG',
+                style: TextStyle(
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 1.0,
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
+            ),
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                children: items.map((entry) {
+                  final idx = entry.$1;
+                  final selected = selectedTab == idx;
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 4),
+                    child: Material(
+                      color: selected ? AppColors.primary10 : Colors.transparent,
+                      borderRadius: BorderRadius.circular(13),
+                      child: InkWell(
+                        onTap: () => onSelectTab(idx),
+                        borderRadius: BorderRadius.circular(13),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 11,
+                          ),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(13),
+                            border: selected
+                                ? Border.all(
+                                    color: AppColors.primary.withValues(
+                                      alpha: 0.35,
+                                    ),
+                                  )
+                                : null,
+                          ),
+                          child: Row(
+                            children: [
+                              Icon(
+                                selected ? entry.$3 : entry.$2,
+                                size: 20,
+                                color: selected
+                                    ? AppColors.primary
+                                    : colors.onSurfaceVariant,
+                              ),
+                              const SizedBox(width: 11),
+                              Expanded(
+                                child: Text(
+                                  entry.$4,
+                                  style: TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: selected
+                                        ? FontWeight.w800
+                                        : FontWeight.w600,
+                                    color: selected
+                                        ? AppColors.primary
+                                        : colors.onSurface,
+                                  ),
+                                ),
+                              ),
+                              if (entry.$5 != null)
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 7,
+                                    vertical: 2,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: selected
+                                        ? AppColors.primary
+                                        : colors.surfaceContainerHighest,
+                                    borderRadius: BorderRadius.circular(999),
+                                  ),
+                                  child: Text(
+                                    entry.$5!,
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w800,
+                                      color: selected
+                                          ? Colors.white
+                                          : colors.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  );
+                }).toList(),
+              ),
+            ),
+            Divider(
+              height: 1,
+              color: colors.outlineVariant.withValues(alpha: 0.7),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(12),
+              child: Row(
+                children: [
+                  Container(
+                    width: 38,
+                    height: 38,
+                    decoration: const BoxDecoration(
+                      gradient: DriverUi.accentGradient,
+                      shape: BoxShape.circle,
+                    ),
+                    alignment: Alignment.center,
+                    child: Text(
+                      DriverUi.initials(driverName),
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 13,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          driverName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        const Text(
+                          'Tài xế vận chuyển',
+                          style: TextStyle(
+                            color: AppColors.primary,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Đăng xuất',
+                    onPressed: onLogout,
+                    icon: const Icon(
+                      Icons.logout_rounded,
+                      color: AppColors.error,
+                      size: 20,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _TripsView extends StatelessWidget {
   const _TripsView({
     required this.profile,
     required this.trips,
+    required this.completedCount,
     required this.onUpdate,
+    required this.onRefresh,
+    required this.onOpenHistory,
   });
 
   final Map<String, dynamic> profile;
   final List<Map<String, dynamic>> trips;
+  final int completedCount;
   final Future<void> Function(int, String) onUpdate;
-
-  @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, constraints) {
-      final horizontalPadding = constraints.maxWidth >= 900 ? 32.0 : 16.0;
-      return ListView(
-        padding: EdgeInsets.fromLTRB(
-          horizontalPadding,
-          18,
-          horizontalPadding,
-          32,
-        ),
-        children: [
-          Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 1040),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _DriverSummary(profile: profile, trips: trips),
-                  const SizedBox(height: 26),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          'Chuyến được phân công',
-                          style: Theme.of(context).textTheme.titleLarge
-                              ?.copyWith(fontWeight: FontWeight.w800),
-                        ),
-                      ),
-                      Text(
-                        '${trips.length} chuyến',
-                        style: const TextStyle(
-                          color: AppColors.primary,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  if (profile['xe_id'] == null)
-                    const _EmptyState(
-                      icon: Icons.no_transfer,
-                      text: 'Quản lý cần gán xe tải cho tài xế trước.',
-                    )
-                  else if (trips.isEmpty)
-                    const _EmptyState(
-                      icon: Icons.route_outlined,
-                      text: 'Chưa có chuyến xe được phân công.',
-                    )
-                  else
-                    ...trips.map(
-                      (trip) => _TripCard(trip: trip, onUpdate: onUpdate),
-                    ),
-                ],
-              ),
-            ),
-          ),
-        ],
-      );
-    },
-  );
-}
-
-class _DriverSummary extends StatelessWidget {
-  const _DriverSummary({required this.profile, required this.trips});
-
-  final Map<String, dynamic> profile;
-  final List<Map<String, dynamic>> trips;
+  final Future<void> Function() onRefresh;
+  final VoidCallback onOpenHistory;
 
   @override
   Widget build(BuildContext context) {
-    final activeTrips = trips.where(
-      (trip) => !['DA_HOAN_THANH', 'DA_HUY'].contains(trip['trang_thai']),
+    final packages = trips.fold<int>(
+      0,
+      (sum, t) => sum + ((t['so_don_hang'] as num?)?.toInt() ?? 0),
     );
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        gradient: AppColors.primaryGradient,
-        borderRadius: BorderRadius.circular(20),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.primaryShadow,
-            blurRadius: 22,
-            offset: const Offset(0, 10),
-          ),
-        ],
-      ),
+    return RefreshIndicator(
+      color: AppColors.primary,
+      onRefresh: onRefresh,
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final compact = constraints.maxWidth < 560;
-          final identity = Row(
+          return ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: DriverUi.pagePadding(constraints.maxWidth),
             children: [
-              Container(
-                width: 58,
-                height: 58,
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: const Icon(
-                  Icons.local_shipping_rounded,
-                  color: AppColors.primary,
-                  size: 32,
-                ),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
+              DriverConstrained(
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Text(
-                      '${profile['ho_ten'] ?? 'Tài xế xe tải'}',
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 20,
-                        fontWeight: FontWeight.w800,
+                    _DriverSummary(profile: profile, activeCount: trips.length),
+                    const SizedBox(height: 14),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: DriverMetricTile(
+                            icon: Icons.route_rounded,
+                            color: AppColors.primary,
+                            value: '${trips.length}',
+                            label: 'Đang xử lý',
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: DriverMetricTile(
+                            icon: Icons.inventory_2_rounded,
+                            color: AppColors.secondary,
+                            value: '$packages',
+                            label: 'Kiện trong chuyến',
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: DriverMetricTile(
+                            icon: Icons.verified_rounded,
+                            color: AppColors.success,
+                            value: '$completedCount',
+                            label: 'Hoàn thành',
+                            onTap: onOpenHistory,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 24),
+                    DriverSectionHeader(
+                      title: 'Chuyến được phân công',
+                      subtitle: trips.isEmpty
+                          ? 'Chưa có lộ trình nào đang chờ bạn thực hiện'
+                          : 'Kiểm tra niêm phong và cập nhật trạng thái từng chặng',
+                      trailing: DriverStatusBadge(
+                        label: '${trips.length} chuyến',
+                        color: AppColors.primary,
                       ),
                     ),
-                    const SizedBox(height: 3),
-                    Text(
-                      profile['bien_so_xe'] == null
-                          ? 'Chưa được gán xe tải'
-                          : '${profile['bien_so_xe']}  |  ${_weight(profile['tai_trong'])}',
-                      style: TextStyle(
-                        color: Colors.white.withValues(alpha: 0.9),
+                    const SizedBox(height: 12),
+                    if (profile['xe_id'] == null)
+                      const DriverEmptyState(
+                        icon: Icons.no_transfer_rounded,
+                        title: 'Chưa được gán xe tải',
+                        subtitle:
+                            'Quản lý kho cần phân công phương tiện trước khi bạn nhận chuyến.',
+                        accentColor: DriverUi.amber,
+                      )
+                    else if (trips.isEmpty)
+                      const DriverEmptyState(
+                        icon: Icons.route_outlined,
+                        title: 'Chưa có chuyến xe đang hoạt động',
+                        subtitle:
+                            'Kéo xuống để làm mới khi quản lý kho tạo và gán chuyến mới cho bạn.',
+                      )
+                    else
+                      ...trips.map(
+                        (trip) => _TripCard(trip: trip, onUpdate: onUpdate),
                       ),
-                    ),
                   ],
                 ),
               ),
-            ],
-          );
-          final workload = Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.16),
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: Colors.white.withValues(alpha: 0.28)),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(Icons.route_rounded, color: Colors.white),
-                const SizedBox(width: 10),
-                Text(
-                  '${activeTrips.length} chuyến đang xử lý',
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ],
-            ),
-          );
-          if (compact) {
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [identity, const SizedBox(height: 16), workload],
-            );
-          }
-          return Row(
-            children: [
-              Expanded(child: identity),
-              const SizedBox(width: 20),
-              workload,
             ],
           );
         },
       ),
     );
   }
+}
 
-  static String _weight(dynamic value) {
-    final number = value is num ? value : num.tryParse('$value');
-    if (number == null) return 'Chưa có tải trọng';
-    return '${number.toStringAsFixed(number % 1 == 0 ? 0 : 1)} kg';
+class _DriverSummary extends StatelessWidget {
+  const _DriverSummary({required this.profile, required this.activeCount});
+
+  final Map<String, dynamic> profile;
+  final int activeCount;
+
+  @override
+  Widget build(BuildContext context) {
+    final name = '${profile['ho_ten'] ?? 'Tài xế xe tải'}';
+    final plate = profile['bien_so_xe']?.toString();
+    final vehicleStatus = profile['xe_trang_thai'];
+    final hour = DateTime.now().hour;
+    final greeting = hour < 11
+        ? 'Chào buổi sáng'
+        : hour < 14
+        ? 'Chào buổi trưa'
+        : hour < 18
+        ? 'Chào buổi chiều'
+        : 'Chào buổi tối';
+
+    return DriverHeroCard(
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final wide = constraints.maxWidth >= 600;
+          final leftColumn = Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 48,
+                    height: 48,
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.18),
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: 0.55),
+                        width: 1.8,
+                      ),
+                    ),
+                    alignment: Alignment.center,
+                    child: Text(
+                      DriverUi.initials(name),
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w900,
+                        fontSize: 17,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 13),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          greeting,
+                          style: TextStyle(
+                            color: Colors.white.withValues(alpha: 0.8),
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 21,
+                            fontWeight: FontWeight.w900,
+                            letterSpacing: -0.3,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  DriverLicensePlateBadge(plate: plate),
+                  if (plate != null && plate.trim().isNotEmpty)
+                    DriverStatusBadge(
+                      label: DriverUi.formatWeight(profile['tai_trong']),
+                      color: Colors.white,
+                      icon: Icons.scale_rounded,
+                      onDark: true,
+                    ),
+                  if (vehicleStatus != null)
+                    DriverStatusBadge(
+                      label: DriverUi.vehicleStatusLabel(vehicleStatus),
+                      color: DriverUi.vehicleStatusColor(vehicleStatus),
+                      showDot: true,
+                      onDark: true,
+                    ),
+                ],
+              ),
+            ],
+          );
+
+          final statusPill = Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: Colors.white.withValues(alpha: 0.2)),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 38,
+                  height: 38,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF64FFDA).withValues(alpha: 0.2),
+                    borderRadius: BorderRadius.circular(11),
+                  ),
+                  child: const Icon(
+                    Icons.navigation_rounded,
+                    color: Color(0xFF64FFDA),
+                    size: 20,
+                  ),
+                ),
+                const SizedBox(width: 11),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      activeCount == 0
+                          ? 'Sẵn sàng nhận tuyến'
+                          : '$activeCount chuyến đang xử lý',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 13.5,
+                      ),
+                    ),
+                    Text(
+                      'An toàn là trên hết',
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.72),
+                        fontSize: 11.5,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          );
+
+          if (!wide) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [leftColumn, const SizedBox(height: 14), statusPill],
+            );
+          }
+          return Row(
+            children: [
+              Expanded(child: leftColumn),
+              const SizedBox(width: 18),
+              statusPill,
+            ],
+          );
+        },
+      ),
+    );
   }
 }
 
@@ -380,88 +1016,148 @@ class _TripCard extends StatelessWidget {
       'DA_DEN' => ('DA_HOAN_THANH', 'Hoàn thành chuyến'),
       _ => null,
     };
-    return Container(
+    final accent = _TripStatusLabel._color(status);
+    final doneStages = stages.where((s) => s['trang_thai'] == 'DA_DEN').length;
+    final progress = stages.isEmpty ? 0.0 : doneStages / stages.length;
+    final sealed = trip['da_niem_phong'] == true;
+
+    return DriverSurfaceCard(
       margin: const EdgeInsets.only(bottom: 16),
-      decoration: BoxDecoration(
-        color: colors.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: colors.outlineVariant),
-      ),
-      clipBehavior: Clip.antiAlias,
+      padding: EdgeInsets.zero,
+      elevated: true,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Container(
-            padding: const EdgeInsets.all(18),
-            color: _statusBackground(status, colors),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Container(
-                  width: 46,
-                  height: 46,
-                  decoration: BoxDecoration(
-                    color: colors.surface,
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  child: Icon(_statusIcon(status), color: AppColors.primary),
+            padding: const EdgeInsets.fromLTRB(18, 16, 18, 15),
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                colors: [
+                  accent.withValues(alpha: 0.14),
+                  accent.withValues(alpha: 0.03),
+                ],
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+              ),
+              border: Border(
+                bottom: BorderSide(
+                  color: colors.outlineVariant.withValues(alpha: 0.5),
                 ),
-                const SizedBox(width: 13),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        '${trip['ma_chuyen']}',
-                        style: const TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        '${trip['bien_so_xe']}  |  ${trip['so_don_hang'] ?? 0} kiện',
-                        style: TextStyle(color: colors.onSurfaceVariant),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 8),
-                _TripStatusLabel(status: status),
-              ],
+              ),
             ),
-          ),
-          Padding(
-            padding: const EdgeInsets.all(18),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Icon(
-                      Icons.alt_route_rounded,
-                      size: 22,
-                      color: AppColors.primary,
+                    Container(
+                      width: 46,
+                      height: 46,
+                      decoration: BoxDecoration(
+                        color: accent,
+                        borderRadius: BorderRadius.circular(14),
+                        boxShadow: [
+                          BoxShadow(
+                            color: accent.withValues(alpha: 0.34),
+                            blurRadius: 10,
+                            offset: const Offset(0, 4),
+                          ),
+                        ],
+                      ),
+                      child: Icon(_statusIcon(status), color: Colors.white),
                     ),
-                    const SizedBox(width: 9),
+                    const SizedBox(width: 13),
                     Expanded(
-                      child: Text(
-                        'Chặng đường di chuyển',
-                        style: Theme.of(context).textTheme.titleMedium
-                            ?.copyWith(fontWeight: FontWeight.w800),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '${trip['ma_chuyen']}',
+                            style: const TextStyle(
+                              fontSize: 17.5,
+                              fontWeight: FontWeight.w900,
+                              letterSpacing: -0.2,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 4,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              _InlineMeta(
+                                icon: Icons.local_shipping_outlined,
+                                text: '${trip['bien_so_xe'] ?? 'Chưa có xe'}',
+                              ),
+                              _InlineMeta(
+                                icon: Icons.inventory_2_outlined,
+                                text: '${trip['so_don_hang'] ?? 0} kiện',
+                              ),
+                              if (sealed)
+                                const Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      Icons.lock_rounded,
+                                      size: 14,
+                                      color: AppColors.success,
+                                    ),
+                                    SizedBox(width: 3),
+                                    Text(
+                                      'Đã niêm phong',
+                                      style: TextStyle(
+                                        color: AppColors.success,
+                                        fontWeight: FontWeight.w800,
+                                        fontSize: 12,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                            ],
+                          ),
+                        ],
                       ),
                     ),
-                    if (trip['da_niem_phong'] == true)
-                      Tooltip(
-                        message: 'Xe đã được niêm phong',
-                        child: const Icon(
-                          Icons.lock_rounded,
-                          color: AppColors.success,
-                        ),
-                      ),
+                    const SizedBox(width: 8),
+                    _TripStatusLabel(status: status),
                   ],
                 ),
-                const SizedBox(height: 14),
+                if (stages.length > 1) ...[
+                  const SizedBox(height: 14),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(99),
+                          child: LinearProgressIndicator(
+                            value: progress,
+                            minHeight: 6,
+                            backgroundColor: colors.surfaceContainerHighest,
+                            valueColor: AlwaysStoppedAnimation(accent),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Text(
+                        '$doneStages/${stages.length} chặng',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w800,
+                          color: accent,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(18, 16, 18, 18),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
                 if (stages.isEmpty)
                   _MissingRoute(
                     from: '${trip['kho_di_ten'] ?? 'Chưa xác định'}',
@@ -469,11 +1165,7 @@ class _TripCard extends StatelessWidget {
                   )
                 else
                   ...stages.map((stage) => _RouteStage(stage: stage)),
-                const SizedBox(height: 4),
-                if (trip['da_niem_phong'] == true) ...[
-                  const _SealInformation(),
-                  const SizedBox(height: 12),
-                ],
+                const SizedBox(height: 6),
                 _TripActions(
                   trip: trip,
                   stages: stages,
@@ -488,20 +1180,40 @@ class _TripCard extends StatelessWidget {
     );
   }
 
-  Color _statusBackground(String status, ColorScheme colors) =>
-      switch (status) {
-        'DANG_DI' => AppColors.primary10,
-        'DA_DEN' => AppColors.success.withValues(alpha: 0.1),
-        'DA_HOAN_THANH' => colors.surfaceContainerHighest,
-        _ => colors.surface,
-      };
-
   IconData _statusIcon(String status) => switch (status) {
     'DANG_DI' => Icons.local_shipping_rounded,
     'DA_DEN' => Icons.warehouse_rounded,
     'DA_HOAN_THANH' => Icons.task_alt_rounded,
+    'DANG_XEP_HANG' => Icons.move_to_inbox_rounded,
     _ => Icons.schedule_rounded,
   };
+}
+
+class _InlineMeta extends StatelessWidget {
+  const _InlineMeta({required this.icon, required this.text});
+
+  final IconData icon;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = Theme.of(context).colorScheme.onSurfaceVariant;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 14, color: color),
+        const SizedBox(width: 4),
+        Text(
+          text,
+          style: TextStyle(
+            color: color,
+            fontWeight: FontWeight.w600,
+            fontSize: 12.5,
+          ),
+        ),
+      ],
+    );
+  }
 }
 
 class _RouteStage extends StatelessWidget {
@@ -513,75 +1225,148 @@ class _RouteStage extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final stageStatus = '${stage['trang_thai'] ?? 'CHO_KHOI_HANH'}';
+    final color = _stageColor(stageStatus);
+    final moving = stageStatus == 'DANG_DI';
+
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
       decoration: BoxDecoration(
-        color: colors.surface,
+        color: moving
+            ? AppColors.primary.withValues(alpha: 0.055)
+            : colors.surfaceContainerLow,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: colors.outlineVariant),
+        border: Border.all(
+          color: moving
+              ? AppColors.primary.withValues(alpha: 0.42)
+              : colors.outlineVariant.withValues(alpha: 0.65),
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             children: [
-              Text(
-                'Chặng ${stage['thu_tu_chuyen'] ?? ''}',
-                style: const TextStyle(fontWeight: FontWeight.w800),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: moving
+                      ? AppColors.primary.withValues(alpha: 0.14)
+                      : colors.surfaceContainerHighest,
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: Text(
+                  'CHẶNG ${stage['thu_tu_chuyen'] ?? ''}',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w900,
+                    fontSize: 11,
+                    letterSpacing: 0.6,
+                    color: moving ? AppColors.primary : colors.onSurface,
+                  ),
+                ),
               ),
               const Spacer(),
-              Text(
-                _stageStatus(stageStatus),
-                style: TextStyle(
-                  color: _stageColor(stageStatus),
-                  fontWeight: FontWeight.w700,
-                  fontSize: 13,
-                ),
+              DriverStatusBadge(
+                label: _stageStatus(stageStatus),
+                color: color,
+                showDot: true,
               ),
             ],
           ),
-          const SizedBox(height: 14),
-          _WarehousePoint(
-            icon: Icons.trip_origin_rounded,
-            label: 'Kho xuất phát',
-            name: '${stage['kho_di_ten'] ?? 'Chưa xác định'}',
-            code: '${stage['kho_di_ma'] ?? ''}',
-            address: '${stage['kho_di_dia_chi'] ?? ''}',
-          ),
-          Padding(
-            padding: const EdgeInsets.only(left: 11),
-            child: Container(
-              height: 28,
-              width: 2,
-              alignment: Alignment.centerLeft,
-              child: Container(width: 2, color: colors.outlineVariant),
-            ),
-          ),
-          _WarehousePoint(
-            icon: Icons.location_on_rounded,
-            label: 'Kho đến',
-            name: '${stage['kho_den_ten'] ?? 'Chưa xác định'}',
-            code: '${stage['kho_den_ma'] ?? ''}',
-            address: '${stage['kho_den_dia_chi'] ?? ''}',
-          ),
-          if (stage['ngay_den_du_kien'] != null) ...[
-            const SizedBox(height: 12),
-            Row(
+          const SizedBox(height: 12),
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Icon(
-                  Icons.event_available_outlined,
-                  size: 18,
-                  color: colors.onSurfaceVariant,
+                SizedBox(
+                  width: 22,
+                  child: Column(
+                    children: [
+                      Container(
+                        width: 14,
+                        height: 14,
+                        margin: const EdgeInsets.only(top: 3),
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: AppColors.primary,
+                            width: 3,
+                          ),
+                        ),
+                      ),
+                      Expanded(
+                        child: Container(
+                          width: 2.2,
+                          margin: const EdgeInsets.symmetric(vertical: 3),
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              colors: [AppColors.primary, color],
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                            ),
+                            borderRadius: BorderRadius.circular(99),
+                          ),
+                        ),
+                      ),
+                      Icon(Icons.location_on_rounded, color: color, size: 20),
+                    ],
+                  ),
                 ),
-                const SizedBox(width: 7),
+                const SizedBox(width: 10),
                 Expanded(
-                  child: Text(
-                    'Dự kiến đến: ${_formatDate(stage['ngay_den_du_kien'])}',
-                    style: TextStyle(color: colors.onSurfaceVariant),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _WarehousePoint(
+                        label: 'Xuất phát',
+                        name: '${stage['kho_di_ten'] ?? 'Chưa xác định'}',
+                        code: '${stage['kho_di_ma'] ?? ''}',
+                        address: '${stage['kho_di_dia_chi'] ?? ''}',
+                      ),
+                      const SizedBox(height: 14),
+                      _WarehousePoint(
+                        label: 'Điểm đến',
+                        name: '${stage['kho_den_ten'] ?? 'Chưa xác định'}',
+                        code: '${stage['kho_den_ma'] ?? ''}',
+                        address: '${stage['kho_den_dia_chi'] ?? ''}',
+                      ),
+                    ],
                   ),
                 ),
               ],
+            ),
+          ),
+          if (stage['ngay_den_du_kien'] != null) ...[
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+              decoration: BoxDecoration(
+                color: colors.surface,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(
+                  color: colors.outlineVariant.withValues(alpha: 0.45),
+                ),
+              ),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.event_available_outlined,
+                    size: 16,
+                    color: colors.onSurfaceVariant,
+                  ),
+                  const SizedBox(width: 7),
+                  Expanded(
+                    child: Text(
+                      'Dự kiến đến: ${_formatDate(stage['ngay_den_du_kien'])}',
+                      style: TextStyle(
+                        color: colors.onSurfaceVariant,
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ],
         ],
@@ -611,14 +1396,12 @@ class _RouteStage extends StatelessWidget {
 
 class _WarehousePoint extends StatelessWidget {
   const _WarehousePoint({
-    required this.icon,
     required this.label,
     required this.name,
     required this.code,
     required this.address,
   });
 
-  final IconData icon;
   final String label;
   final String name;
   final String code;
@@ -627,34 +1410,34 @@ class _WarehousePoint extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    return Row(
+    return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Icon(icon, color: AppColors.primary, size: 24),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(label, style: TextStyle(color: colors.onSurfaceVariant)),
-              const SizedBox(height: 2),
-              Text(
-                code.isEmpty ? name : '$name ($code)',
-                style: const TextStyle(fontWeight: FontWeight.w800),
-              ),
-              if (address.isNotEmpty) ...[
-                const SizedBox(height: 3),
-                Text(
-                  address,
-                  style: TextStyle(
-                    color: colors.onSurfaceVariant,
-                    height: 1.35,
-                  ),
-                ),
-              ],
-            ],
+        Text(
+          label.toUpperCase(),
+          style: TextStyle(
+            color: colors.onSurfaceVariant,
+            fontSize: 10.5,
+            fontWeight: FontWeight.w800,
+            letterSpacing: 0.6,
           ),
         ),
+        const SizedBox(height: 2),
+        Text(
+          code.isEmpty ? name : '$name · $code',
+          style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14.5),
+        ),
+        if (address.isNotEmpty) ...[
+          const SizedBox(height: 2),
+          Text(
+            address,
+            style: TextStyle(
+              color: colors.onSurfaceVariant,
+              height: 1.35,
+              fontSize: 12.5,
+            ),
+          ),
+        ],
       ],
     );
   }
@@ -693,7 +1476,12 @@ class _TripActions extends StatelessWidget {
         '${routeStage['kho_den_dia_chi'] ?? routeStage['kho_den_ten'] ?? ''}';
     final departureBlocked =
         next?.$1 == 'DANG_DI' && routeStage['da_niem_phong'] != true;
+    final shape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(14),
+    );
+
     final directions = OutlinedButton.icon(
+      style: OutlinedButton.styleFrom(shape: shape),
       onPressed: destination.trim().isEmpty
           ? null
           : () => Navigator.of(context).push(
@@ -704,8 +1492,11 @@ class _TripActions extends StatelessWidget {
                 ),
               ),
             ),
-      icon: const Icon(Icons.directions_rounded),
-      label: const Text('Mở chỉ đường'),
+      icon: const Icon(Icons.directions_rounded, size: 19),
+      label: const Text(
+        'Chỉ đường',
+        style: TextStyle(fontWeight: FontWeight.w700),
+      ),
     );
     final report = OutlinedButton.icon(
       onPressed: () => Navigator.of(context).push(
@@ -713,13 +1504,29 @@ class _TripActions extends StatelessWidget {
           builder: (_) => TransportIncidentReportScreen(trip: trip),
         ),
       ),
-      icon: const Icon(Icons.report_problem_outlined),
-      label: const Text('Báo sự cố'),
-      style: OutlinedButton.styleFrom(foregroundColor: AppColors.warning),
+      icon: const Icon(Icons.report_problem_outlined, size: 19),
+      label: const Text(
+        'Báo sự cố',
+        style: TextStyle(fontWeight: FontWeight.w700),
+      ),
+      style: OutlinedButton.styleFrom(
+        foregroundColor: DriverUi.amber,
+        side: BorderSide(color: DriverUi.amber.withValues(alpha: 0.5)),
+        shape: shape,
+      ),
     );
     final update = next == null
         ? null
         : FilledButton.icon(
+            style: FilledButton.styleFrom(
+              backgroundColor: AppColors.primary,
+              foregroundColor: Colors.white,
+              shape: shape,
+              textStyle: const TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
             onPressed: departureBlocked
                 ? null
                 : () => onUpdate((trip['id'] as num).toInt(), next!.$1),
@@ -736,34 +1543,22 @@ class _TripActions extends StatelessWidget {
                   : next!.$2,
             ),
           );
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        if (constraints.maxWidth < 520) {
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              SizedBox(height: 48, child: directions),
-              const SizedBox(height: 9),
-              SizedBox(height: 48, child: report),
-              if (update != null) ...[
-                const SizedBox(height: 9),
-                SizedBox(height: 50, child: update),
-              ],
-            ],
-          );
-        }
-        return Row(
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (update != null) ...[
+          SizedBox(height: 50, child: update),
+          const SizedBox(height: 10),
+        ],
+        Row(
           children: [
-            Expanded(child: SizedBox(height: 48, child: directions)),
+            Expanded(child: SizedBox(height: 46, child: directions)),
             const SizedBox(width: 10),
-            Expanded(child: SizedBox(height: 48, child: report)),
-            if (update != null) ...[
-              const SizedBox(width: 10),
-              Expanded(child: SizedBox(height: 48, child: update)),
-            ],
+            Expanded(child: SizedBox(height: 46, child: report)),
           ],
-        );
-      },
+        ),
+      ],
     );
   }
 
@@ -780,20 +1575,10 @@ class _TripStatusLabel extends StatelessWidget {
   final String status;
 
   @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-    decoration: BoxDecoration(
-      color: Theme.of(context).colorScheme.surface,
-      borderRadius: BorderRadius.circular(12),
-    ),
-    child: Text(
-      _label(status),
-      style: TextStyle(
-        color: _color(status),
-        fontWeight: FontWeight.w800,
-        fontSize: 12,
-      ),
-    ),
+  Widget build(BuildContext context) => DriverStatusBadge(
+    label: _label(status),
+    color: _color(status),
+    showDot: true,
   );
 
   static String _label(String value) => switch (value) {
@@ -808,7 +1593,9 @@ class _TripStatusLabel extends StatelessWidget {
 
   static Color _color(String value) => switch (value) {
     'DA_HOAN_THANH' || 'DA_DEN' => AppColors.success,
-    'DA_HUY' => AppColors.error,
+    'DA_HUY' => DriverUi.coral,
+    'DANG_DI' => DriverUi.blue,
+    'DANG_XEP_HANG' => DriverUi.amber,
     _ => AppColors.primary,
   };
 }
@@ -818,22 +1605,23 @@ class _SealInformation extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11),
+    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
     decoration: BoxDecoration(
       color: AppColors.success.withValues(alpha: 0.1),
       borderRadius: BorderRadius.circular(14),
-      border: Border.all(color: AppColors.success.withValues(alpha: 0.35)),
+      border: Border.all(color: AppColors.success.withValues(alpha: 0.32)),
     ),
-    child: Row(
+    child: const Row(
       children: [
-        const Icon(Icons.lock_rounded, color: AppColors.success, size: 20),
-        const SizedBox(width: 9),
+        Icon(Icons.lock_rounded, color: AppColors.success, size: 19),
+        SizedBox(width: 9),
         Expanded(
           child: Text(
-            'Xe đã được niêm phong',
+            'Xe đã được kho niêm phong an toàn',
             style: TextStyle(
               color: AppColors.success,
               fontWeight: FontWeight.w700,
+              fontSize: 13,
             ),
           ),
         ),
@@ -851,72 +1639,22 @@ class _MissingRoute extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
     margin: const EdgeInsets.only(bottom: 12),
-    padding: const EdgeInsets.all(16),
+    padding: const EdgeInsets.all(14),
     decoration: BoxDecoration(
-      color: Theme.of(context).colorScheme.surface,
-      borderRadius: BorderRadius.circular(16),
+      color: Theme.of(context).colorScheme.surfaceContainerLow,
+      borderRadius: BorderRadius.circular(14),
     ),
     child: Row(
       children: [
         const Icon(Icons.route_outlined, color: AppColors.primary),
         const SizedBox(width: 10),
-        Expanded(child: Text('$from → $to')),
-      ],
-    ),
-  );
-}
-
-class _TripsLoadingView extends StatelessWidget {
-  const _TripsLoadingView();
-
-  @override
-  Widget build(BuildContext context) {
-    final color = Theme.of(context).colorScheme.surfaceContainerHighest;
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 1040),
-            child: Column(
-              children: [
-                _SkeletonBlock(height: 108, color: color),
-                const SizedBox(height: 26),
-                _SkeletonBlock(height: 28, color: color, widthFactor: 0.42),
-                const SizedBox(height: 12),
-                _SkeletonBlock(height: 340, color: color),
-              ],
-            ),
+        Expanded(
+          child: Text(
+            '$from → $to',
+            style: const TextStyle(fontWeight: FontWeight.w700),
           ),
         ),
       ],
-    );
-  }
-}
-
-class _SkeletonBlock extends StatelessWidget {
-  const _SkeletonBlock({
-    required this.height,
-    required this.color,
-    this.widthFactor = 1,
-  });
-
-  final double height;
-  final Color color;
-  final double widthFactor;
-
-  @override
-  Widget build(BuildContext context) => Align(
-    alignment: Alignment.centerLeft,
-    child: FractionallySizedBox(
-      widthFactor: widthFactor,
-      child: Container(
-        height: height,
-        decoration: BoxDecoration(
-          color: color,
-          borderRadius: BorderRadius.circular(18),
-        ),
-      ),
     ),
   );
 }
@@ -924,9 +1662,10 @@ class _SkeletonBlock extends StatelessWidget {
 enum _HistoryFilter { all, completed, cancelled }
 
 class _TripHistoryView extends StatefulWidget {
-  const _TripHistoryView({required this.trips});
+  const _TripHistoryView({required this.trips, required this.onRefresh});
 
   final List<Map<String, dynamic>> trips;
+  final Future<void> Function() onRefresh;
 
   @override
   State<_TripHistoryView> createState() => _TripHistoryViewState();
@@ -944,6 +1683,7 @@ class _TripHistoryViewState extends State<_TripHistoryView> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     final query = _searchController.text.trim().toLowerCase();
     final completed = widget.trips
         .where((trip) => trip['trang_thai'] == 'DA_HOAN_THANH')
@@ -951,6 +1691,12 @@ class _TripHistoryViewState extends State<_TripHistoryView> {
     final cancelled = widget.trips
         .where((trip) => trip['trang_thai'] == 'DA_HUY')
         .length;
+    final totalPackages = widget.trips
+        .where((trip) => trip['trang_thai'] == 'DA_HOAN_THANH')
+        .fold<int>(
+          0,
+          (sum, t) => sum + ((t['so_don_hang'] as num?)?.toInt() ?? 0),
+        );
     final visibleTrips = widget.trips.where((trip) {
       final status = '${trip['trang_thai']}';
       final matchesFilter = switch (_filter) {
@@ -969,21 +1715,17 @@ class _TripHistoryViewState extends State<_TripHistoryView> {
       return searchable.contains(query);
     }).toList();
 
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final horizontalPadding = constraints.maxWidth >= 900 ? 32.0 : 16.0;
-        return ListView(
-          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-          padding: EdgeInsets.fromLTRB(
-            horizontalPadding,
-            18,
-            horizontalPadding,
-            32,
-          ),
-          children: [
-            Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 1040),
+    return RefreshIndicator(
+      color: AppColors.primary,
+      onRefresh: widget.onRefresh,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          return ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            padding: DriverUi.pagePadding(constraints.maxWidth),
+            children: [
+              DriverConstrained(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -991,15 +1733,28 @@ class _TripHistoryViewState extends State<_TripHistoryView> {
                       total: widget.trips.length,
                       completed: completed,
                       cancelled: cancelled,
+                      totalPackages: totalPackages,
                     ),
-                    const SizedBox(height: 18),
+                    const SizedBox(height: 16),
                     TextField(
                       controller: _searchController,
                       onChanged: (_) => setState(() {}),
                       textInputAction: TextInputAction.search,
                       decoration: InputDecoration(
-                        hintText: 'Tìm mã chuyến, biển số hoặc kho',
+                        hintText: 'Tìm mã chuyến, biển số hoặc tên kho...',
                         prefixIcon: const Icon(Icons.search_rounded),
+                        filled: true,
+                        fillColor: colors.surface,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(14),
+                          borderSide: BorderSide(color: colors.outlineVariant),
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(14),
+                          borderSide: BorderSide(
+                            color: colors.outlineVariant.withValues(alpha: 0.7),
+                          ),
+                        ),
                         suffixIcon: query.isEmpty
                             ? null
                             : IconButton(
@@ -1017,28 +1772,30 @@ class _TripHistoryViewState extends State<_TripHistoryView> {
                       scrollDirection: Axis.horizontal,
                       child: Row(
                         children: [
-                          _HistoryFilterChip(
+                          _FilterPill(
                             label: 'Tất cả',
                             count: widget.trips.length,
                             selected: _filter == _HistoryFilter.all,
-                            onSelected: () =>
+                            onTap: () =>
                                 setState(() => _filter = _HistoryFilter.all),
                           ),
                           const SizedBox(width: 8),
-                          _HistoryFilterChip(
+                          _FilterPill(
                             label: 'Hoàn thành',
                             count: completed,
+                            color: AppColors.success,
                             selected: _filter == _HistoryFilter.completed,
-                            onSelected: () => setState(
+                            onTap: () => setState(
                               () => _filter = _HistoryFilter.completed,
                             ),
                           ),
                           const SizedBox(width: 8),
-                          _HistoryFilterChip(
+                          _FilterPill(
                             label: 'Đã hủy',
                             count: cancelled,
+                            color: DriverUi.coral,
                             selected: _filter == _HistoryFilter.cancelled,
-                            onSelected: () => setState(
+                            onTap: () => setState(
                               () => _filter = _HistoryFilter.cancelled,
                             ),
                           ),
@@ -1046,33 +1803,25 @@ class _TripHistoryViewState extends State<_TripHistoryView> {
                       ),
                     ),
                     const SizedBox(height: 20),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            'Các chuyến đã xử lý',
-                            style: Theme.of(context).textTheme.titleLarge
-                                ?.copyWith(fontWeight: FontWeight.w800),
-                          ),
-                        ),
-                        Text(
-                          '${visibleTrips.length} chuyến',
-                          style: const TextStyle(
-                            color: AppColors.primary,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ],
+                    DriverSectionHeader(
+                      title: 'Các chuyến đã xử lý',
+                      trailing: DriverStatusBadge(
+                        label: '${visibleTrips.length} chuyến',
+                        color: AppColors.primary,
+                      ),
                     ),
                     const SizedBox(height: 12),
                     if (visibleTrips.isEmpty)
-                      _EmptyState(
+                      DriverEmptyState(
                         icon: query.isEmpty
                             ? Icons.history_toggle_off_rounded
                             : Icons.search_off_rounded,
-                        text: query.isEmpty
-                            ? 'Chưa có chuyến nào trong mục này.'
-                            : 'Không tìm thấy chuyến phù hợp.',
+                        title: query.isEmpty
+                            ? 'Chưa có chuyến nào trong mục này'
+                            : 'Không tìm thấy chuyến phù hợp',
+                        subtitle: query.isEmpty
+                            ? 'Các chuyến xe sau khi hoàn thành sẽ được lưu tại đây.'
+                            : 'Thử đổi bộ lọc hoặc từ khóa tìm kiếm khác.',
                       )
                     else
                       ...visibleTrips.map(
@@ -1084,10 +1833,10 @@ class _TripHistoryViewState extends State<_TripHistoryView> {
                   ],
                 ),
               ),
-            ),
-          ],
-        );
-      },
+            ],
+          );
+        },
+      ),
     );
   }
 
@@ -1110,130 +1859,214 @@ class _HistorySummary extends StatelessWidget {
     required this.total,
     required this.completed,
     required this.cancelled,
+    required this.totalPackages,
   });
 
   final int total;
   final int completed;
   final int cancelled;
+  final int totalPackages;
 
   @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.all(20),
-    decoration: BoxDecoration(
-      color: AppColors.primary10,
-      borderRadius: BorderRadius.circular(20),
-      border: Border.all(color: AppColors.primary.withValues(alpha: 0.22)),
-    ),
-    child: LayoutBuilder(
-      builder: (context, constraints) {
-        final compact = constraints.maxWidth < 520;
-        final heading = Row(
-          children: [
-            Container(
-              width: 48,
-              height: 48,
-              decoration: BoxDecoration(
-                color: AppColors.primary,
-                borderRadius: BorderRadius.circular(15),
-              ),
-              child: const Icon(Icons.history_rounded, color: Colors.white),
-            ),
-            const SizedBox(width: 13),
-            const Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Nhật ký vận chuyển',
-                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
-                  ),
-                  SizedBox(height: 2),
-                  Text('Theo dõi lại các chuyến xe đã xử lý'),
-                ],
-              ),
-            ),
-          ],
-        );
-        final metrics = Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            _HistoryMetric(value: '$total', label: 'Tổng'),
-            const SizedBox(width: 22),
-            _HistoryMetric(value: '$completed', label: 'Hoàn thành'),
-            if (cancelled > 0) ...[
-              const SizedBox(width: 22),
-              _HistoryMetric(value: '$cancelled', label: 'Đã hủy'),
-            ],
-          ],
-        );
-        if (compact) {
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+  Widget build(BuildContext context) {
+    final rate = total == 0 ? 0.0 : completed / total;
+    return DriverHeroCard(
+      watermarkIcon: Icons.history_rounded,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final wide = constraints.maxWidth >= 560;
+          final heading = Row(
             children: [
-              heading,
-              const SizedBox(height: 18),
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: metrics,
+              SizedBox.square(
+                dimension: 58,
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    SizedBox.expand(
+                      child: CircularProgressIndicator(
+                        value: rate,
+                        strokeWidth: 5.5,
+                        strokeCap: StrokeCap.round,
+                        backgroundColor: Colors.white.withValues(alpha: 0.22),
+                        valueColor: const AlwaysStoppedAnimation(Colors.white),
+                      ),
+                    ),
+                    Text(
+                      total == 0 ? '—' : '${(rate * 100).round()}%',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w900,
+                        fontSize: 13.5,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 14),
+              const Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Nhật ký vận chuyển',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 19,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: -0.2,
+                      ),
+                    ),
+                    SizedBox(height: 3),
+                    Text(
+                      'Tỷ lệ hoàn thành và tổng sản lượng kiện hàng đã chở',
+                      style: TextStyle(color: Colors.white70, fontSize: 12.5),
+                    ),
+                  ],
+                ),
               ),
             ],
           );
-        }
-        return Row(
-          children: [
-            Expanded(child: heading),
-            const SizedBox(width: 20),
-            metrics,
-          ],
-        );
-      },
-    ),
-  );
+
+          final metrics = Wrap(
+            spacing: 10,
+            runSpacing: 8,
+            children: [
+              _HeroMiniMetric(value: '$total', label: 'Tổng chuyến'),
+              _HeroMiniMetric(value: '$completed', label: 'Hoàn thành'),
+              _HeroMiniMetric(value: '$totalPackages', label: 'Kiện đã chở'),
+              if (cancelled > 0)
+                _HeroMiniMetric(value: '$cancelled', label: 'Đã hủy'),
+            ],
+          );
+
+          if (!wide) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [heading, const SizedBox(height: 16), metrics],
+            );
+          }
+          return Row(
+            children: [
+              Expanded(child: heading),
+              const SizedBox(width: 16),
+              metrics,
+            ],
+          );
+        },
+      ),
+    );
+  }
 }
 
-class _HistoryMetric extends StatelessWidget {
-  const _HistoryMetric({required this.value, required this.label});
+class _HeroMiniMetric extends StatelessWidget {
+  const _HeroMiniMetric({required this.value, required this.label});
 
   final String value;
   final String label;
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Text(
-        value,
-        style: const TextStyle(
-          color: AppColors.primary,
-          fontSize: 22,
-          fontWeight: FontWeight.w900,
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+    decoration: BoxDecoration(
+      color: Colors.white.withValues(alpha: 0.12),
+      borderRadius: BorderRadius.circular(14),
+      border: Border.all(color: Colors.white.withValues(alpha: 0.18)),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          value,
+          style: const TextStyle(
+            color: Colors.white,
+            fontSize: 19,
+            fontWeight: FontWeight.w900,
+            height: 1.05,
+            fontFeatures: [FontFeature.tabularFigures()],
+          ),
         ),
-      ),
-      Text(label, style: Theme.of(context).textTheme.bodySmall),
-    ],
+        const SizedBox(height: 2),
+        Text(
+          label,
+          style: TextStyle(
+            color: Colors.white.withValues(alpha: 0.78),
+            fontSize: 11.5,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ],
+    ),
   );
 }
 
-class _HistoryFilterChip extends StatelessWidget {
-  const _HistoryFilterChip({
+class _FilterPill extends StatelessWidget {
+  const _FilterPill({
     required this.label,
     required this.count,
     required this.selected,
-    required this.onSelected,
+    required this.onTap,
+    this.color = AppColors.primary,
   });
 
   final String label;
   final int count;
   final bool selected;
-  final VoidCallback onSelected;
+  final VoidCallback onTap;
+  final Color color;
 
   @override
-  Widget build(BuildContext context) => ChoiceChip(
-    selected: selected,
-    onSelected: (_) => onSelected(),
-    avatar: selected ? const Icon(Icons.check_rounded, size: 18) : null,
-    label: Text('$label ($count)'),
-  );
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Material(
+      color: selected ? color.withValues(alpha: 0.13) : colors.surface,
+      borderRadius: BorderRadius.circular(999),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(999),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(
+              color: selected
+                  ? color
+                  : colors.outlineVariant.withValues(alpha: 0.8),
+              width: selected ? 1.4 : 1,
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                  color: selected ? color : colors.onSurface,
+                ),
+              ),
+              const SizedBox(width: 6),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                decoration: BoxDecoration(
+                  color: selected ? color : colors.surfaceContainerHighest,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text(
+                  '$count',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                    color: selected ? Colors.white : colors.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _HistoryTripTile extends StatelessWidget {
@@ -1244,9 +2077,9 @@ class _HistoryTripTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
     final status = '${trip['trang_thai']}';
     final completed = status == 'DA_HOAN_THANH';
+    final accent = completed ? AppColors.success : DriverUi.coral;
     final date =
         trip['ngay_den_thuc_te'] ??
         trip['ngay_khoi_hanh'] ??
@@ -1261,119 +2094,95 @@ class _HistoryTripTile extends StatelessWidget {
     final routeLabel = routeNames.isEmpty
         ? '${trip['kho_di_ten'] ?? 'Chưa xác định'} → ${trip['kho_den_ten'] ?? 'Chưa xác định'}'
         : routeNames.join(' → ');
-    return Container(
+
+    return DriverSurfaceCard(
       margin: const EdgeInsets.only(bottom: 12),
-      decoration: BoxDecoration(
-        color: colors.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: colors.outlineVariant),
-      ),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(18),
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                width: 46,
-                height: 46,
-                decoration: BoxDecoration(
-                  color: completed
-                      ? AppColors.success.withValues(alpha: 0.12)
-                      : AppColors.error.withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: Icon(
-                  completed ? Icons.task_alt_rounded : Icons.cancel_outlined,
-                  color: completed ? AppColors.success : AppColors.error,
-                ),
-              ),
-              const SizedBox(width: 13),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+      padding: const EdgeInsets.all(16),
+      radius: 19,
+      onTap: onTap,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 46,
+            height: 46,
+            decoration: BoxDecoration(
+              color: accent.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Icon(
+              completed ? Icons.task_alt_rounded : Icons.cancel_outlined,
+              color: accent,
+              size: 24,
+            ),
+          ),
+          const SizedBox(width: 13),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
                   children: [
-                    Text(
-                      '${trip['ma_chuyen']}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w800,
+                    Expanded(
+                      child: Text(
+                        '${trip['ma_chuyen']}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 15.5,
+                          fontWeight: FontWeight.w900,
+                        ),
                       ),
                     ),
-                    const SizedBox(height: 7),
+                    const SizedBox(width: 8),
                     _TripStatusLabel(status: status),
-                    const SizedBox(height: 9),
-                    Text(
-                      routeLabel,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontWeight: FontWeight.w600),
-                    ),
-                    const SizedBox(height: 7),
-                    Wrap(
-                      spacing: 14,
-                      runSpacing: 5,
-                      children: [
-                        _HistoryMeta(
-                          icon: Icons.local_shipping_outlined,
-                          text: '${trip['bien_so_xe'] ?? 'Chưa có biển số'}',
-                        ),
-                        _HistoryMeta(
-                          icon: Icons.inventory_2_outlined,
-                          text: '${trip['so_don_hang'] ?? 0} kiện',
-                        ),
-                        if (date != null)
-                          _HistoryMeta(
-                            icon: Icons.schedule_rounded,
-                            text: _historyDate(date),
-                          ),
-                      ],
-                    ),
                   ],
                 ),
-              ),
-              const SizedBox(width: 5),
-              const Padding(
-                padding: EdgeInsets.only(top: 12),
-                child: Icon(Icons.chevron_right_rounded),
-              ),
-            ],
+                const SizedBox(height: 8),
+                Text(
+                  routeLabel,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 13.5,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 12,
+                  runSpacing: 6,
+                  children: [
+                    _InlineMeta(
+                      icon: Icons.local_shipping_outlined,
+                      text: '${trip['bien_so_xe'] ?? 'Chưa có biển số'}',
+                    ),
+                    _InlineMeta(
+                      icon: Icons.inventory_2_outlined,
+                      text: '${trip['so_don_hang'] ?? 0} kiện',
+                    ),
+                    if (date != null)
+                      _InlineMeta(
+                        icon: Icons.schedule_rounded,
+                        text: _historyDate(date),
+                      ),
+                  ],
+                ),
+              ],
+            ),
           ),
-        ),
+          const SizedBox(width: 6),
+          Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: Icon(
+              Icons.chevron_right_rounded,
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ],
       ),
     );
   }
-}
-
-class _HistoryMeta extends StatelessWidget {
-  const _HistoryMeta({required this.icon, required this.text});
-
-  final IconData icon;
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => Row(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      Icon(
-        icon,
-        size: 16,
-        color: Theme.of(context).colorScheme.onSurfaceVariant,
-      ),
-      const SizedBox(width: 5),
-      Text(
-        text,
-        style: TextStyle(
-          color: Theme.of(context).colorScheme.onSurfaceVariant,
-          fontSize: 13,
-        ),
-      ),
-    ],
-  );
 }
 
 class _TripHistoryDetails extends StatelessWidget {
@@ -1407,7 +2216,11 @@ class _TripHistoryDetails extends StatelessWidget {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        '${trip['bien_so_xe'] ?? 'Chưa có biển số'}  |  ${trip['so_don_hang'] ?? 0} kiện',
+                        '${trip['bien_so_xe'] ?? 'Chưa có biển số'} · ${trip['so_don_hang'] ?? 0} kiện',
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     ],
                   ),
@@ -1433,12 +2246,7 @@ class _TripHistoryDetails extends StatelessWidget {
                   const _SealInformation(),
                 ],
                 const SizedBox(height: 22),
-                Text(
-                  'Hành trình qua các kho',
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
+                const DriverSectionHeader(title: 'Hành trình qua các kho'),
                 const SizedBox(height: 12),
                 if (stages.isEmpty)
                   _MissingRoute(
@@ -1469,23 +2277,20 @@ class _HistoryTimeLine extends StatelessWidget {
       (Icons.flag_outlined, 'Đến thực tế', trip['ngay_den_thuc_te']),
     ].where((item) => item.$3 != null).toList();
     if (values.isEmpty) {
-      return const _EmptyState(
+      return const DriverEmptyState(
         icon: Icons.event_busy_outlined,
-        text: 'Chuyến này chưa có thông tin thời gian.',
+        title: 'Chuyến này chưa có mốc thời gian',
       );
     }
-    return Container(
+    return DriverSurfaceCard(
       padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(18),
-      ),
+      radius: 18,
       child: Wrap(
-        spacing: 24,
-        runSpacing: 14,
+        spacing: 22,
+        runSpacing: 12,
         children: values
             .map(
-              (item) => _HistoryMeta(
+              (item) => _InlineMeta(
                 icon: item.$1,
                 text: '${item.$2}: ${_historyDate(item.$3, includeTime: true)}',
               ),
@@ -1504,137 +2309,350 @@ String _historyDate(dynamic raw, {bool includeTime = false}) {
   return includeTime ? '${two(value.hour)}:${two(value.minute)} $date' : date;
 }
 
-class _DriverIncidentView extends StatelessWidget {
-  const _DriverIncidentView({required this.incidents, required this.onRefresh});
+class _DriverIncidentView extends StatefulWidget {
+  const _DriverIncidentView({
+    required this.incidents,
+    required this.onRefresh,
+  });
+
   final List<Map<String, dynamic>> incidents;
   final Future<void> Function() onRefresh;
 
   @override
-  Widget build(BuildContext context) => RefreshIndicator(
-    onRefresh: onRefresh,
-    child: incidents.isEmpty
-        ? ListView(
-            padding: const EdgeInsets.all(32),
-            children: const [
-              SizedBox(height: 120),
-              Icon(Icons.assignment_outlined, size: 62),
-              SizedBox(height: 14),
-              Text(
-                'Bạn chưa gửi báo cáo sự cố nào',
-                textAlign: TextAlign.center,
-              ),
-            ],
-          )
-        : ListView.builder(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
-            itemCount: incidents.length,
-            itemBuilder: (context, index) {
-              final item = incidents[index];
-              final color = switch (item['trang_thai']) {
-                'DA_DUYET' => AppColors.success,
-                'TU_CHOI' => AppColors.error,
-                _ => AppColors.warning,
-              };
-              return Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 760),
-                  child: Card(
-                    margin: const EdgeInsets.only(bottom: 12),
-                    color: Theme.of(context).colorScheme.surfaceContainerLow,
-                    child: Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Row(
+  State<_DriverIncidentView> createState() => _DriverIncidentViewState();
+}
+
+class _DriverIncidentViewState extends State<_DriverIncidentView> {
+  String _statusFilter = 'ALL';
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final pending = widget.incidents
+        .where((i) => i['trang_thai'] != 'DA_DUYET' && i['trang_thai'] != 'TU_CHOI')
+        .length;
+    final approved = widget.incidents
+        .where((i) => i['trang_thai'] == 'DA_DUYET')
+        .length;
+    final rejected = widget.incidents
+        .where((i) => i['trang_thai'] == 'TU_CHOI')
+        .length;
+
+    final visible = widget.incidents.where((item) {
+      final st = '${item['trang_thai'] ?? ''}';
+      return switch (_statusFilter) {
+        'CHO_DUYET' => st != 'DA_DUYET' && st != 'TU_CHOI',
+        'DA_DUYET' => st == 'DA_DUYET',
+        'TU_CHOI' => st == 'TU_CHOI',
+        _ => true,
+      };
+    }).toList();
+
+    return RefreshIndicator(
+      color: AppColors.primary,
+      onRefresh: widget.onRefresh,
+      child: LayoutBuilder(
+        builder: (context, constraints) => ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: DriverUi.pagePadding(constraints.maxWidth),
+          children: [
+            DriverConstrained(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: DriverMetricTile(
+                          icon: Icons.hourglass_top_rounded,
+                          color: DriverUi.amber,
+                          value: '$pending',
+                          label: 'Chờ duyệt',
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: DriverMetricTile(
+                          icon: Icons.check_circle_rounded,
+                          color: AppColors.success,
+                          value: '$approved',
+                          label: 'Đã duyệt',
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: DriverMetricTile(
+                          icon: Icons.cancel_rounded,
+                          color: DriverUi.coral,
+                          value: '$rejected',
+                          label: 'Từ chối',
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: [
+                        _FilterPill(
+                          label: 'Tất cả',
+                          count: widget.incidents.length,
+                          selected: _statusFilter == 'ALL',
+                          onTap: () => setState(() => _statusFilter = 'ALL'),
+                        ),
+                        const SizedBox(width: 8),
+                        _FilterPill(
+                          label: 'Chờ duyệt',
+                          count: pending,
+                          color: DriverUi.amber,
+                          selected: _statusFilter == 'CHO_DUYET',
+                          onTap: () =>
+                              setState(() => _statusFilter = 'CHO_DUYET'),
+                        ),
+                        const SizedBox(width: 8),
+                        _FilterPill(
+                          label: 'Đã duyệt',
+                          count: approved,
+                          color: AppColors.success,
+                          selected: _statusFilter == 'DA_DUYET',
+                          onTap: () =>
+                              setState(() => _statusFilter = 'DA_DUYET'),
+                        ),
+                        const SizedBox(width: 8),
+                        _FilterPill(
+                          label: 'Từ chối',
+                          count: rejected,
+                          color: DriverUi.coral,
+                          selected: _statusFilter == 'TU_CHOI',
+                          onTap: () =>
+                              setState(() => _statusFilter = 'TU_CHOI'),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                  DriverSectionHeader(
+                    title: 'Danh sách báo cáo',
+                    subtitle: 'Bạn có thể gửi báo cáo sự cố ngay trong thẻ chuyến xe',
+                    trailing: DriverStatusBadge(
+                      label: '${visible.length} báo cáo',
+                      color: AppColors.primary,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  if (visible.isEmpty)
+                    DriverEmptyState(
+                      icon: Icons.verified_user_outlined,
+                      title: widget.incidents.isEmpty
+                          ? 'Chưa có báo cáo sự cố nào'
+                          : 'Không có báo cáo ở trạng thái này',
+                      subtitle: widget.incidents.isEmpty
+                          ? 'Mọi chuyến vận chuyển đang diễn ra suôn sẻ.'
+                          : 'Chuyển bộ lọc phía trên để xem các báo cáo khác.',
+                      accentColor: AppColors.success,
+                    )
+                  else
+                    ...visible.map((item) {
+                      final color = switch (item['trang_thai']) {
+                        'DA_DUYET' => AppColors.success,
+                        'TU_CHOI' => DriverUi.coral,
+                        _ => DriverUi.amber,
+                      };
+                      final adminNote = '${item['ghi_chu_admin'] ?? ''}'.trim();
+                      final imageUrl = '${item['anh_minh_chung_url'] ?? ''}'
+                          .trim();
+
+                      return DriverSurfaceCard(
+                        margin: const EdgeInsets.only(bottom: 12),
+                        padding: EdgeInsets.zero,
+                        child: IntrinsicHeight(
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              CircleAvatar(
-                                backgroundColor: color.withValues(alpha: .13),
-                                child: Icon(
-                                  Icons.report_problem_rounded,
-                                  color: color,
-                                ),
-                              ),
-                              const SizedBox(width: 12),
+                              Container(width: 5, color: color),
                               Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      '${item['ma_chuyen']} • ${_driverIncidentType(item['loai_su_co'])}',
-                                      style: const TextStyle(
-                                        fontWeight: FontWeight.w900,
+                                child: Padding(
+                                  padding: const EdgeInsets.all(16),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          Container(
+                                            width: 42,
+                                            height: 42,
+                                            decoration: BoxDecoration(
+                                              color: color.withValues(
+                                                alpha: 0.12,
+                                              ),
+                                              borderRadius:
+                                                  BorderRadius.circular(12),
+                                            ),
+                                            child: Icon(
+                                              _driverIncidentIcon(
+                                                item['loai_su_co'],
+                                              ),
+                                              color: color,
+                                              size: 21,
+                                            ),
+                                          ),
+                                          const SizedBox(width: 12),
+                                          Expanded(
+                                            child: Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              children: [
+                                                Text(
+                                                  _driverIncidentType(
+                                                    item['loai_su_co'],
+                                                  ),
+                                                  style: const TextStyle(
+                                                    fontWeight: FontWeight.w800,
+                                                    fontSize: 15,
+                                                  ),
+                                                ),
+                                                const SizedBox(height: 2),
+                                                Text(
+                                                  '${item['ma_chuyen']} · ${_driverIncidentDate(item['ngay_tao'])}',
+                                                  style: TextStyle(
+                                                    color:
+                                                        colors.onSurfaceVariant,
+                                                    fontSize: 12,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                          const SizedBox(width: 8),
+                                          DriverStatusBadge(
+                                            label: _driverIncidentStatus(
+                                              item['trang_thai'],
+                                            ),
+                                            color: color,
+                                            showDot: true,
+                                          ),
+                                        ],
                                       ),
-                                    ),
-                                    Text(
-                                      _driverIncidentDate(item['ngay_tao']),
-                                      style: Theme.of(
-                                        context,
-                                      ).textTheme.bodySmall,
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
-                                  vertical: 6,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: color.withValues(alpha: .12),
-                                  borderRadius: BorderRadius.circular(99),
-                                ),
-                                child: Text(
-                                  _driverIncidentStatus(item['trang_thai']),
-                                  style: TextStyle(
-                                    color: color,
-                                    fontWeight: FontWeight.w700,
+                                      const SizedBox(height: 12),
+                                      Container(
+                                        padding: const EdgeInsets.all(12),
+                                        decoration: BoxDecoration(
+                                          color: colors.surfaceContainerLow,
+                                          borderRadius: BorderRadius.circular(
+                                            12,
+                                          ),
+                                        ),
+                                        child: Text(
+                                          '${item['mo_ta'] ?? ''}',
+                                          style: const TextStyle(
+                                            height: 1.45,
+                                            fontSize: 13.5,
+                                          ),
+                                        ),
+                                      ),
+                                      if (adminNote.isNotEmpty) ...[
+                                        const SizedBox(height: 10),
+                                        Container(
+                                          padding: const EdgeInsets.all(12),
+                                          decoration: BoxDecoration(
+                                            color: color.withValues(
+                                              alpha: 0.08,
+                                            ),
+                                            borderRadius: BorderRadius.circular(
+                                              12,
+                                            ),
+                                            border: Border.all(
+                                              color: color.withValues(
+                                                alpha: 0.24,
+                                              ),
+                                            ),
+                                          ),
+                                          child: Row(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              Icon(
+                                                Icons
+                                                    .admin_panel_settings_rounded,
+                                                size: 18,
+                                                color: color,
+                                              ),
+                                              const SizedBox(width: 8),
+                                              Expanded(
+                                                child: Text(
+                                                  'Phản hồi Admin: $adminNote',
+                                                  style: TextStyle(
+                                                    color: colors.onSurface,
+                                                    fontWeight: FontWeight.w600,
+                                                    fontSize: 13,
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ],
+                                      if (imageUrl.isNotEmpty) ...[
+                                        const SizedBox(height: 12),
+                                        Align(
+                                          alignment: Alignment.centerRight,
+                                          child: FilledButton.tonalIcon(
+                                            onPressed: () =>
+                                                showEvidenceImageDialog(
+                                                  context,
+                                                  imageUrl: imageUrl,
+                                                  title:
+                                                      'Minh chứng ${item['ma_chuyen']}',
+                                                ),
+                                            style: FilledButton.styleFrom(
+                                              shape: RoundedRectangleBorder(
+                                                borderRadius:
+                                                    BorderRadius.circular(12),
+                                              ),
+                                            ),
+                                            icon: const Icon(
+                                              Icons.image_outlined,
+                                              size: 18,
+                                            ),
+                                            label: const Text(
+                                              'Xem minh chứng',
+                                              style: TextStyle(
+                                                fontWeight: FontWeight.w700,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ],
                                   ),
                                 ),
                               ),
                             ],
                           ),
-                          const Divider(height: 24),
-                          Text(
-                            '${item['mo_ta']}',
-                            style: const TextStyle(height: 1.45),
-                          ),
-                          if ('${item['ghi_chu_admin'] ?? ''}'.isNotEmpty) ...[
-                            const SizedBox(height: 12),
-                            Container(
-                              padding: const EdgeInsets.all(12),
-                              decoration: BoxDecoration(
-                                color: color.withValues(alpha: .08),
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              child: Text(
-                                'Phản hồi Admin: ${item['ghi_chu_admin']}',
-                              ),
-                            ),
-                          ],
-                          const SizedBox(height: 12),
-                          Align(
-                            alignment: Alignment.centerRight,
-                            child: OutlinedButton.icon(
-                              onPressed: () => showEvidenceImageDialog(
-                                context,
-                                imageUrl: '${item['anh_minh_chung_url']}',
-                                title: 'Minh chứng ${item['ma_chuyen']}',
-                              ),
-                              icon: const Icon(Icons.image_outlined),
-                              label: const Text('Xem minh chứng'),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              );
-            },
-          ),
-  );
+                        ),
+                      );
+                    }),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
+
+IconData _driverIncidentIcon(dynamic value) => switch ('$value') {
+  'HONG_XE' => Icons.car_repair_rounded,
+  'TAI_NAN' => Icons.car_crash_rounded,
+  'UN_TAC' => Icons.traffic_rounded,
+  'HU_HONG_HANG' => Icons.inventory_2_outlined,
+  'MAT_NIEM_PHONG' => Icons.lock_open_rounded,
+  'THOI_TIET' => Icons.thunderstorm_rounded,
+  _ => Icons.report_problem_rounded,
+};
 
 String _driverIncidentType(dynamic value) => switch ('$value') {
   'HONG_XE' => 'Hỏng xe',
@@ -1663,97 +2681,463 @@ class _DriverAccount extends StatelessWidget {
   const _DriverAccount({
     required this.profile,
     required this.name,
+    required this.trips,
+    required this.incidentsCount,
+    required this.onRefresh,
     required this.onLogout,
   });
+
   final Map<String, dynamic> profile;
   final String name;
+  final List<Map<String, dynamic>> trips;
+  final int incidentsCount;
+  final Future<void> Function() onRefresh;
   final Future<void> Function() onLogout;
 
+  Future<void> _copy(BuildContext context, String label, String value) async {
+    if (value.trim().isEmpty) return;
+    await Clipboard.setData(ClipboardData(text: value.trim()));
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('Đã sao chép $label'),
+        duration: const Duration(seconds: 2),
+      ),
+    );
+  }
+
   @override
-  Widget build(BuildContext context) => ListView(
-    padding: const EdgeInsets.all(24),
-    children: [
-      const CircleAvatar(
-        radius: 42,
-        backgroundColor: AppColors.primary,
-        child: Icon(Icons.fire_truck, color: Colors.white, size: 44),
-      ),
-      const SizedBox(height: 12),
-      Text(
-        name,
-        textAlign: TextAlign.center,
-        style: Theme.of(
-          context,
-        ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
-      ),
-      const Text('Tài xế xe tải', textAlign: TextAlign.center),
-      const SizedBox(height: 22),
-      Card(
-        child: Column(
-          children: [
-            ListTile(
-              leading: const Icon(Icons.phone_outlined),
-              title: Text('${profile['so_dien_thoai'] ?? ''}'),
-            ),
-            const Divider(height: 1),
-            ListTile(
-              leading: const Icon(Icons.local_shipping_outlined),
-              title: Text('${profile['bien_so_xe'] ?? 'Chưa gán xe'}'),
-              subtitle: Text(
-                'Trạng thái: ${profile['xe_trang_thai'] ?? 'Chưa có'}',
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final authEmployee = CustomerAuthService.currentEmployee ?? const {};
+    final phone = '${profile['so_dien_thoai'] ?? authEmployee['so_dien_thoai'] ?? ''}'
+        .trim();
+    final email = '${profile['email'] ?? authEmployee['email'] ?? ''}'.trim();
+    final plate = profile['bien_so_xe']?.toString();
+    final vehicleStatus = profile['xe_trang_thai'];
+    final completedTrips = trips
+        .where((t) => t['trang_thai'] == 'DA_HOAN_THANH')
+        .length;
+    final totalPackages = trips
+        .where((t) => t['trang_thai'] == 'DA_HOAN_THANH')
+        .fold<int>(
+          0,
+          (sum, t) => sum + ((t['so_don_hang'] as num?)?.toInt() ?? 0),
+        );
+
+    return RefreshIndicator(
+      color: AppColors.primary,
+      onRefresh: onRefresh,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final wide = constraints.maxWidth >= 820;
+
+          final profileColumn = Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              DriverHeroCard(
+                watermarkIcon: Icons.badge_rounded,
+                child: Row(
+                  children: [
+                    Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        Container(
+                          width: 66,
+                          height: 66,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: Colors.white.withValues(alpha: 0.2),
+                            border: Border.all(
+                              color: Colors.white.withValues(alpha: 0.8),
+                              width: 2.2,
+                            ),
+                          ),
+                          alignment: Alignment.center,
+                          child: Text(
+                            DriverUi.initials(name),
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 23,
+                              fontWeight: FontWeight.w900,
+                            ),
+                          ),
+                        ),
+                        Positioned(
+                          right: 2,
+                          bottom: 2,
+                          child: Container(
+                            width: 15,
+                            height: 15,
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF69F0AE),
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: const Color(0xFF0A2629),
+                                width: 2.2,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(width: 16),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            name,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 20,
+                              fontWeight: FontWeight.w900,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 6,
+                            children: [
+                              const DriverStatusBadge(
+                                label: 'Tài xế xe tải liên kho',
+                                color: Colors.white,
+                                icon: Icons.local_shipping_rounded,
+                                onDark: true,
+                              ),
+                              if (plate != null && plate.trim().isNotEmpty)
+                                DriverLicensePlateBadge(plate: plate),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ),
-          ],
-        ),
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  Expanded(
+                    child: DriverMetricTile(
+                      icon: Icons.task_alt_rounded,
+                      color: AppColors.success,
+                      value: '$completedTrips',
+                      label: 'Chuyến xong',
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: DriverMetricTile(
+                      icon: Icons.inventory_2_rounded,
+                      color: DriverUi.blue,
+                      value: '$totalPackages',
+                      label: 'Kiện đã chở',
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: DriverMetricTile(
+                      icon: Icons.report_problem_rounded,
+                      color: DriverUi.amber,
+                      value: '$incidentsCount',
+                      label: 'Báo sự cố',
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          );
+
+          final detailsColumn = Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const DriverSectionHeader(title: 'Thông tin cá nhân'),
+              const SizedBox(height: 10),
+              DriverSurfaceCard(
+                padding: EdgeInsets.zero,
+                child: Column(
+                  children: [
+                    _AccountInfoTile(
+                      icon: Icons.phone_outlined,
+                      color: AppColors.success,
+                      label: 'Số điện thoại',
+                      value: phone.isEmpty ? 'Chưa cập nhật' : phone,
+                      trailing: phone.isEmpty
+                          ? null
+                          : IconButton(
+                              tooltip: 'Sao chép số điện thoại',
+                              onPressed: () =>
+                                  _copy(context, 'số điện thoại', phone),
+                              icon: Icon(
+                                Icons.copy_rounded,
+                                size: 18,
+                                color: colors.onSurfaceVariant,
+                              ),
+                            ),
+                    ),
+                    if (email.isNotEmpty) ...[
+                      Divider(
+                        height: 1,
+                        indent: 68,
+                        color: colors.outlineVariant.withValues(alpha: 0.6),
+                      ),
+                      _AccountInfoTile(
+                        icon: Icons.email_outlined,
+                        color: DriverUi.blue,
+                        label: 'Email công việc',
+                        value: email,
+                        trailing: IconButton(
+                          tooltip: 'Sao chép email',
+                          onPressed: () => _copy(context, 'email', email),
+                          icon: Icon(
+                            Icons.copy_rounded,
+                            size: 18,
+                            color: colors.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(height: 20),
+              const DriverSectionHeader(title: 'Phương tiện phụ trách'),
+              const SizedBox(height: 10),
+              DriverSurfaceCard(
+                padding: EdgeInsets.zero,
+                child: Column(
+                  children: [
+                    _AccountInfoTile(
+                      icon: Icons.local_shipping_outlined,
+                      color: AppColors.primary,
+                      label: 'Biển số xe tải',
+                      value: plate == null || plate.trim().isEmpty
+                          ? 'Chưa được gán xe'
+                          : plate.trim().toUpperCase(),
+                    ),
+                    Divider(
+                      height: 1,
+                      indent: 68,
+                      color: colors.outlineVariant.withValues(alpha: 0.6),
+                    ),
+                    _AccountInfoTile(
+                      icon: Icons.scale_outlined,
+                      color: DriverUi.indigo,
+                      label: 'Tải trọng thiết kế',
+                      value: DriverUi.formatWeight(profile['tai_trong']),
+                    ),
+                    Divider(
+                      height: 1,
+                      indent: 68,
+                      color: colors.outlineVariant.withValues(alpha: 0.6),
+                    ),
+                    _AccountInfoTile(
+                      icon: Icons.verified_outlined,
+                      color: DriverUi.vehicleStatusColor(vehicleStatus),
+                      label: 'Trạng thái xe',
+                      value: plate == null || plate.trim().isEmpty
+                          ? 'Chưa phân công xe'
+                          : 'Trạng thái vận hành hiện tại',
+                      trailing: DriverStatusBadge(
+                        label: DriverUi.vehicleStatusLabel(vehicleStatus),
+                        color: DriverUi.vehicleStatusColor(vehicleStatus),
+                        showDot: true,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 20),
+              const DriverSectionHeader(title: 'Giao diện'),
+              const SizedBox(height: 10),
+              Consumer<ThemeProvider>(
+                builder: (context, themeProvider, _) {
+                  final isDark = themeProvider.isDarkMode;
+                  return DriverSurfaceCard(
+                    padding: EdgeInsets.zero,
+                    onTap: themeProvider.toggleTheme,
+                    child: _AccountInfoTile(
+                      icon: isDark
+                          ? Icons.dark_mode_rounded
+                          : Icons.light_mode_rounded,
+                      color: isDark ? DriverUi.indigo : DriverUi.amber,
+                      label: 'Chế độ hiển thị',
+                      value: isDark ? 'Giao diện tối' : 'Giao diện sáng',
+                      trailing: Switch(
+                        value: isDark,
+                        activeThumbColor: AppColors.primary,
+                        onChanged: (value) => themeProvider.setThemeMode(
+                          value ? ThemeMode.dark : ThemeMode.light,
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+              const SizedBox(height: 22),
+              SizedBox(
+                height: 50,
+                child: OutlinedButton.icon(
+                  onPressed: onLogout,
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppColors.error,
+                    backgroundColor: AppColors.error.withValues(alpha: 0.06),
+                    side: BorderSide(
+                      color: AppColors.error.withValues(alpha: 0.35),
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                  ),
+                  icon: const Icon(Icons.logout_rounded),
+                  label: const Text(
+                    'Đăng xuất tài khoản',
+                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+                  ),
+                ),
+              ),
+            ],
+          );
+
+          return ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: DriverUi.pagePadding(constraints.maxWidth),
+            children: [
+              DriverConstrained(
+                child: wide
+                    ? Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(flex: 5, child: profileColumn),
+                          const SizedBox(width: 22),
+                          Expanded(flex: 6, child: detailsColumn),
+                        ],
+                      )
+                    : Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          profileColumn,
+                          const SizedBox(height: 20),
+                          detailsColumn,
+                        ],
+                      ),
+              ),
+            ],
+          );
+        },
       ),
-      const SizedBox(height: 24),
-      OutlinedButton.icon(
-        onPressed: onLogout,
-        icon: const Icon(Icons.logout),
-        label: const Text('Đăng xuất'),
-      ),
-    ],
-  );
+    );
+  }
 }
 
-class _EmptyState extends StatelessWidget {
-  const _EmptyState({required this.icon, required this.text});
+class _AccountInfoTile extends StatelessWidget {
+  const _AccountInfoTile({
+    required this.icon,
+    required this.color,
+    required this.label,
+    required this.value,
+    this.trailing,
+  });
+
   final IconData icon;
-  final String text;
+  final Color color;
+  final String label;
+  final String value;
+  final Widget? trailing;
+
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.all(36),
-    child: Column(
-      children: [
-        Icon(icon, size: 52, color: AppColors.textDisabled),
-        const SizedBox(height: 12),
-        Text(text, textAlign: TextAlign.center),
-      ],
-    ),
-  );
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+      child: Row(
+        children: [
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Icon(icon, size: 20, color: color),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: colors.onSurfaceVariant,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  value,
+                  style: const TextStyle(
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (trailing != null) trailing!,
+        ],
+      ),
+    );
+  }
 }
 
 class _ErrorView extends StatelessWidget {
   const _ErrorView({required this.message, required this.onRetry});
+
   final String message;
   final VoidCallback onRetry;
+
   @override
   Widget build(BuildContext context) => Center(
     child: Padding(
       padding: const EdgeInsets.all(24),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Icon(Icons.cloud_off, size: 52),
-          const SizedBox(height: 12),
-          Text(message, textAlign: TextAlign.center),
-          const SizedBox(height: 12),
-          OutlinedButton.icon(
-            onPressed: onRetry,
-            icon: const Icon(Icons.refresh),
-            label: const Text('Thử lại'),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 420),
+        child: DriverSurfaceCard(
+          padding: const EdgeInsets.all(26),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 58,
+                height: 58,
+                decoration: BoxDecoration(
+                  color: AppColors.error.withValues(alpha: 0.12),
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(
+                  Icons.cloud_off_rounded,
+                  color: AppColors.error,
+                  size: 28,
+                ),
+              ),
+              const SizedBox(height: 14),
+              Text(
+                message,
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 16),
+              FilledButton.icon(
+                onPressed: onRetry,
+                icon: const Icon(Icons.refresh_rounded),
+                label: const Text('Thử lại'),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     ),
   );
