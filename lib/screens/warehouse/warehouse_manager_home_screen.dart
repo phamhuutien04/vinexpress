@@ -11,6 +11,7 @@ import '../../widgets/address_input.dart';
 import '../../widgets/dots_loading_indicator.dart';
 import '../../widgets/theme_toggle_button.dart';
 import '../auth/login_screen.dart';
+import 'widgets/warehouse_manager_charts.dart';
 
 class WarehouseManagerHomeScreen extends StatefulWidget {
   const WarehouseManagerHomeScreen({super.key});
@@ -271,6 +272,7 @@ class _WarehouseManagerHomeScreenState
         children: [
           _Overview(
             data: displayOverview,
+            orders: _orders,
             trips: _trips,
             employees: _employees,
             warehouseId: _warehouseId,
@@ -1200,6 +1202,7 @@ class _WarehouseSwitcherBar extends StatelessWidget {
 class _Overview extends StatelessWidget {
   const _Overview({
     required this.data,
+    required this.orders,
     required this.trips,
     required this.employees,
     required this.warehouseId,
@@ -1211,6 +1214,7 @@ class _Overview extends StatelessWidget {
   });
 
   final Map<String, dynamic> data;
+  final List<Map<String, dynamic>> orders;
   final List<Map<String, dynamic>> trips;
   final List<Map<String, dynamic>> employees;
   final int? warehouseId;
@@ -1640,7 +1644,32 @@ class _Overview extends StatelessWidget {
                           ),
                         ],
                       ),
-                      const SizedBox(height: 22),
+                      const SizedBox(height: 24),
+
+                      // Analytics charts
+                      Text(
+                        'Phân tích hoạt động kho',
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        'Di chuột hoặc chạm vào biểu đồ để xem chi tiết',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      WarehouseAnalyticsSection(
+                        warehouseId: warehouseId,
+                        orders: orders,
+                        trips: trips,
+                        employees: employees,
+                        onOpenTrips: () => onOpenTab(3),
+                        onOpenEmployees: () => onOpenTab(2),
+                      ),
+                      const SizedBox(height: 24),
 
                       if (desktop)
                         Row(
