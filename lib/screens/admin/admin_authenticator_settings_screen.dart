@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -100,6 +101,7 @@ class _AdminAuthenticatorSettingsScreenState
   List<Factor> _factors = const [];
   String? _pendingFactorId;
   String? _pendingUri;
+  String? _pendingSecret;
   String? _error;
 
   SupabaseClient get _client => Supabase.instance.client;
@@ -154,10 +156,16 @@ class _AdminAuthenticatorSettingsScreenState
       if (uri == null || uri.isEmpty) {
         throw const FormatException('Không tạo được mã QR Authenticator.');
       }
+      final rawSecret = result.totp?.secret;
+      final parsedSecret = Uri.tryParse(uri)?.queryParameters['secret'];
+      final secret = (rawSecret != null && rawSecret.isNotEmpty)
+          ? rawSecret
+          : parsedSecret;
       if (!mounted) return;
       setState(() {
         _pendingFactorId = result.id;
         _pendingUri = uri;
+        _pendingSecret = secret;
       });
     } on AuthException catch (error) {
       _showError(error.message);
@@ -181,8 +189,48 @@ class _AdminAuthenticatorSettingsScreenState
       setState(() {
         _pendingFactorId = null;
         _pendingUri = null;
+        _pendingSecret = null;
       });
       await _loadFactors();
+    } on AuthException catch (error) {
+      _showError(error.message);
+    } catch (_) {
+      _showError('Mã xác thực không đúng hoặc đã hết hạn.');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _cancelEnrollment() async {
+    final factorId = _pendingFactorId;
+    if (factorId == null) return;
+    final code = await _askCode(
+      context,
+      title: 'Hủy thiết lập Authenticator',
+      description:
+          'Nhập mã 6 số từ ứng dụng Authenticator / 2fa.live để xác nhận hủy thiết lập.',
+      confirmLabel: 'Xác nhận hủy',
+    );
+    if (code == null || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      await _client.auth.mfa.challengeAndVerify(
+        factorId: factorId,
+        code: code,
+      );
+      await _client.auth.mfa.unenroll(factorId);
+      if (!mounted) return;
+      setState(() {
+        _pendingFactorId = null;
+        _pendingUri = null;
+        _pendingSecret = null;
+      });
+      await _loadFactors();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Đã hủy thiết lập Authenticator.')),
+        );
+      }
     } on AuthException catch (error) {
       _showError(error.message);
     } catch (_) {
@@ -338,8 +386,10 @@ class _AdminAuthenticatorSettingsScreenState
                       constraints: const BoxConstraints(maxWidth: 680),
                       child: _EnrollmentCard(
                         uri: _pendingUri!,
+                        secret: _pendingSecret,
                         busy: _busy,
                         onVerify: _verifyEnrollment,
+                        onCancel: _cancelEnrollment,
                       ),
                     )
                   else if (isDesktop)
@@ -491,10 +541,14 @@ class _EnrollmentCard extends StatefulWidget {
     required this.uri,
     required this.busy,
     required this.onVerify,
+    this.secret,
+    this.onCancel,
   });
   final String uri;
+  final String? secret;
   final bool busy;
   final ValueChanged<String> onVerify;
+  final VoidCallback? onCancel;
 
   @override
   State<_EnrollmentCard> createState() => _EnrollmentCardState();
@@ -509,54 +563,146 @@ class _EnrollmentCardState extends State<_EnrollmentCard> {
     super.dispose();
   }
 
-  @override
-  Widget build(BuildContext context) => Card(
-    child: Padding(
-      padding: const EdgeInsets.all(20),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const Text('1. Quét mã QR', style: TextStyle(fontWeight: FontWeight.w800)),
-          const SizedBox(height: 8),
-          const Text('Mở ứng dụng Authenticator và quét mã bên dưới.'),
-          const SizedBox(height: 18),
-          Center(
-            child: Container(
-              color: Colors.white,
-              padding: const EdgeInsets.all(12),
-              child: QrImageView(data: widget.uri, size: 220),
-            ),
-          ),
-          const SizedBox(height: 20),
-          const Text('2. Nhập mã gồm 6 số', style: TextStyle(fontWeight: FontWeight.w800)),
-          const SizedBox(height: 8),
-          TextField(
-            controller: _code,
-            keyboardType: TextInputType.number,
-            maxLength: 6,
-            textAlign: TextAlign.center,
-            onChanged: (_) => setState(() {}),
-            decoration: const InputDecoration(
-              hintText: '000000',
-              counterText: '',
-            ),
-          ),
-          const SizedBox(height: 16),
-          FilledButton(
-            onPressed: widget.busy || _code.text.trim().length != 6
-                ? null
-                : () => widget.onVerify(_code.text.trim()),
-            child: widget.busy
-                ? const SizedBox.square(
-                    dimension: 22,
-                    child: DotsLoadingIndicator(size: 22, color: Colors.white),
-                  )
-                : const Text('Xác nhận và bật bảo vệ'),
-          ),
-        ],
+  Future<void> _copySecret(String secret) async {
+    await Clipboard.setData(ClipboardData(text: secret));
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Đã sao chép mã khóa 2FA (có thể dán vào 2fa.live).'),
       ),
-    ),
-  );
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final secret = (widget.secret?.trim().isNotEmpty ?? false)
+        ? widget.secret!.trim()
+        : (Uri.tryParse(widget.uri)?.queryParameters['secret'] ?? '');
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text(
+              '1. Quét mã QR hoặc lấy mã khóa 2FA',
+              style: TextStyle(fontWeight: FontWeight.w800),
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              'Mở Google Authenticator / Microsoft Authenticator để quét QR, hoặc sao chép mã khóa bên dưới để lấy mã qua 2fa.live.',
+            ),
+            const SizedBox(height: 18),
+            Center(
+              child: Container(
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: colors.outlineVariant.withValues(alpha: .5),
+                  ),
+                ),
+                padding: const EdgeInsets.all(12),
+                child: QrImageView(data: widget.uri, size: 220),
+              ),
+            ),
+            if (secret.isNotEmpty) ...[
+              const SizedBox(height: 16),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 12,
+                ),
+                decoration: BoxDecoration(
+                  color: colors.surfaceContainerHighest.withValues(alpha: .55),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: AppColors.primary.withValues(alpha: .35),
+                  ),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Mã khóa bí mật (nhập tay / 2fa.live)',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: SelectableText(
+                            secret,
+                            style: const TextStyle(
+                              fontFamily: 'monospace',
+                              fontSize: 14,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 1.1,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        FilledButton.tonalIcon(
+                          onPressed: () => _copySecret(secret),
+                          icon: const Icon(Icons.copy_rounded, size: 17),
+                          label: const Text('Sao chép'),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+            const SizedBox(height: 20),
+            const Text(
+              '2. Nhập mã gồm 6 số',
+              style: TextStyle(fontWeight: FontWeight.w800),
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              controller: _code,
+              keyboardType: TextInputType.number,
+              maxLength: 6,
+              textAlign: TextAlign.center,
+              onChanged: (_) => setState(() {}),
+              decoration: const InputDecoration(
+                hintText: '000000',
+                counterText: '',
+              ),
+            ),
+            const SizedBox(height: 16),
+            FilledButton(
+              onPressed: widget.busy || _code.text.trim().length != 6
+                  ? null
+                  : () => widget.onVerify(_code.text.trim()),
+              child: widget.busy
+                  ? const SizedBox.square(
+                      dimension: 22,
+                      child: DotsLoadingIndicator(
+                        size: 22,
+                        color: Colors.white,
+                      ),
+                    )
+                  : const Text('Xác nhận và bật bảo vệ'),
+            ),
+            if (widget.onCancel != null) ...[
+              const SizedBox(height: 8),
+              TextButton(
+                onPressed: widget.busy ? null : widget.onCancel,
+                child: const Text('Hủy thiết lập'),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 class _MfaVerificationScreen extends StatelessWidget {
