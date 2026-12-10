@@ -886,6 +886,14 @@ class _ActiveOrderCard extends StatelessWidget {
                                     color: AppColors.warning,
                                     icon: Icons.payments_outlined,
                                   ),
+                                if (((order['tien_giam_voucher'] as num?) ?? 0) >
+                                    0)
+                                  ShipperStatusPill(
+                                    label:
+                                        'Voucher ${order['ma_voucher'] ?? ''} -${ShipperUi.formatMoney(order['tien_giam_voucher'])} (Thu khách ${ShipperUi.formatMoney(order['phi_van_chuyen'])})',
+                                    color: const Color(0xFF059669),
+                                    icon: Icons.confirmation_number_outlined,
+                                  ),
                               ],
                             ),
                           ],

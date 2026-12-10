@@ -32,6 +32,53 @@ class OrderService {
   static const double truckDefaultFee = 30000;
   static const double truckDefaultPricePerKg = 3000;
 
+  Future<List<Map<String, dynamic>>> getAvailableVouchers() async {
+    try {
+      final data = await _client.rpc('khach_hang_danh_sach_voucher');
+      return List<Map<String, dynamic>>.from(
+        (data as List).map((e) => Map<String, dynamic>.from(e as Map)),
+      );
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<Map<String, dynamic>> previewVoucher({
+    required String code,
+    required double shippingFee,
+  }) async {
+    try {
+      final data = await _client.rpc(
+        'kiem_tra_voucher',
+        params: {
+          'p_ma_voucher': code.trim().toUpperCase(),
+          'p_phi_van_chuyen': shippingFee,
+        },
+      );
+      return Map<String, dynamic>.from(data as Map);
+    } on PostgrestException catch (error) {
+      throw OrderServiceException(error.message);
+    }
+  }
+
+  Future<Map<String, dynamic>> applyVoucherToOrder({
+    required int orderId,
+    required String code,
+  }) async {
+    try {
+      final data = await _client.rpc(
+        'ap_dung_voucher_don_hang',
+        params: {
+          'p_don_hang_id': orderId,
+          'p_ma_voucher': code.trim().toUpperCase(),
+        },
+      );
+      return Map<String, dynamic>.from(data as Map);
+    } on PostgrestException catch (error) {
+      throw OrderServiceException(error.message);
+    }
+  }
+
   Future<List<Map<String, dynamic>>> getCustomerOrders() async {
     try {
       final data = await _client.rpc('don_hang_cua_khach_hang');

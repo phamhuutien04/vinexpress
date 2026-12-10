@@ -88,6 +88,12 @@ class AdminCleanSidebar extends StatelessWidget {
       title: 'Tài chính',
       items: [
         AdminNavItemData(
+          index: 12,
+          label: 'Ví điện tử',
+          icon: Icons.account_balance_wallet_outlined,
+          selectedIcon: Icons.account_balance_wallet_rounded,
+        ),
+        AdminNavItemData(
           index: 10,
           label: 'Lịch sử nạp tiền',
           icon: Icons.add_card_outlined,
@@ -103,7 +109,7 @@ class AdminCleanSidebar extends StatelessWidget {
     ),
   ];
 
-  static const Set<int> hubSubTabs = {1, 2, 4, 5, 6};
+  static const Set<int> hubSubTabs = {1, 2, 4, 5, 6, 13};
 
   @override
   Widget build(BuildContext context) {
@@ -433,6 +439,7 @@ class AdminManagementHub extends StatelessWidget {
     required this.pendingWalletsCount,
     required this.pendingIncidentsCount,
     required this.ordersCount,
+    required this.vouchersCount,
     required this.onNavigateTab,
     required this.onEditCommission,
   });
@@ -443,6 +450,7 @@ class AdminManagementHub extends StatelessWidget {
   final int pendingWalletsCount;
   final int pendingIncidentsCount;
   final int ordersCount;
+  final int vouchersCount;
   final ValueChanged<int> onNavigateTab;
   final VoidCallback onEditCommission;
 
@@ -498,6 +506,15 @@ class AdminManagementHub extends StatelessWidget {
             'Cài đặt % chiết khấu sàn, giá cước xe máy theo km và công thức cước xe tải.',
         actionLabel: 'Cấu hình ngay',
         onTap: onEditCommission,
+      ),
+      _HubCardData(
+        icon: Icons.confirmation_number_outlined,
+        title: 'Voucher giảm giá',
+        description:
+            'Tạo mã voucher giảm theo %, giới hạn mức giảm tối đa và bật hoặc tắt cho khách hàng.',
+        badge: vouchersCount > 0 ? '$vouchersCount mã' : null,
+        actionLabel: 'Mở danh sách',
+        onTap: () => onNavigateTab(13),
       ),
       _HubCardData(
         icon: Icons.report_problem_outlined,
@@ -1012,141 +1029,168 @@ class _AdminFinanceViewState extends State<AdminFinanceView> {
               ),
               const SizedBox(height: 18),
 
-              // Search & Filters Card
+              // Compact Single-Row Filter Toolbar (kiểu bảng SaaS tối giản)
               Container(
-                padding: const EdgeInsets.all(16),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 14,
+                ),
                 decoration: BoxDecoration(
                   color: cardBg,
-                  borderRadius: BorderRadius.circular(16),
+                  borderRadius: BorderRadius.circular(14),
                   border: Border.all(color: borderColor),
                 ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                child: Wrap(
+                  spacing: 12,
+                  runSpacing: 10,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: TextField(
-                            controller: _searchController,
-                            onChanged: (v) => setState(() {
-                              _query = v;
-                              _page = 1;
-                            }),
-                            decoration: InputDecoration(
-                              hintText:
-                                  'Tìm theo tên người nạp, số điện thoại, mã giao dịch...',
-                              prefixIcon: const Icon(Icons.search_rounded),
-                              suffixIcon: _query.isEmpty
-                                  ? null
-                                  : IconButton(
-                                      onPressed: () {
-                                        _searchController.clear();
-                                        setState(() {
-                                          _query = '';
-                                          _page = 1;
-                                        });
-                                      },
-                                      icon: const Icon(Icons.close_rounded),
-                                    ),
-                              isDense: true,
-                              border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                            ),
+                    SizedBox(
+                      width: 260,
+                      child: TextField(
+                        controller: _searchController,
+                        onSubmitted: (v) => setState(() {
+                          _query = v;
+                          _page = 1;
+                        }),
+                        onChanged: (v) => setState(() {
+                          _query = v;
+                          _page = 1;
+                        }),
+                        decoration: InputDecoration(
+                          hintText: 'Tìm kiếm tên, SĐT, mã TT...',
+                          prefixIcon: const Icon(
+                            Icons.search_rounded,
+                            size: 20,
+                          ),
+                          suffixIcon: _query.isEmpty
+                              ? null
+                              : IconButton(
+                                  onPressed: () {
+                                    _searchController.clear();
+                                    setState(() {
+                                      _query = '';
+                                      _page = 1;
+                                    });
+                                  },
+                                  icon: const Icon(
+                                    Icons.close_rounded,
+                                    size: 18,
+                                  ),
+                                ),
+                          isDense: true,
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 10,
+                          ),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(10),
                           ),
                         ),
-                        const SizedBox(width: 10),
-                        OutlinedButton.icon(
-                          onPressed: _pickDateRange,
-                          icon: const Icon(Icons.date_range_rounded, size: 18),
-                          label: Text(
-                            _dateRange == null
-                                ? 'Lọc theo ngày'
-                                : '${_shortDate(_dateRange!.start)} - ${_shortDate(_dateRange!.end)}',
-                          ),
-                        ),
-                        if (_dateRange != null)
-                          IconButton(
-                            tooltip: 'Bỏ lọc ngày',
-                            onPressed: () => setState(() {
-                              _dateRange = null;
-                              _page = 1;
-                            }),
-                            icon: const Icon(Icons.close_rounded, size: 18),
-                          ),
-                      ],
+                      ),
                     ),
-                    const SizedBox(height: 12),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        if (!widget.topUpOnly) ...[
-                          ChoiceChip(
-                            label: const Text('Tất cả loại'),
-                            selected: _typeFilter == 'ALL',
-                            onSelected: (_) => setState(() {
-                              _typeFilter = 'ALL';
-                              _page = 1;
-                            }),
+                    FilledButton(
+                      onPressed: () => setState(() {
+                        _query = _searchController.text;
+                        _page = 1;
+                      }),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: AppColors.primary,
+                        foregroundColor: Colors.white,
+                        shape: const StadiumBorder(),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 20,
+                          vertical: 12,
+                        ),
+                      ),
+                      child: const Text(
+                        'Tìm',
+                        style: TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                    if (!widget.topUpOnly)
+                      DropdownButton<String>(
+                        value: _typeFilter,
+                        underline: Container(height: 1, color: borderColor),
+                        items: const [
+                          DropdownMenuItem(
+                            value: 'ALL',
+                            child: Text('Tất cả loại'),
                           ),
-                          ChoiceChip(
-                            label: const Text('Nạp tiền'),
-                            selected: _typeFilter == 'NAP_TIEN',
-                            onSelected: (_) => setState(() {
-                              _typeFilter = 'NAP_TIEN';
-                              _page = 1;
-                            }),
+                          DropdownMenuItem(
+                            value: 'NAP_TIEN',
+                            child: Text('Nạp tiền'),
                           ),
-                          ChoiceChip(
-                            label: const Text('Rút tiền'),
-                            selected: _typeFilter == 'RUT_TIEN',
-                            onSelected: (_) => setState(() {
-                              _typeFilter = 'RUT_TIEN';
-                              _page = 1;
-                            }),
+                          DropdownMenuItem(
+                            value: 'RUT_TIEN',
+                            child: Text('Rút tiền'),
                           ),
                         ],
-                        ChoiceChip(
-                          label: const Text('Mọi trạng thái'),
-                          selected: _statusFilter == 'ALL',
-                          onSelected: (_) => setState(() {
-                            _statusFilter = 'ALL';
+                        onChanged: (v) {
+                          if (v == null) return;
+                          setState(() {
+                            _typeFilter = v;
                             _page = 1;
-                          }),
+                          });
+                        },
+                      ),
+                    DropdownButton<String>(
+                      value: _statusFilter,
+                      underline: Container(height: 1, color: borderColor),
+                      items: const [
+                        DropdownMenuItem(
+                          value: 'ALL',
+                          child: Text('Tất cả trạng thái'),
                         ),
-                        ChoiceChip(
-                          label: const Text('Thành công'),
-                          selected: _statusFilter == 'DA_DUYET',
-                          onSelected: (_) => setState(() {
-                            _statusFilter = 'DA_DUYET';
-                            _page = 1;
-                          }),
+                        DropdownMenuItem(
+                          value: 'DA_DUYET',
+                          child: Text('Thành công'),
                         ),
-                        ChoiceChip(
-                          label: const Text('Chờ xử lý'),
-                          selected: _statusFilter == 'CHO_DUYET',
-                          onSelected: (_) => setState(() {
-                            _statusFilter = 'CHO_DUYET';
-                            _page = 1;
-                          }),
+                        DropdownMenuItem(
+                          value: 'CHO_DUYET',
+                          child: Text('Chờ xử lý'),
                         ),
-                        ChoiceChip(
-                          label: const Text('Từ chối / Hủy'),
-                          selected: _statusFilter == 'TU_CHOI',
-                          onSelected: (_) => setState(() {
-                            _statusFilter = 'TU_CHOI';
-                            _page = 1;
-                          }),
+                        DropdownMenuItem(
+                          value: 'TU_CHOI',
+                          child: Text('Từ chối / Hủy'),
                         ),
                       ],
+                      onChanged: (v) {
+                        if (v == null) return;
+                        setState(() {
+                          _statusFilter = v;
+                          _page = 1;
+                        });
+                      },
                     ),
+                    OutlinedButton.icon(
+                      onPressed: _pickDateRange,
+                      style: OutlinedButton.styleFrom(
+                        shape: const StadiumBorder(),
+                        side: BorderSide(color: borderColor),
+                      ),
+                      icon: const Icon(Icons.date_range_rounded, size: 17),
+                      label: Text(
+                        _dateRange == null
+                            ? 'Khoảng ngày'
+                            : '${_shortDate(_dateRange!.start)} - ${_shortDate(_dateRange!.end)}',
+                      ),
+                    ),
+                    if (_dateRange != null)
+                      IconButton(
+                        tooltip: 'Bỏ lọc ngày',
+                        onPressed: () => setState(() {
+                          _dateRange = null;
+                          _page = 1;
+                        }),
+                        icon: const Icon(Icons.close_rounded, size: 18),
+                      ),
                   ],
                 ),
               ),
               const SizedBox(height: 16),
 
-              // Transaction List
+              // Clean SaaS Data Table
               if (visible.isEmpty)
                 Container(
                   padding: const EdgeInsets.symmetric(
@@ -1155,7 +1199,7 @@ class _AdminFinanceViewState extends State<AdminFinanceView> {
                   ),
                   decoration: BoxDecoration(
                     color: cardBg,
-                    borderRadius: BorderRadius.circular(16),
+                    borderRadius: BorderRadius.circular(14),
                     border: Border.all(color: borderColor),
                   ),
                   child: Column(
@@ -1184,25 +1228,61 @@ class _AdminFinanceViewState extends State<AdminFinanceView> {
                 )
               else
                 Container(
+                  padding: const EdgeInsets.all(14),
                   decoration: BoxDecoration(
                     color: cardBg,
-                    borderRadius: BorderRadius.circular(16),
+                    borderRadius: BorderRadius.circular(14),
                     border: Border.all(color: borderColor),
                   ),
                   child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      for (var i = 0; i < pageItems.length; i++) ...[
-                        _buildRow(pageItems[i], muted),
-                        if (i < pageItems.length - 1)
-                          Divider(height: 1, color: borderColor),
-                      ],
+                      LayoutBuilder(
+                        builder: (context, tableBox) => SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: ConstrainedBox(
+                            constraints: BoxConstraints(
+                              minWidth: tableBox.maxWidth.clamp(760, 2000),
+                            ),
+                            child: DataTable(
+                              headingRowHeight: 46,
+                              dataRowMinHeight: 52,
+                              dataRowMaxHeight: 60,
+                              horizontalMargin: 16,
+                              columnSpacing: 20,
+                              dividerThickness: 0.7,
+                              headingRowColor: WidgetStatePropertyAll(
+                                isDark
+                                    ? const Color(0xFF1E293B)
+                                    : const Color(0xFFEAF7F5),
+                              ),
+                              headingTextStyle: TextStyle(
+                                color: isDark
+                                    ? const Color(0xFFF8FAFC)
+                                    : const Color(0xFF0F172A),
+                                fontWeight: FontWeight.w800,
+                                fontSize: 13,
+                              ),
+                              columns: const [
+                                DataColumn(label: Text('Họ tên')),
+                                DataColumn(label: Text('Nội dung thanh toán')),
+                                DataColumn(label: Text('Số tiền')),
+                                DataColumn(label: Text('Trạng thái')),
+                                DataColumn(label: Text('Thời gian')),
+                                DataColumn(label: Text('Chi tiết')),
+                              ],
+                              rows: pageItems
+                                  .map((item) => _buildDataRow(item, muted))
+                                  .toList(),
+                            ),
+                          ),
+                        ),
+                      ),
                       if (visible.length > 10 || totalPages > 1) ...[
+                        const SizedBox(height: 8),
                         Divider(height: 1, color: borderColor),
                         Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 16,
-                            vertical: 12,
-                          ),
+                          padding: const EdgeInsets.fromLTRB(8, 12, 8, 2),
                           child: Wrap(
                             spacing: 12,
                             runSpacing: 10,
@@ -1319,7 +1399,133 @@ class _AdminFinanceViewState extends State<AdminFinanceView> {
     );
   }
 
-  Widget _buildRow(Map<String, dynamic> item, Color muted) {
+  DataRow _buildDataRow(Map<String, dynamic> item, Color muted) {
+    final isTopUp = '${item['_finance_type'] ?? ''}' == 'NAP_TIEN';
+    final status = '${item['trang_thai'] ?? ''}';
+    final amount = (item['so_tien'] as num?)?.round() ?? 0;
+    final name =
+        '${item['chu_vi'] ?? item['ten_chu_vi'] ?? item['ho_ten'] ?? 'Người dùng VinExpress'}'
+            .trim();
+    final email = '${item['email'] ?? ''}'.trim();
+    final payosCode = '${item['ma_don_payos'] ?? ''}'.trim();
+    final paymentContent = isTopUp
+        ? (payosCode.isNotEmpty
+              ? 'VXN$payosCode'
+              : 'VEX NAP ${item['id'] ?? ''}')
+        : 'VEX RUT ${item['id'] ?? ''}';
+    final dt = DateTime.tryParse('${item['ngay_tao'] ?? ''}')?.toLocal();
+
+    final (statusLabel, statusColor) = switch (status) {
+      'DA_DUYET' => (
+        isTopUp ? 'Đã cộng ví' : 'Đã duyệt rút',
+        const Color(0xFF059669),
+      ),
+      'CHO_DUYET' => (
+        isTopUp ? 'Chờ thanh toán' : 'Chờ duyệt',
+        const Color(0xFFD97706),
+      ),
+      'TU_CHOI' => ('Từ chối / Hủy', AppColors.error),
+      _ => (status, muted),
+    };
+    final accent = isTopUp ? const Color(0xFF059669) : const Color(0xFFD97706);
+
+    return DataRow(
+      cells: [
+        DataCell(
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Text(
+                name.isEmpty ? 'Người dùng VinExpress' : name,
+                style: const TextStyle(
+                  fontWeight: FontWeight.w700,
+                  fontSize: 13.5,
+                ),
+              ),
+              if (email.isNotEmpty)
+                Text(
+                  email,
+                  style: TextStyle(color: muted, fontSize: 11.5),
+                ),
+            ],
+          ),
+          onTap: () => _showDetailDialog(item),
+        ),
+        DataCell(
+          InkWell(
+            borderRadius: BorderRadius.circular(6),
+            onTap: () {
+              Clipboard.setData(ClipboardData(text: paymentContent));
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text('Đã sao chép: $paymentContent'),
+                  duration: const Duration(seconds: 2),
+                ),
+              );
+            },
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  paymentContent,
+                  style: const TextStyle(
+                    color: AppColors.primary,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 13,
+                  ),
+                ),
+                const SizedBox(width: 5),
+                const Icon(
+                  Icons.copy_rounded,
+                  size: 13.5,
+                  color: AppColors.primary,
+                ),
+              ],
+            ),
+          ),
+        ),
+        DataCell(
+          Text(
+            '${isTopUp ? '+' : '-'}${_formatMoney(amount)}',
+            style: TextStyle(
+              color: accent,
+              fontWeight: FontWeight.w800,
+              fontSize: 13.5,
+            ),
+          ),
+          onTap: () => _showDetailDialog(item),
+        ),
+        DataCell(
+          Text(
+            statusLabel,
+            style: TextStyle(
+              color: statusColor,
+              fontWeight: FontWeight.w700,
+              fontSize: 13,
+            ),
+          ),
+          onTap: () => _showDetailDialog(item),
+        ),
+        DataCell(
+          Text(
+            dt == null ? '---' : _formatDateTime(dt),
+            style: TextStyle(color: muted, fontSize: 12.5),
+          ),
+          onTap: () => _showDetailDialog(item),
+        ),
+        DataCell(
+          IconButton(
+            tooltip: 'Xem chi tiết',
+            onPressed: () => _showDetailDialog(item),
+            icon: Icon(Icons.chevron_right_rounded, color: muted),
+          ),
+        ),
+      ],
+    );
+  }
+
+  void _showDetailDialog(Map<String, dynamic> item) {
     final isTopUp = '${item['_finance_type'] ?? ''}' == 'NAP_TIEN';
     final status = '${item['trang_thai'] ?? ''}';
     final amount = (item['so_tien'] as num?)?.round() ?? 0;
@@ -1347,226 +1553,89 @@ class _AdminFinanceViewState extends State<AdminFinanceView> {
     ].join(' • ');
     final balance = (item['so_du_hien_tai'] as num?)?.round();
     final dt = DateTime.tryParse('${item['ngay_tao'] ?? ''}')?.toLocal();
-
-    final (statusLabel, statusColor) = switch (status) {
-      'DA_DUYET' => (
-        isTopUp ? 'Đã cộng ví' : 'Đã duyệt rút',
-        const Color(0xFF059669),
-      ),
-      'CHO_DUYET' => (
-        isTopUp ? 'Chờ thanh toán' : 'Chờ duyệt',
-        const Color(0xFFD97706),
-      ),
-      'TU_CHOI' => ('Đã hủy / Từ chối', AppColors.error),
-      _ => (status, muted),
+    final statusLabel = switch (status) {
+      'DA_DUYET' => isTopUp ? 'Đã cộng ví' : 'Đã duyệt rút',
+      'CHO_DUYET' => isTopUp ? 'Chờ thanh toán' : 'Chờ duyệt',
+      'TU_CHOI' => 'Từ chối / Hủy',
+      _ => status,
     };
 
-    final accent = isTopUp ? const Color(0xFF059669) : const Color(0xFFD97706);
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          Container(
-            width: 42,
-            height: 42,
-            decoration: BoxDecoration(
-              color: accent.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Icon(
-              isTopUp ? Icons.south_west_rounded : Icons.north_east_rounded,
-              color: accent,
-              size: 20,
-            ),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 4,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    Text(
-                      name.isEmpty ? 'Người dùng VinExpress' : name,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w800,
-                        fontSize: 14.5,
-                      ),
-                    ),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 7,
-                        vertical: 2,
-                      ),
-                      decoration: BoxDecoration(
-                        color: AppColors.primary.withValues(alpha: 0.10),
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                      child: Text(
-                        ownerLabel,
-                        style: const TextStyle(
-                          color: AppColors.primary,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 2,
-                      ),
-                      decoration: BoxDecoration(
-                        color: statusColor.withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                      child: Text(
-                        statusLabel,
-                        style: TextStyle(
-                          color: statusColor,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 6,
-                  children: [
-                    InkWell(
-                      borderRadius: BorderRadius.circular(8),
-                      onTap: () {
-                        Clipboard.setData(ClipboardData(text: paymentContent));
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text('Đã sao chép nội dung: $paymentContent'),
-                            duration: const Duration(seconds: 2),
-                          ),
-                        );
-                      },
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 9,
-                          vertical: 4,
-                        ),
-                        decoration: BoxDecoration(
-                          color: AppColors.primary.withValues(alpha: 0.08),
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(
-                            color: AppColors.primary.withValues(alpha: 0.28),
-                          ),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              'Nội dung TT: $paymentContent',
-                              style: const TextStyle(
-                                color: AppColors.primary,
-                                fontSize: 12,
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: 0.2,
-                              ),
-                            ),
-                            const SizedBox(width: 5),
-                            const Icon(
-                              Icons.copy_rounded,
-                              size: 13,
-                              color: AppColors.primary,
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    if (refCode.isNotEmpty)
-                      InkWell(
-                        borderRadius: BorderRadius.circular(8),
-                        onTap: () {
-                          Clipboard.setData(ClipboardData(text: refCode));
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text('Đã sao chép mã tham chiếu: $refCode'),
-                              duration: const Duration(seconds: 2),
-                            ),
-                          );
-                        },
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 9,
-                            vertical: 4,
-                          ),
-                          decoration: BoxDecoration(
-                            color: muted.withValues(alpha: 0.10),
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                'Mã tham chiếu: $refCode',
-                                style: TextStyle(
-                                  color: Theme.of(context).colorScheme.onSurface,
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                              const SizedBox(width: 5),
-                              Icon(Icons.copy_rounded, size: 12.5, color: muted),
-                            ],
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 5),
-                Text(
-                  [
-                    if (phone.isNotEmpty) phone,
-                    if (email.isNotEmpty) email,
-                    if (!widget.topUpOnly)
-                      (isTopUp ? 'Nạp tiền' : 'Rút tiền ngân hàng'),
-                    if (balance != null) 'Số dư ví: ${_formatMoney(balance)}',
-                  ].join(' • '),
-                  style: TextStyle(color: muted, fontSize: 12.5),
-                ),
-                if (bankInfo.isNotEmpty) ...[
-                  const SizedBox(height: 2),
-                  Text(
-                    bankInfo,
-                    style: TextStyle(color: muted, fontSize: 12),
-                  ),
-                ],
-              ],
-            ),
-          ),
-          const SizedBox(width: 12),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Text(
-                '${isTopUp ? '+' : '-'}${_formatMoney(amount)}',
+    Widget infoRow(String label, String value, {bool copyable = false}) {
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox(
+              width: 135,
+              child: Text(
+                label,
                 style: TextStyle(
-                  color: accent,
-                  fontWeight: FontWeight.w900,
-                  fontSize: 15.5,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  fontSize: 13,
                 ),
               ),
-              if (dt != null) ...[
-                const SizedBox(height: 3),
-                Text(
-                  _formatDateTime(dt),
-                  style: TextStyle(color: muted, fontSize: 11.5),
+            ),
+            Expanded(
+              child: Text(
+                value,
+                style: const TextStyle(
+                  fontWeight: FontWeight.w700,
+                  fontSize: 13.5,
                 ),
-              ],
+              ),
+            ),
+            if (copyable)
+              IconButton(
+                tooltip: 'Sao chép',
+                visualDensity: VisualDensity.compact,
+                onPressed: () {
+                  Clipboard.setData(ClipboardData(text: value));
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text('Đã sao chép: $value')),
+                  );
+                },
+                icon: const Icon(Icons.copy_rounded, size: 16),
+              ),
+          ],
+        ),
+      );
+    }
+
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(isTopUp ? 'Chi tiết nạp tiền' : 'Chi tiết rút tiền'),
+        content: SizedBox(
+          width: 440,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              infoRow('Họ tên', name),
+              infoRow('Vai trò', ownerLabel),
+              if (phone.isNotEmpty) infoRow('Số điện thoại', phone),
+              if (email.isNotEmpty) infoRow('Email', email),
+              const Divider(height: 18),
+              infoRow('Nội dung TT', paymentContent, copyable: true),
+              if (refCode.isNotEmpty)
+                infoRow('Mã tham chiếu', refCode, copyable: true),
+              infoRow(
+                'Số tiền',
+                '${isTopUp ? '+' : '-'}${_formatMoney(amount)}',
+              ),
+              infoRow('Trạng thái', statusLabel),
+              if (balance != null)
+                infoRow('Số dư ví hiện tại', _formatMoney(balance)),
+              if (bankInfo.isNotEmpty) infoRow('Ngân hàng', bankInfo),
+              if (dt != null) infoRow('Thời gian tạo', _formatDateTime(dt)),
             ],
+          ),
+        ),
+        actions: [
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Đóng'),
           ),
         ],
       ),
@@ -1666,5 +1735,648 @@ class _FinanceKpiTile extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+/// Màn hình Ví điện tử (tra cứu số dư & trạng thái ví của toàn bộ người dùng).
+class AdminWalletsView extends StatefulWidget {
+  const AdminWalletsView({
+    super.key,
+    required this.wallets,
+    required this.topUpRequests,
+    required this.withdrawalRequests,
+  });
+
+  final List<Map<String, dynamic>> wallets;
+  final List<Map<String, dynamic>> topUpRequests;
+  final List<Map<String, dynamic>> withdrawalRequests;
+
+  @override
+  State<AdminWalletsView> createState() => _AdminWalletsViewState();
+}
+
+class _AdminWalletsViewState extends State<AdminWalletsView> {
+  final _searchController = TextEditingController();
+  String _query = '';
+  String _roleFilter = 'ALL'; // ALL, KHACH_HANG, NHAN_VIEN
+  String _statusFilter = 'ALL'; // ALL, HOAT_DONG, BI_KHOA
+  int _page = 1;
+  int _pageSize = 10;
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  List<Map<String, dynamic>> get _filtered {
+    final q = _query.trim().toLowerCase();
+    return widget.wallets.where((w) {
+      final ownerType = '${w['loai_chu_vi'] ?? ''}'.toUpperCase();
+      final rawStatus = '${w['trang_thai'] ?? 'HOAT_DONG'}'.toUpperCase();
+      final isActive =
+          rawStatus == 'HOAT_DONG' ||
+          rawStatus == 'ACTIVE' ||
+          rawStatus == 'DA_DUYET';
+      if (_roleFilter != 'ALL' && ownerType != _roleFilter) return false;
+      if (_statusFilter == 'HOAT_DONG' && !isActive) return false;
+      if (_statusFilter == 'BI_KHOA' && isActive) return false;
+      if (q.isNotEmpty) {
+        final haystack = [
+          '${w['ho_ten'] ?? ''}',
+          '${w['email'] ?? ''}',
+          '${w['so_dien_thoai'] ?? ''}',
+          '${w['vai_tro'] ?? ''}',
+        ].join(' ').toLowerCase();
+        if (!haystack.contains(q)) return false;
+      }
+      return true;
+    }).toList();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final cardBg = isDark ? const Color(0xFF111827) : Colors.white;
+    final borderColor = isDark
+        ? const Color(0xFF1F2937)
+        : const Color(0xFFE5E7EB);
+    final muted = isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
+
+    final visible = _filtered;
+    final totalBalance = widget.wallets.fold<int>(
+      0,
+      (sum, w) => sum + ((w['so_du'] as num?)?.round() ?? 0),
+    );
+    final positiveCount = widget.wallets
+        .where((w) => ((w['so_du'] as num?) ?? 0) > 0)
+        .length;
+
+    final totalPages = (visible.length / _pageSize).ceil().clamp(1, 9999);
+    final currentPage = _page.clamp(1, totalPages);
+    final startIdx = (currentPage - 1) * _pageSize;
+    final endIdx = (startIdx + _pageSize).clamp(0, visible.length);
+    final pageItems = visible.isEmpty
+        ? const <Map<String, dynamic>>[]
+        : visible.sublist(startIdx, endIdx);
+
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(24, 20, 24, 36),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 1240),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Wrap(
+                spacing: 14,
+                runSpacing: 14,
+                children: [
+                  _FinanceKpiTile(
+                    icon: Icons.account_balance_wallet_rounded,
+                    color: AppColors.primary,
+                    label: 'Tổng số dư ví toàn hệ thống',
+                    value: _formatMoney(totalBalance),
+                    sub: '$positiveCount ví đang có số dư > 0đ',
+                    cardBg: cardBg,
+                    borderColor: borderColor,
+                    muted: muted,
+                  ),
+                  _FinanceKpiTile(
+                    icon: Icons.people_outline_rounded,
+                    color: const Color(0xFF0284C7),
+                    label: 'Tổng số ví người dùng',
+                    value: '${widget.wallets.length} ví',
+                    sub: 'Bao gồm Khách hàng & Nhân sự',
+                    cardBg: cardBg,
+                    borderColor: borderColor,
+                    muted: muted,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+
+              // Filter Toolbar
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 14,
+                ),
+                decoration: BoxDecoration(
+                  color: cardBg,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: borderColor),
+                ),
+                child: Wrap(
+                  spacing: 12,
+                  runSpacing: 10,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    SizedBox(
+                      width: 260,
+                      child: TextField(
+                        controller: _searchController,
+                        onChanged: (v) => setState(() {
+                          _query = v;
+                          _page = 1;
+                        }),
+                        decoration: InputDecoration(
+                          hintText: 'Tìm kiếm họ tên, email, SĐT...',
+                          prefixIcon: const Icon(
+                            Icons.search_rounded,
+                            size: 20,
+                          ),
+                          suffixIcon: _query.isEmpty
+                              ? null
+                              : IconButton(
+                                  onPressed: () {
+                                    _searchController.clear();
+                                    setState(() {
+                                      _query = '';
+                                      _page = 1;
+                                    });
+                                  },
+                                  icon: const Icon(
+                                    Icons.close_rounded,
+                                    size: 18,
+                                  ),
+                                ),
+                          isDense: true,
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 10,
+                          ),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                        ),
+                      ),
+                    ),
+                    FilledButton(
+                      onPressed: () => setState(() {
+                        _query = _searchController.text;
+                        _page = 1;
+                      }),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: AppColors.primary,
+                        foregroundColor: Colors.white,
+                        shape: const StadiumBorder(),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 20,
+                          vertical: 12,
+                        ),
+                      ),
+                      child: const Text(
+                        'Tìm',
+                        style: TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                    DropdownButton<String>(
+                      value: _roleFilter,
+                      underline: Container(height: 1, color: borderColor),
+                      items: const [
+                        DropdownMenuItem(
+                          value: 'ALL',
+                          child: Text('Tất cả đối tượng'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'KHACH_HANG',
+                          child: Text('Khách hàng'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'NHAN_VIEN',
+                          child: Text('Nhân viên / Shipper'),
+                        ),
+                      ],
+                      onChanged: (v) {
+                        if (v == null) return;
+                        setState(() {
+                          _roleFilter = v;
+                          _page = 1;
+                        });
+                      },
+                    ),
+                    DropdownButton<String>(
+                      value: _statusFilter,
+                      underline: Container(height: 1, color: borderColor),
+                      items: const [
+                        DropdownMenuItem(
+                          value: 'ALL',
+                          child: Text('Tất cả trạng thái'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'HOAT_DONG',
+                          child: Text('Hoạt động'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'BI_KHOA',
+                          child: Text('Bị khóa'),
+                        ),
+                      ],
+                      onChanged: (v) {
+                        if (v == null) return;
+                        setState(() {
+                          _statusFilter = v;
+                          _page = 1;
+                        });
+                      },
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 16),
+
+              // Table Card
+              if (visible.isEmpty)
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    vertical: 48,
+                    horizontal: 20,
+                  ),
+                  decoration: BoxDecoration(
+                    color: cardBg,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: borderColor),
+                  ),
+                  child: Column(
+                    children: [
+                      Icon(
+                        Icons.account_balance_wallet_outlined,
+                        size: 46,
+                        color: muted,
+                      ),
+                      const SizedBox(height: 10),
+                      const Text(
+                        'Không tìm thấy ví người dùng phù hợp',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 15,
+                        ),
+                      ),
+                    ],
+                  ),
+                )
+              else
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: cardBg,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: borderColor),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      LayoutBuilder(
+                        builder: (context, tableBox) => SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: ConstrainedBox(
+                            constraints: BoxConstraints(
+                              minWidth: tableBox.maxWidth.clamp(720, 2000),
+                            ),
+                            child: DataTable(
+                              headingRowHeight: 46,
+                              dataRowMinHeight: 50,
+                              dataRowMaxHeight: 58,
+                              horizontalMargin: 16,
+                              columnSpacing: 22,
+                              dividerThickness: 0.7,
+                              headingRowColor: WidgetStatePropertyAll(
+                                isDark
+                                    ? const Color(0xFF1E293B)
+                                    : const Color(0xFFEAF7F5),
+                              ),
+                              headingTextStyle: TextStyle(
+                                color: isDark
+                                    ? const Color(0xFFF8FAFC)
+                                    : const Color(0xFF0F172A),
+                                fontWeight: FontWeight.w800,
+                                fontSize: 13,
+                              ),
+                              columns: const [
+                                DataColumn(label: Text('Họ tên')),
+                                DataColumn(label: Text('Email')),
+                                DataColumn(label: Text('Vai trò')),
+                                DataColumn(label: Text('Số dư')),
+                                DataColumn(label: Text('Trạng thái')),
+                                DataColumn(label: Text('Chi tiết')),
+                              ],
+                              rows: pageItems.map((w) {
+                                final name = '${w['ho_ten'] ?? 'Không rõ'}';
+                                final email = '${w['email'] ?? ''}';
+                                final phone = '${w['so_dien_thoai'] ?? ''}';
+                                final balance =
+                                    (w['so_du'] as num?)?.round() ?? 0;
+                                final rawStatus =
+                                    '${w['trang_thai'] ?? 'HOAT_DONG'}'
+                                        .toUpperCase();
+                                final active =
+                                    rawStatus == 'HOAT_DONG' ||
+                                    rawStatus == 'ACTIVE' ||
+                                    rawStatus == 'DA_DUYET';
+                                return DataRow(
+                                  cells: [
+                                    DataCell(
+                                      Text(
+                                        name,
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w600,
+                                          fontSize: 13.5,
+                                        ),
+                                      ),
+                                      onTap: () => _showWalletDetail(w),
+                                    ),
+                                    DataCell(
+                                      Text(
+                                        email.isNotEmpty
+                                            ? email
+                                            : (phone.isNotEmpty
+                                                  ? phone
+                                                  : '---'),
+                                        style: TextStyle(
+                                          color: muted,
+                                          fontSize: 13,
+                                        ),
+                                      ),
+                                      onTap: () => _showWalletDetail(w),
+                                    ),
+                                    DataCell(
+                                      Text(
+                                        _roleLabel('${w['vai_tro'] ?? ''}'),
+                                        style: TextStyle(
+                                          color: muted,
+                                          fontSize: 13,
+                                        ),
+                                      ),
+                                      onTap: () => _showWalletDetail(w),
+                                    ),
+                                    DataCell(
+                                      Text(
+                                        _formatMoney(balance),
+                                        style: TextStyle(
+                                          color: balance > 0
+                                              ? AppColors.primary
+                                              : null,
+                                          fontWeight: balance > 0
+                                              ? FontWeight.w800
+                                              : FontWeight.w600,
+                                          fontSize: 13.5,
+                                        ),
+                                      ),
+                                      onTap: () => _showWalletDetail(w),
+                                    ),
+                                    DataCell(
+                                      Text(
+                                        active ? 'Hoạt động' : 'Bị khóa',
+                                        style: TextStyle(
+                                          color: active
+                                              ? const Color(0xFF059669)
+                                              : AppColors.error,
+                                          fontWeight: FontWeight.w600,
+                                          fontSize: 13,
+                                        ),
+                                      ),
+                                      onTap: () => _showWalletDetail(w),
+                                    ),
+                                    DataCell(
+                                      IconButton(
+                                        tooltip: 'Xem chi tiết ví',
+                                        onPressed: () => _showWalletDetail(w),
+                                        icon: Icon(
+                                          Icons.chevron_right_rounded,
+                                          color: muted,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                );
+                              }).toList(),
+                            ),
+                          ),
+                        ),
+                      ),
+                      if (visible.length > 10 || totalPages > 1) ...[
+                        const SizedBox(height: 8),
+                        Divider(height: 1, color: borderColor),
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(8, 12, 8, 2),
+                          child: Wrap(
+                            spacing: 12,
+                            runSpacing: 10,
+                            alignment: WrapAlignment.spaceBetween,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    'Hiển thị ${startIdx + 1}–$endIdx / ${visible.length} ví',
+                                    style: TextStyle(
+                                      color: muted,
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  DropdownButton<int>(
+                                    value: _pageSize,
+                                    isDense: true,
+                                    underline: const SizedBox.shrink(),
+                                    items: const [10, 20, 50]
+                                        .map(
+                                          (size) => DropdownMenuItem<int>(
+                                            value: size,
+                                            child: Text(
+                                              '$size / trang',
+                                              style: const TextStyle(
+                                                fontSize: 12.5,
+                                                fontWeight: FontWeight.w600,
+                                              ),
+                                            ),
+                                          ),
+                                        )
+                                        .toList(),
+                                    onChanged: (value) {
+                                      if (value == null) return;
+                                      setState(() {
+                                        _pageSize = value;
+                                        _page = 1;
+                                      });
+                                    },
+                                  ),
+                                ],
+                              ),
+                              Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  OutlinedButton.icon(
+                                    onPressed: currentPage > 1
+                                        ? () => setState(
+                                            () => _page = currentPage - 1,
+                                          )
+                                        : null,
+                                    style: OutlinedButton.styleFrom(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 12,
+                                        vertical: 8,
+                                      ),
+                                      shape: const StadiumBorder(),
+                                    ),
+                                    icon: const Icon(
+                                      Icons.chevron_left_rounded,
+                                      size: 18,
+                                    ),
+                                    label: const Text('Trước'),
+                                  ),
+                                  Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                    ),
+                                    child: Text(
+                                      'Trang $currentPage / $totalPages',
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w700,
+                                        fontSize: 13,
+                                      ),
+                                    ),
+                                  ),
+                                  OutlinedButton.icon(
+                                    onPressed: currentPage < totalPages
+                                        ? () => setState(
+                                            () => _page = currentPage + 1,
+                                          )
+                                        : null,
+                                    style: OutlinedButton.styleFrom(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 12,
+                                        vertical: 8,
+                                      ),
+                                      shape: const StadiumBorder(),
+                                    ),
+                                    iconAlignment: IconAlignment.end,
+                                    icon: const Icon(
+                                      Icons.chevron_right_rounded,
+                                      size: 18,
+                                    ),
+                                    label: const Text('Sau'),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _showWalletDetail(Map<String, dynamic> w) {
+    final name = '${w['ho_ten'] ?? 'Không rõ'}';
+    final email = '${w['email'] ?? ''}'.trim();
+    final phone = '${w['so_dien_thoai'] ?? ''}'.trim();
+    final balance = (w['so_du'] as num?)?.round() ?? 0;
+
+    bool belongsToUser(Map<String, dynamic> req) {
+      final rEmail = '${req['email'] ?? ''}'.trim().toLowerCase();
+      final rPhone = '${req['so_dien_thoai'] ?? ''}'.trim();
+      if (email.isNotEmpty && rEmail == email.toLowerCase()) return true;
+      if (phone.isNotEmpty && rPhone == phone) return true;
+      return false;
+    }
+
+    final userTopUps = widget.topUpRequests.where(belongsToUser).toList();
+    final userWithdrawals = widget.withdrawalRequests
+        .where(belongsToUser)
+        .toList();
+    final totalTopUp = userTopUps
+        .where((e) => e['trang_thai'] == 'DA_DUYET')
+        .fold<int>(0, (s, e) => s + ((e['so_tien'] as num?)?.round() ?? 0));
+    final totalWithdraw = userWithdrawals
+        .where((e) => e['trang_thai'] == 'DA_DUYET')
+        .fold<int>(0, (s, e) => s + ((e['so_tien'] as num?)?.round() ?? 0));
+
+    Widget row(String label, String value) => Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 145,
+            child: Text(
+              label,
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+                fontSize: 13,
+              ),
+            ),
+          ),
+          Expanded(
+            child: Text(
+              value,
+              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Chi tiết ví điện tử'),
+        content: SizedBox(
+          width: 430,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              row('Chủ ví', name),
+              row('Vai trò', _roleLabel('${w['vai_tro'] ?? ''}')),
+              if (email.isNotEmpty) row('Email', email),
+              if (phone.isNotEmpty) row('Số điện thoại', phone),
+              const Divider(height: 18),
+              row('Số dư hiện tại', _formatMoney(balance)),
+              row('Tổng đã nạp', _formatMoney(totalTopUp)),
+              row('Tổng đã rút', _formatMoney(totalWithdraw)),
+              row(
+                'Số lượt nạp / rút',
+                '${userTopUps.length} nạp • ${userWithdrawals.length} rút',
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Đóng'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  static String _roleLabel(String role) => switch (role.toUpperCase()) {
+    'KHACH_HANG' => 'Khách hàng',
+    'SHIPPER' => 'Shipper giao gần',
+    'NHAN_VIEN_LAY_HANG' => 'NV lấy hàng',
+    'NHAN_VIEN_GIAO_HANG' => 'NV giao hàng',
+    'NHAN_VIEN_KHO' => 'NV kho',
+    'QUAN_LY_KHO' => 'Quản lý kho',
+    'TAI_XE_VAN_CHUYEN' => 'Tài xế vận chuyển',
+    'ADMIN' => 'Quản trị viên',
+    _ => role.isEmpty ? 'Người dùng' : role,
+  };
+
+  static String _formatMoney(int value) {
+    final formatted = value.abs().toString().replaceAllMapped(
+      RegExp(r'(\d)(?=(\d{3})+(?!\d))'),
+      (m) => '${m[1]}.',
+    );
+    return '$formatted đ';
   }
 }

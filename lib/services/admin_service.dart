@@ -198,6 +198,44 @@ class AdminService {
   Future<List<Map<String, dynamic>>> getRegions() =>
       _list('admin_danh_sach_khu_vuc');
 
+  Future<void> updateCustomerStatus({
+    required int customerId,
+    required String accountStatus,
+  }) async {
+    try {
+      await _client.rpc(
+        'admin_cap_nhat_trang_thai_khach_hang',
+        params: {
+          'p_khach_hang_id': customerId,
+          'p_trang_thai': accountStatus,
+        },
+      );
+    } on PostgrestException catch (error) {
+      if (error.code == 'PGRST202' ||
+          error.message.contains('admin_cap_nhat_trang_thai_khach_hang')) {
+        try {
+          final updated = await _client
+              .from('khach_hang')
+              .update({'trang_thai': accountStatus})
+              .eq('id', customerId)
+              .select('id')
+              .maybeSingle();
+          if (updated == null) {
+            throw const AdminServiceException(
+              'Chưa cài RPC khóa khách hàng trên Supabase. Hãy chạy file SQL 20261210000004_admin_update_customer_status.sql.',
+            );
+          }
+          return;
+        } on AdminServiceException {
+          rethrow;
+        } on PostgrestException catch (fallbackError) {
+          throw AdminServiceException(_message(fallbackError));
+        }
+      }
+      throw AdminServiceException(_message(error));
+    }
+  }
+
   Future<List<Map<String, dynamic>>> getWalletRequests({
     String? status,
     String? type,
@@ -244,6 +282,78 @@ class AdminService {
     }
   }
 
+  Future<List<Map<String, dynamic>>> getWallets({
+    List<Map<String, dynamic>> customers = const [],
+    List<Map<String, dynamic>> employees = const [],
+    List<Map<String, dynamic>> walletRequests = const [],
+  }) async {
+    try {
+      final data = await _client.rpc('admin_danh_sach_vi');
+      return List<Map<String, dynamic>>.from(
+        (data as List).map((e) => Map<String, dynamic>.from(e as Map)),
+      );
+    } catch (_) {
+      // Fallback khi chưa chạy migration admin_danh_sach_vi.sql:
+      // thử đọc bảng vi trực tiếp hoặc suy ra số dư mới nhất từ yêu cầu ví.
+      final balanceByEmail = <String, double>{};
+      final balanceByPhone = <String, double>{};
+      for (final req in walletRequests) {
+        final bal = (req['so_du_hien_tai'] as num?)?.toDouble();
+        if (bal == null) continue;
+        final email = '${req['email'] ?? ''}'.trim().toLowerCase();
+        final phone = '${req['so_dien_thoai'] ?? ''}'.trim();
+        if (email.isNotEmpty) balanceByEmail.putIfAbsent(email, () => bal);
+        if (phone.isNotEmpty) balanceByPhone.putIfAbsent(phone, () => bal);
+      }
+
+      final built = <Map<String, dynamic>>[];
+      for (final c in customers) {
+        final email = '${c['email'] ?? ''}'.trim();
+        final phone = '${c['so_dien_thoai'] ?? ''}'.trim();
+        final bal =
+            (c['so_du'] as num?)?.toDouble() ??
+            balanceByEmail[email.toLowerCase()] ??
+            balanceByPhone[phone] ??
+            0;
+        built.add({
+          'vi_id': c['id'],
+          'loai_chu_vi': 'KHACH_HANG',
+          'vai_tro': 'KHACH_HANG',
+          'ho_ten': '${c['ho_ten'] ?? 'Khách hàng'}',
+          'email': email,
+          'so_dien_thoai': phone,
+          'so_du': bal,
+          'trang_thai': '${c['trang_thai'] ?? 'HOAT_DONG'}',
+        });
+      }
+      for (final e in employees) {
+        final email = '${e['email'] ?? ''}'.trim();
+        final phone = '${e['so_dien_thoai'] ?? ''}'.trim();
+        final bal =
+            (e['so_du'] as num?)?.toDouble() ??
+            balanceByEmail[email.toLowerCase()] ??
+            balanceByPhone[phone] ??
+            0;
+        built.add({
+          'vi_id': e['id'],
+          'loai_chu_vi': 'NHAN_VIEN',
+          'vai_tro': '${e['vai_tro'] ?? 'NHAN_VIEN'}',
+          'ho_ten': '${e['ho_ten'] ?? 'Nhân viên'}',
+          'email': email,
+          'so_dien_thoai': phone,
+          'so_du': bal,
+          'trang_thai': '${e['trang_thai'] ?? 'HOAT_DONG'}',
+        });
+      }
+      built.sort(
+        (a, b) => ((b['so_du'] as num?) ?? 0).compareTo(
+          (a['so_du'] as num?) ?? 0,
+        ),
+      );
+      return built;
+    }
+  }
+
   Future<List<Map<String, dynamic>>> getTransportIncidents() =>
       _list('admin_danh_sach_su_co_van_chuyen');
 
@@ -255,6 +365,77 @@ class AdminService {
     try {
       final data = await _client.rpc('admin_cau_hinh_phi_van_chuyen');
       return Map<String, dynamic>.from(data as Map);
+    } on PostgrestException catch (error) {
+      throw AdminServiceException(_message(error));
+    }
+  }
+
+  Future<List<Map<String, dynamic>>> getVouchers() async {
+    try {
+      final data = await _client.rpc('admin_danh_sach_voucher');
+      return List<Map<String, dynamic>>.from(
+        (data as List).map((e) => Map<String, dynamic>.from(e as Map)),
+      );
+    } on PostgrestException catch (error) {
+      if (error.code == 'PGRST202' ||
+          error.message.contains('admin_danh_sach_voucher')) {
+        return const [];
+      }
+      throw AdminServiceException(_message(error));
+    }
+  }
+
+  Future<void> saveVoucher({
+    int? id,
+    required String code,
+    required String name,
+    required double percent,
+    double? maxDiscount,
+    double minOrderFee = 0,
+    int? maxUsage,
+    bool active = true,
+    DateTime? expiresAt,
+  }) async {
+    try {
+      await _client.rpc(
+        'admin_luu_voucher',
+        params: {
+          'p_id': id,
+          'p_ma_voucher': code.trim().toUpperCase(),
+          'p_ten_voucher': name.trim(),
+          'p_phan_tram_giam': percent,
+          'p_giam_toi_da': maxDiscount,
+          'p_don_toi_thieu': minOrderFee,
+          'p_so_luong_toi_da': maxUsage,
+          'p_dang_hoat_dong': active,
+          'p_ngay_het_han': expiresAt?.toUtc().toIso8601String(),
+        },
+      );
+    } on PostgrestException catch (error) {
+      throw AdminServiceException(_message(error));
+    }
+  }
+
+  Future<void> toggleVoucher({
+    required int voucherId,
+    required bool active,
+  }) async {
+    try {
+      await _client.rpc(
+        'admin_bat_tat_voucher',
+        params: {'p_voucher_id': voucherId, 'p_dang_hoat_dong': active},
+      );
+    } on PostgrestException catch (error) {
+      throw AdminServiceException(_message(error));
+    }
+  }
+
+  Future<void> deleteVoucher(int voucherId) async {
+    try {
+      await _client.rpc(
+        'admin_xoa_voucher',
+        params: {'p_voucher_id': voucherId},
+      );
     } on PostgrestException catch (error) {
       throw AdminServiceException(_message(error));
     }

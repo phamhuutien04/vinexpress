@@ -2,8 +2,9 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../core/config/supabase_config.dart';
 
 class CustomerAuthException implements Exception {
-  const CustomerAuthException(this.message);
+  const CustomerAuthException(this.message, {this.isLocked = false});
   final String message;
+  final bool isLocked;
 
   @override
   String toString() => message;
@@ -109,11 +110,17 @@ class CustomerAuthService {
     }
   }
 
-  Future<LoginResult?> restoreSession() async {
+  Future<LoginResult?> restoreSession({bool rethrowAuthErrors = false}) async {
     final user = _client.auth.currentUser;
     if (user == null || _client.auth.currentSession == null) return null;
     try {
       return await _loadProfile(user);
+    } on CustomerAuthException {
+      await _client.auth.signOut();
+      currentCustomer = null;
+      currentEmployee = null;
+      if (rethrowAuthErrors) rethrow;
+      return null;
     } catch (_) {
       await _client.auth.signOut();
       currentCustomer = null;
@@ -126,7 +133,7 @@ class CustomerAuthService {
     final metadataRole = '${user.userMetadata?['vai_tro'] ?? ''}';
     if (metadataRole == 'NHAN_VIEN') {
       final employee = await _employeeProfile(user.id);
-      if (employee != null) return _employeeResult(employee);
+      if (employee != null) return await _employeeResult(employee);
     }
 
     final customer = await _client
@@ -138,7 +145,11 @@ class CustomerAuthService {
         .maybeSingle();
     if (customer != null) {
       if (customer['trang_thai'] != 'HOAT_DONG') {
-        throw const CustomerAuthException('Tài khoản khách hàng đang bị khóa.');
+        await _client.auth.signOut();
+        throw const CustomerAuthException(
+          'Tài khoản của bạn đã bị khóa bởi quản trị viên. Vui lòng liên hệ CSKH (Hotline: 1900 6868) để được hỗ trợ.',
+          isLocked: true,
+        );
       }
       currentCustomer = Map<String, dynamic>.from(customer);
       currentEmployee = null;
@@ -146,7 +157,7 @@ class CustomerAuthService {
     }
 
     final employee = await _employeeProfile(user.id);
-    if (employee != null) return _employeeResult(employee);
+    if (employee != null) return await _employeeResult(employee);
     throw const CustomerAuthException(
       'Không tìm thấy hồ sơ của tài khoản này.',
     );
@@ -164,11 +175,26 @@ class CustomerAuthService {
     return employee == null ? null : Map<String, dynamic>.from(employee);
   }
 
-  LoginResult _employeeResult(Map<String, dynamic> employee) {
-    if (employee['trang_thai'] != 'HOAT_DONG' ||
-        employee['trang_thai_duyet'] != 'DA_DUYET') {
+  Future<LoginResult> _employeeResult(Map<String, dynamic> employee) async {
+    final approval = '${employee['trang_thai_duyet'] ?? ''}'.toUpperCase();
+    final status = '${employee['trang_thai'] ?? ''}'.toUpperCase();
+    if (approval == 'CHO_DUYET') {
+      await _client.auth.signOut();
       throw const CustomerAuthException(
-        'Tài khoản nhân viên chưa được duyệt hoặc đã bị khóa.',
+        'Tài khoản nhân viên đang chờ quản trị viên xét duyệt.',
+      );
+    }
+    if (approval == 'TU_CHOI') {
+      await _client.auth.signOut();
+      throw const CustomerAuthException(
+        'Hồ sơ đăng ký nhân viên đã bị từ chối. Vui lòng liên hệ CSKH (Hotline: 1900 6868) để được hỗ trợ.',
+      );
+    }
+    if (status != 'HOAT_DONG') {
+      await _client.auth.signOut();
+      throw const CustomerAuthException(
+        'Tài khoản của bạn đã bị khóa bởi quản trị viên. Vui lòng liên hệ CSKH (Hotline: 1900 6868) để được hỗ trợ.',
+        isLocked: true,
       );
     }
     currentEmployee = employee;

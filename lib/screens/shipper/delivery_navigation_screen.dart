@@ -1636,6 +1636,65 @@ class _DeliveryNavigationScreenState extends State<DeliveryNavigationScreen> {
                   icon: Icons.payments_outlined,
                 ),
               ],
+              if (((widget.order['tien_giam_voucher'] as num?)?.round() ?? 0) >
+                  0) ...[
+                const SizedBox(height: 8),
+                Builder(
+                  builder: (_) {
+                    final discount =
+                        (widget.order['tien_giam_voucher'] as num?)?.round() ??
+                        0;
+                    final finalFee =
+                        (widget.order['phi_van_chuyen'] as num?)?.round() ?? 0;
+                    final originalFee = finalFee + discount;
+                    final code = '${widget.order['ma_voucher'] ?? 'VOUCHER'}';
+                    final isWallet =
+                        '${widget.order['phuong_thuc_thanh_toan'] ?? ''}'
+                            .toUpperCase() ==
+                        'VI';
+                    return Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 9,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF059669).withValues(alpha: 0.10),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: const Color(0xFF059669).withValues(
+                            alpha: 0.28,
+                          ),
+                        ),
+                      ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Icon(
+                            Icons.confirmation_number_rounded,
+                            color: Color(0xFF059669),
+                            size: 18,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'Voucher $code giảm ${_money(discount)} (Sàn trợ giá).\n'
+                              '${isWallet ? 'Khách đã trả qua Ví.' : 'Thu phí khách: ${_money(finalFee)} (gốc ${_money(originalFee)}).'} '
+                              'Bạn vẫn nhận đủ thu nhập theo phí gốc!',
+                              style: const TextStyle(
+                                color: Color(0xFF065F46),
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                height: 1.35,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+              ],
               if (_detailsExpanded) ...[
                 const SizedBox(height: 12),
                 Container(

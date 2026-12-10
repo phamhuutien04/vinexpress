@@ -47,6 +47,16 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
   Timer? _feeDebounce;
   int _feeRequestVersion = 0;
 
+  final _voucherController = TextEditingController();
+  List<Map<String, dynamic>> _availableVouchers = const [];
+  String? _appliedVoucherCode;
+  int _voucherDiscount = 0;
+  double? _voucherPercent;
+  bool _applyingVoucher = false;
+
+  int get _finalShippingFee =>
+      (_shippingFee - _voucherDiscount).clamp(0, _shippingFee);
+
   @override
   void initState() {
     super.initState();
@@ -59,6 +69,58 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
         RegExp(r'^a{1,4}$', caseSensitive: false).hasMatch(savedAddress)
         ? ''
         : savedAddress;
+    _loadAvailableVouchers();
+  }
+
+  Future<void> _loadAvailableVouchers() async {
+    final list = await _orderService.getAvailableVouchers();
+    if (mounted) setState(() => _availableVouchers = list);
+  }
+
+  Future<void> _applyVoucherCode(String rawCode) async {
+    final code = rawCode.trim().toUpperCase();
+    if (code.isEmpty) {
+      _showError('Vui lòng nhập mã voucher.');
+      return;
+    }
+    if (!_feeCalculated || _shippingFee <= 0) {
+      _showError('Vui lòng nhập địa chỉ để tính cước trước khi áp dụng voucher.');
+      return;
+    }
+    setState(() => _applyingVoucher = true);
+    try {
+      final result = await _orderService.previewVoucher(
+        code: code,
+        shippingFee: _shippingFee.toDouble(),
+      );
+      if (!mounted) return;
+      setState(() {
+        _appliedVoucherCode = '${result['ma_voucher'] ?? code}';
+        _voucherController.text = _appliedVoucherCode!;
+        _voucherDiscount = (result['tien_giam'] as num?)?.round() ?? 0;
+        _voucherPercent = (result['phan_tram_giam'] as num?)?.toDouble();
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Đã áp dụng mã $_appliedVoucherCode (-${_money(_voucherDiscount)})',
+          ),
+        ),
+      );
+    } on OrderServiceException catch (error) {
+      if (mounted) _showError(error.message);
+    } finally {
+      if (mounted) setState(() => _applyingVoucher = false);
+    }
+  }
+
+  void _clearVoucher() {
+    setState(() {
+      _appliedVoucherCode = null;
+      _voucherDiscount = 0;
+      _voucherPercent = null;
+      _voucherController.clear();
+    });
   }
 
   @override
@@ -75,6 +137,7 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
       _itemValue,
       _codAmount,
       _note,
+      _voucherController,
     ]) {
       controller.dispose();
     }
@@ -108,6 +171,21 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
         senderLatitude: _senderLatitude,
         senderLongitude: _senderLongitude,
       );
+      if (_appliedVoucherCode != null && order['id'] != null) {
+        try {
+          final applied = await _orderService.applyVoucherToOrder(
+            orderId: (order['id'] as num).toInt(),
+            code: _appliedVoucherCode!,
+          );
+          if (applied['phi_van_chuyen'] != null) {
+            order['phi_van_chuyen'] = applied['phi_van_chuyen'];
+          }
+          order['ma_voucher'] = applied['ma_voucher'];
+          order['tien_giam_voucher'] = applied['tien_giam_voucher'];
+        } on OrderServiceException catch (e) {
+          if (mounted) _showError('Đơn đã tạo nhưng không áp được voucher: ${e.message}');
+        }
+      }
       if (!mounted) return;
       _showSuccess(order);
     } on OrderServiceException catch (error) {
@@ -141,6 +219,9 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
         _truckDelivery = quote.vehicle == 'XE_TAI';
         _quotedDistanceKm = quote.distanceKm;
       });
+      if (_appliedVoucherCode != null) {
+        await _applyVoucherCode(_appliedVoucherCode!);
+      }
       return true;
     } on OrderServiceException catch (error) {
       if (mounted) {
@@ -161,6 +242,7 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
     setState(() {
       _feeCalculated = false;
       _shippingFee = 0;
+      _voucherDiscount = 0;
       _truckDelivery = false;
       _quotedDistanceKm = null;
       _calculatingFee = false;
@@ -562,8 +644,12 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
                       ),
                     ),
                     const SizedBox(height: 16),
+                    _buildVoucherPanel(context),
+                    const SizedBox(height: 16),
                     _SummaryCard(
                       shippingFee: _shippingFee,
+                      voucherCode: _appliedVoucherCode,
+                      voucherDiscount: _voucherDiscount,
                       codFee: 0,
                       money: _money,
                       feeCalculated: _feeCalculated,
@@ -609,13 +695,30 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
                         'Tổng thanh toán',
                         style: TextStyle(fontSize: 12),
                       ),
-                      Text(
-                        _feeCalculated ? _money(_shippingFee) : 'Chưa tính phí',
-                        style: const TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.w800,
-                          color: AppColors.primary,
-                        ),
+                      Row(
+                        children: [
+                          Text(
+                            _feeCalculated
+                                ? _money(_finalShippingFee)
+                                : 'Chưa tính phí',
+                            style: const TextStyle(
+                              fontSize: 20,
+                              fontWeight: FontWeight.w800,
+                              color: AppColors.primary,
+                            ),
+                          ),
+                          if (_feeCalculated && _voucherDiscount > 0) ...[
+                            const SizedBox(width: 8),
+                            Text(
+                              _money(_shippingFee),
+                              style: const TextStyle(
+                                fontSize: 13,
+                                decoration: TextDecoration.lineThrough,
+                                color: Colors.grey,
+                              ),
+                            ),
+                          ],
+                        ],
                       ),
                     ],
                   ),
@@ -631,6 +734,140 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
 
   String? _required(String? value) =>
       value == null || value.trim().isEmpty ? 'Vui lòng nhập thông tin' : null;
+
+  Widget _buildVoucherPanel(BuildContext context) {
+    final hasVoucher = _appliedVoucherCode != null && _voucherDiscount > 0;
+    return CustomerPanel(
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              const Icon(
+                Icons.confirmation_number_outlined,
+                color: AppColors.primary,
+                size: 20,
+              ),
+              const SizedBox(width: 8),
+              const Expanded(
+                child: Text(
+                  'Voucher giảm giá',
+                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14.5),
+                ),
+              ),
+              if (hasVoucher)
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 3,
+                  ),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF059669).withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    '-${_money(_voucherDiscount)}'
+                    '${_voucherPercent == null ? '' : ' (${_voucherPercent!.round()}%)'}',
+                    style: const TextStyle(
+                      color: Color(0xFF059669),
+                      fontWeight: FontWeight.w800,
+                      fontSize: 12,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _voucherController,
+                  textCapitalization: TextCapitalization.characters,
+                  enabled: !_applyingVoucher,
+                  decoration: InputDecoration(
+                    hintText: 'Nhập mã voucher...',
+                    isDense: true,
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 11,
+                    ),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              if (hasVoucher)
+                OutlinedButton(
+                  onPressed: _clearVoucher,
+                  child: const Text('Bỏ mã'),
+                )
+              else
+                FilledButton(
+                  onPressed: _applyingVoucher
+                      ? null
+                      : () => _applyVoucherCode(_voucherController.text),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: AppColors.primary,
+                    foregroundColor: Colors.white,
+                  ),
+                  child: _applyingVoucher
+                      ? const SizedBox.square(
+                          dimension: 16,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Text('Áp dụng'),
+                ),
+            ],
+          ),
+          if (_availableVouchers.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: _availableVouchers.map((v) {
+                  final code = '${v['ma_voucher'] ?? ''}';
+                  final pct = (v['phan_tram_giam'] as num?)?.toDouble() ?? 0;
+                  final pctText = pct == pct.roundToDouble()
+                      ? '${pct.round()}%'
+                      : '${pct.toStringAsFixed(1)}%';
+                  final selected = _appliedVoucherCode == code;
+                  return Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: ActionChip(
+                      avatar: Icon(
+                        selected
+                            ? Icons.check_circle_rounded
+                            : Icons.local_offer_outlined,
+                        size: 16,
+                        color: AppColors.primary,
+                      ),
+                      label: Text(
+                        '$code (-$pctText)',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          color: selected ? AppColors.primary : null,
+                        ),
+                      ),
+                      onPressed: _applyingVoucher
+                          ? null
+                          : () => _applyVoucherCode(code),
+                    ),
+                  );
+                }).toList(),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
 
   String? _nonNegative(String? value) {
     final number = double.tryParse(value ?? '');
@@ -811,8 +1048,12 @@ class _SummaryCard extends StatelessWidget {
     required this.paymentMethod,
     required this.feeError,
     required this.onRetry,
+    this.voucherCode,
+    this.voucherDiscount = 0,
   });
   final int shippingFee;
+  final String? voucherCode;
+  final int voucherDiscount;
   final int codFee;
   final String Function(int) money;
   final bool feeCalculated;
@@ -850,6 +1091,18 @@ class _SummaryCard extends StatelessWidget {
             'Phí vận chuyển',
             feeCalculated ? money(shippingFee) : 'Chưa tính',
           ),
+          if (feeCalculated && voucherCode != null && voucherDiscount > 0) ...[
+            const SizedBox(height: 8),
+            _priceRow(
+              'Giảm giá ($voucherCode)',
+              '-${money(voucherDiscount)}',
+            ),
+            const SizedBox(height: 8),
+            _priceRow(
+              'Còn phải trả',
+              money((shippingFee - voucherDiscount).clamp(0, shippingFee)),
+            ),
+          ],
           if (feeCalculated && distanceKm != null) ...[
             const SizedBox(height: 8),
             _priceRow(

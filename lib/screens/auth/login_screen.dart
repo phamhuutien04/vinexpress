@@ -68,7 +68,12 @@ class _LoginScreenState extends State<LoginScreen> {
       if (!mounted) return;
       _openHome(result);
     } on CustomerAuthException catch (error) {
-      if (mounted) _showError(error.message);
+      if (!mounted) return;
+      if (error.isLocked) {
+        _showLockedDialog(error.message);
+      } else {
+        _showError(error.message);
+      }
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
@@ -128,7 +133,7 @@ class _LoginScreenState extends State<LoginScreen> {
     _handlingGoogleResult = true;
     if (!_isLoading) setState(() => _isLoading = true);
     try {
-      final result = await _authService.restoreSession();
+      final result = await _authService.restoreSession(rethrowAuthErrors: true);
       if (!mounted || result == null) {
         throw const CustomerAuthException(
           'Không thể hoàn tất đăng nhập Google. Vui lòng thử lại.',
@@ -136,7 +141,12 @@ class _LoginScreenState extends State<LoginScreen> {
       }
       _openHome(result);
     } on CustomerAuthException catch (error) {
-      if (mounted) _showError(error.message);
+      if (!mounted) return;
+      if (error.isLocked) {
+        _showLockedDialog(error.message);
+      } else {
+        _showError(error.message);
+      }
     } finally {
       _handlingGoogleResult = false;
       _googleFlowStarted = false;
@@ -147,6 +157,54 @@ class _LoginScreenState extends State<LoginScreen> {
   void _showError(String message) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(message), backgroundColor: AppColors.error),
+    );
+  }
+
+  void _showLockedDialog(String message) {
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        icon: Container(
+          width: 54,
+          height: 54,
+          decoration: BoxDecoration(
+            color: AppColors.error.withValues(alpha: 0.12),
+            shape: BoxShape.circle,
+          ),
+          child: const Icon(
+            Icons.lock_person_rounded,
+            color: AppColors.error,
+            size: 28,
+          ),
+        ),
+        title: const Text(
+          'Tài khoản đã bị khóa',
+          textAlign: TextAlign.center,
+          style: TextStyle(fontWeight: FontWeight.w800),
+        ),
+        content: Text(
+          message,
+          textAlign: TextAlign.center,
+          style: const TextStyle(height: 1.45),
+        ),
+        actionsAlignment: MainAxisAlignment.center,
+        actions: [
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            style: FilledButton.styleFrom(
+              backgroundColor: AppColors.primary,
+              foregroundColor: Colors.white,
+              shape: const StadiumBorder(),
+              padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 12),
+            ),
+            child: const Text(
+              'Đã hiểu',
+              style: TextStyle(fontWeight: FontWeight.w700),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
