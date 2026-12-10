@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
 import '../../core/constants/app_colors.dart';
+import '../../widgets/account_settings_card.dart';
 import '../../services/customer_auth_service.dart';
 import '../../services/warehouse_employee_service.dart';
 import '../../widgets/dots_loading_indicator.dart';
@@ -3941,6 +3942,8 @@ class _Account extends StatelessWidget {
                           ],
                         ),
                       ),
+                      const SizedBox(height: 18),
+                      const AccountSettingsCard(),
                       const SizedBox(height: 24),
 
                       // Đăng xuất

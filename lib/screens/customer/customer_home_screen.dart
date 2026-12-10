@@ -5,6 +5,7 @@ import '../../services/customer_auth_service.dart';
 import '../../services/order_service.dart';
 import 'create_order_screen.dart';
 import 'customer_account_screen.dart';
+import 'customer_notifications_screen.dart';
 import 'customer_wallet_screen.dart';
 import 'order_history_screen.dart';
 import 'order_tracking_screen.dart';
@@ -25,6 +26,7 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
   bool _loadingSummary = true;
   String? _summaryError;
   List<Map<String, dynamic>> _orders = [];
+  int _unreadNotifications = 0;
   int _selectedTab = 0;
   String _historyTitle = 'Lịch sử đơn hàng';
   Set<String>? _historyStatuses;
@@ -54,10 +56,16 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
       });
     }
     try {
-      final orders = await _orderService.getCustomerOrders();
+      final results = await Future.wait([
+        _orderService.getCustomerOrders(),
+        CustomerNotificationsScreen.countUnread(),
+      ]);
+      final orders = results[0] as List<Map<String, dynamic>>;
+      final unread = results[1] as int;
       if (!mounted) return;
       setState(() {
         _orders = orders;
+        _unreadNotifications = unread;
         _waitingCount = orders
             .where((order) => order['trang_thai'] == 'CHO_LAY_HANG')
             .length;
@@ -122,8 +130,38 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
         actions: [
           IconButton(
             tooltip: 'Thông báo',
-            onPressed: () => _notAvailable(context),
-            icon: const Icon(Icons.notifications_none_rounded),
+            onPressed: () async {
+              await Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const CustomerNotificationsScreen(),
+                ),
+              );
+              final unread = await CustomerNotificationsScreen.countUnread();
+              if (mounted) setState(() => _unreadNotifications = unread);
+            },
+            icon: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                const Icon(Icons.notifications_none_rounded),
+                if (_unreadNotifications > 0)
+                  Positioned(
+                    right: -2,
+                    top: -2,
+                    child: Container(
+                      width: 10,
+                      height: 10,
+                      decoration: BoxDecoration(
+                        color: AppColors.error,
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: theme.colorScheme.surface,
+                          width: 1.5,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
           ),
           const SizedBox(width: 4),
           IconButton(
@@ -343,12 +381,6 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
 
   void _openAccount(BuildContext context) {
     setState(() => _selectedTab = 3);
-  }
-
-  void _notAvailable(BuildContext context) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Tính năng này đang được hoàn thiện.')),
-    );
   }
 }
 

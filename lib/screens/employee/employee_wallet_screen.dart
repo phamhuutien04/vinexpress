@@ -264,7 +264,6 @@ class _EmployeeWalletScreenState extends State<EmployeeWalletScreen> {
                   ),
                 ),
               ),
-              IconButton(onPressed: _load, icon: const Icon(Icons.refresh)),
             ],
           ),
           if (_error != null)

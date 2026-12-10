@@ -3,6 +3,7 @@ import 'package:qr_flutter/qr_flutter.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/constants/app_colors.dart';
+import '../../widgets/account_settings_card.dart';
 import '../../widgets/dots_loading_indicator.dart';
 import 'widgets/admin_design.dart';
 
@@ -360,6 +361,10 @@ class _AdminAuthenticatorSettingsScreenState
                         passwordPanel,
                       ],
                     ),
+                  const SizedBox(height: 22),
+                  const AccountSettingsCard(
+                    title: 'Giao diện & Liên kết tài khoản',
+                  ),
                 ],
               ),
             ),

@@ -3,11 +3,13 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/constants/app_colors.dart';
+import '../../widgets/account_settings_card.dart';
 import '../../widgets/google_maps_launcher_icon.dart';
 import '../../widgets/dots_loading_indicator.dart';
 import '../../services/customer_auth_service.dart';
 import '../../services/last_mile_staff_service.dart';
 import '../auth/login_screen.dart';
+import '../shared/employee_notifications_screen.dart';
 import 'employee_wallet_screen.dart';
 import 'pickup_navigation_screen.dart';
 
@@ -135,17 +137,33 @@ class _LastMileStaffScreenState extends State<LastMileStaffScreen> {
       appBar: AppBar(
         title: Text(_pickup ? 'Nhân viên lấy hàng' : 'Nhân viên giao hàng'),
         actions: [
-          IconButton(
-            tooltip: 'Làm mới',
-            onPressed: _loading ? null : _load,
-            icon: const Icon(Icons.refresh_rounded),
-          ),
+          const EmployeeNotificationBellButton(),
           PopupMenuButton<String>(
             onSelected: (value) {
+              if (value == 'settings') _showAccountSettings(context);
               if (value == 'logout') _logout();
             },
             itemBuilder: (_) => const [
-              PopupMenuItem(value: 'logout', child: Text('Đăng xuất')),
+              PopupMenuItem(
+                value: 'settings',
+                child: Row(
+                  children: [
+                    Icon(Icons.manage_accounts_outlined, size: 19),
+                    SizedBox(width: 10),
+                    Text('Cài đặt tài khoản'),
+                  ],
+                ),
+              ),
+              PopupMenuItem(
+                value: 'logout',
+                child: Row(
+                  children: [
+                    Icon(Icons.logout_rounded, size: 19, color: AppColors.error),
+                    SizedBox(width: 10),
+                    Text('Đăng xuất'),
+                  ],
+                ),
+              ),
             ],
           ),
         ],
@@ -222,6 +240,35 @@ class _LastMileStaffScreenState extends State<LastMileStaffScreen> {
               icon: const Icon(Icons.qr_code_scanner),
               label: const Text('Quét kiện tại kho'),
             ),
+    );
+  }
+
+  void _showAccountSettings(BuildContext context) {
+    showModalBottomSheet<void>(
+      context: context,
+      useSafeArea: true,
+      isScrollControlled: true,
+      builder: (sheetContext) => Padding(
+        padding: const EdgeInsets.fromLTRB(18, 12, 18, 28),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Center(
+              child: Container(
+                width: 42,
+                height: 4,
+                margin: const EdgeInsets.only(bottom: 16),
+                decoration: BoxDecoration(
+                  color: Theme.of(sheetContext).colorScheme.outlineVariant,
+                  borderRadius: BorderRadius.circular(99),
+                ),
+              ),
+            ),
+            const AccountSettingsCard(title: 'Cài đặt tài khoản'),
+          ],
+        ),
+      ),
     );
   }
 

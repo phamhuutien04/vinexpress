@@ -207,7 +207,38 @@ class AdminService {
         'admin_danh_sach_yeu_cau_vi',
         params: {'p_trang_thai': status, 'p_loai': type},
       );
-      return List<Map<String, dynamic>>.from(data as List);
+      final rows = List<Map<String, dynamic>>.from(
+        (data as List).map((e) => Map<String, dynamic>.from(e as Map)),
+      );
+      final missingPaymentCode =
+          rows.isNotEmpty && !rows.first.containsKey('ma_don_payos');
+      if (missingPaymentCode) {
+        try {
+          final ids = rows
+              .map((r) => (r['id'] as num?)?.toInt())
+              .whereType<int>()
+              .toList();
+          if (ids.isNotEmpty) {
+            final extra = await _client
+                .from('yeu_cau_nap_rut_vi')
+                .select('id, ma_don_payos, ma_tham_chieu')
+                .inFilter('id', ids);
+            final byId = <int, Map<String, dynamic>>{
+              for (final e in (extra as List))
+                ((e as Map)['id'] as num).toInt(): Map<String, dynamic>.from(e),
+            };
+            for (final row in rows) {
+              final id = (row['id'] as num?)?.toInt();
+              final match = id == null ? null : byId[id];
+              if (match != null) {
+                row['ma_don_payos'] = match['ma_don_payos'];
+                row['ma_tham_chieu'] = match['ma_tham_chieu'];
+              }
+            }
+          }
+        } catch (_) {}
+      }
+      return rows;
     } on PostgrestException catch (error) {
       throw AdminServiceException(_message(error));
     }

@@ -6,8 +6,10 @@ import '../../core/constants/app_colors.dart';
 import '../../core/theme/theme_provider.dart';
 import '../../services/customer_auth_service.dart';
 import '../../services/transport_driver_service.dart';
+import '../../widgets/account_settings_card.dart';
 import '../../widgets/evidence_image_dialog.dart';
 import '../auth/login_screen.dart';
+import '../shared/employee_notifications_screen.dart';
 import 'transport_driver_navigation_screen.dart';
 import 'transport_incident_report_screen.dart';
 import 'widgets/transport_driver_design.dart';
@@ -314,6 +316,10 @@ class _TransportDriverHomeScreenState extends State<TransportDriverHomeScreen> {
                 ),
               ],
             ),
+            actions: const [
+              EmployeeNotificationBellButton(),
+              SizedBox(width: 6),
+            ],
           ),
           body: buildBody(),
           bottomNavigationBar: NavigationBar(
@@ -3249,6 +3255,11 @@ class _DriverAccount extends StatelessWidget {
                     ),
                   );
                 },
+              ),
+              const SizedBox(height: 12),
+              const DriverSurfaceCard(
+                padding: EdgeInsets.zero,
+                child: AccountGoogleLinkTile(),
               ),
               const SizedBox(height: 22),
               SizedBox(

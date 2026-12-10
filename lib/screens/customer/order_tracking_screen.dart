@@ -234,9 +234,6 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
         title: Text(
           data == null ? 'Theo dõi đơn hàng' : '${data['ma_van_don']}',
         ),
-        actions: [
-          IconButton(onPressed: _refresh, icon: const Icon(Icons.refresh)),
-        ],
       ),
       body: _loading
           ? const _TrackingSkeleton()

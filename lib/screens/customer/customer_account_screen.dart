@@ -6,6 +6,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/constants/app_colors.dart';
 import '../../services/customer_auth_service.dart';
+import '../../widgets/account_settings_card.dart';
 import '../auth/login_screen.dart';
 import '../wallet/bank_account_screen.dart';
 import 'widgets/customer_design.dart';
@@ -92,6 +93,8 @@ class _CustomerAccountScreenState extends State<CustomerAccountScreen> {
                           subtitle: 'Mật khẩu và phiên đăng nhập',
                           onTap: () => _notAvailable(context),
                         ),
+                        _divider(context),
+                        const AccountThemeSettingTile(),
                         _divider(context),
                         _AccountTile(
                           icon: Icons.link_rounded,

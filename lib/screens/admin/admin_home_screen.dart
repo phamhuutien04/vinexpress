@@ -5,10 +5,10 @@ import '../../services/admin_service.dart';
 import '../../services/customer_auth_service.dart';
 import '../../widgets/address_input.dart';
 import '../../widgets/evidence_image_dialog.dart';
-import '../../widgets/theme_toggle_button.dart';
 import '../auth/login_screen.dart';
 import 'admin_authenticator_settings_screen.dart';
 import 'widgets/admin_design.dart';
+import 'widgets/admin_portal_layout.dart';
 import 'widgets/admin_vip_charts.dart';
 
 class AdminHomeScreen extends StatefulWidget {
@@ -20,7 +20,7 @@ class AdminHomeScreen extends StatefulWidget {
 
 class _AdminHomeScreenState extends State<AdminHomeScreen> {
   final _service = AdminService();
-  int _selected = 0;
+  int _selected = 9;
   bool _loading = true;
   String? _error;
   Map<String, dynamic> _overview = {};
@@ -30,6 +30,7 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
   List<Map<String, dynamic>> _warehouses = [];
   List<Map<String, dynamic>> _regions = [];
   List<Map<String, dynamic>> _walletRequests = [];
+  List<Map<String, dynamic>> _topUpRequests = [];
   List<Map<String, dynamic>> _transportIncidents = [];
   List<Map<String, dynamic>> _ratings = [];
   Map<String, dynamic> _shippingFeeConfig = const {
@@ -47,59 +48,15 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
     'Tổng quan',
     'Nhân viên',
     'Khách hàng',
-    'Đơn hàng',
+    'Đơn hàng hệ thống',
     'Kho hàng',
-    'Duyệt ví',
-    'Sự cố',
+    'Yêu cầu rút tiền',
+    'Báo cáo sự cố',
     'Đánh giá',
-    'Bảo mật',
-  ];
-  static const _destinations = [
-    NavigationDestination(
-      icon: Icon(Icons.dashboard_outlined),
-      selectedIcon: Icon(Icons.dashboard),
-      label: 'Tổng quan',
-    ),
-    NavigationDestination(
-      icon: Icon(Icons.badge_outlined),
-      selectedIcon: Icon(Icons.badge),
-      label: 'Nhân viên',
-    ),
-    NavigationDestination(
-      icon: Icon(Icons.groups_outlined),
-      selectedIcon: Icon(Icons.groups),
-      label: 'Khách hàng',
-    ),
-    NavigationDestination(
-      icon: Icon(Icons.local_shipping_outlined),
-      selectedIcon: Icon(Icons.local_shipping),
-      label: 'Đơn hàng',
-    ),
-    NavigationDestination(
-      icon: Icon(Icons.warehouse_outlined),
-      selectedIcon: Icon(Icons.warehouse),
-      label: 'Kho hàng',
-    ),
-    NavigationDestination(
-      icon: Icon(Icons.account_balance_wallet_outlined),
-      selectedIcon: Icon(Icons.account_balance_wallet),
-      label: 'Duyệt ví',
-    ),
-    NavigationDestination(
-      icon: Icon(Icons.report_problem_outlined),
-      selectedIcon: Icon(Icons.report_problem_rounded),
-      label: 'Sự cố',
-    ),
-    NavigationDestination(
-      icon: Icon(Icons.star_outline_rounded),
-      selectedIcon: Icon(Icons.star_rounded),
-      label: 'Đánh giá',
-    ),
-    NavigationDestination(
-      icon: Icon(Icons.security_outlined),
-      selectedIcon: Icon(Icons.security_rounded),
-      label: 'Bảo mật',
-    ),
+    'Cài đặt bảo mật',
+    'Quản lý và xét duyệt',
+    'Lịch sử nạp tiền',
+    'Giao dịch ví',
   ];
 
   @override
@@ -125,6 +82,9 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
         _service.getTransportIncidents(),
         _service.getShippingFeeConfig(),
         _service.getRatings(),
+        _service.getWalletRequests(type: 'NAP_TIEN').catchError(
+          (_) => <Map<String, dynamic>>[],
+        ),
       ]);
       if (!mounted) return;
       final loadedWarehouses = result[4] as List<Map<String, dynamic>>;
@@ -149,6 +109,7 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
         _transportIncidents = result[7] as List<Map<String, dynamic>>;
         _shippingFeeConfig = result[8] as Map<String, dynamic>;
         _ratings = result[9] as List<Map<String, dynamic>>;
+        _topUpRequests = result[10] as List<Map<String, dynamic>>;
         _selectedWarehouseId = activeWhId;
         if (activeWhId == null) {
           _selectedWarehouseStats = null;
@@ -226,6 +187,12 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
     if (_pendingEmployeesCount > 0) 1: _pendingEmployeesCount,
     if (_pendingWalletsCount > 0) 5: _pendingWalletsCount,
     if (_pendingIncidentsCount > 0) 6: _pendingIncidentsCount,
+    if (_pendingEmployeesCount + _pendingWalletsCount + _pendingIncidentsCount >
+        0)
+      9:
+          _pendingEmployeesCount +
+          _pendingWalletsCount +
+          _pendingIncidentsCount,
   };
 
   int get _mobileNavIndex => switch (_selected) {
@@ -247,7 +214,7 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
       case 3:
         setState(() => _selected = 6);
       default:
-        _scaffoldKey.currentState?.openDrawer();
+        setState(() => _selected = 9);
     }
   }
 
@@ -263,19 +230,24 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
             CustomerAuthService.currentEmployee?['ho_ten'] as String? ??
             'Quản trị viên';
 
+        final canvasBg = isDark
+            ? const Color(0xFF0B1120)
+            : const Color(0xFFF5F7FA);
+
         final pageScaffold = Scaffold(
           key: _scaffoldKey,
-          backgroundColor: colors.surfaceContainerLowest,
+          backgroundColor: canvasBg,
           drawer: desktop
               ? null
               : Drawer(
-                  width: 276,
-                  backgroundColor: AdminUi.sidebarTop,
+                  width: 260,
+                  backgroundColor: isDark
+                      ? const Color(0xFF0F172A)
+                      : Colors.white,
                   child: SafeArea(
-                    child: _AdminSidebar(
+                    child: AdminCleanSidebar(
                       selectedIndex: _selected,
                       expanded: true,
-                      destinations: _destinations,
                       badges: _sidebarBadges,
                       adminName: adminName,
                       onDestinationSelected: (value) {
@@ -289,77 +261,85 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
                     ),
                   ),
                 ),
-          appBar: AppBar(
-            toolbarHeight: 72,
-            backgroundColor: colors.surface,
-            surfaceTintColor: Colors.transparent,
-            elevation: 0,
-            scrolledUnderElevation: 0,
-            automaticallyImplyLeading: false,
-            leading: desktop
-                ? null
-                : IconButton(
-                    tooltip: 'Mở danh mục quản trị',
-                    onPressed: () => _scaffoldKey.currentState?.openDrawer(),
-                    icon: const Icon(Icons.menu_rounded),
+          appBar: desktop && _selected == 9
+              ? null
+              : AppBar(
+                  toolbarHeight: 68,
+                  backgroundColor: isDark
+                      ? const Color(0xFF0F172A)
+                      : Colors.white,
+                  surfaceTintColor: Colors.transparent,
+                  elevation: 0,
+                  scrolledUnderElevation: 0,
+                  automaticallyImplyLeading: false,
+                  leading: AdminCleanSidebar.hubSubTabs.contains(_selected)
+                      ? IconButton(
+                          tooltip: 'Quay lại Quản lý và xét duyệt',
+                          onPressed: () => setState(() => _selected = 9),
+                          icon: const Icon(Icons.arrow_back_rounded),
+                        )
+                      : (desktop
+                            ? null
+                            : IconButton(
+                                tooltip: 'Mở danh mục quản trị',
+                                onPressed: () =>
+                                    _scaffoldKey.currentState?.openDrawer(),
+                                icon: const Icon(Icons.menu_rounded),
+                              )),
+                  titleSpacing:
+                      desktop && !AdminCleanSidebar.hubSubTabs.contains(_selected)
+                      ? 28
+                      : 6,
+                  bottom: PreferredSize(
+                    preferredSize: const Size.fromHeight(1),
+                    child: Divider(
+                      height: 1,
+                      color: isDark
+                          ? const Color(0xFF1E293B)
+                          : const Color(0xFFE5E7EB),
+                    ),
                   ),
-            titleSpacing: desktop ? 28 : 6,
-            bottom: PreferredSize(
-              preferredSize: const Size.fromHeight(1),
-              child: Divider(
-                height: 1,
-                color: colors.outlineVariant.withValues(
-                  alpha: isDark ? 0.45 : 0.65,
-                ),
-              ),
-            ),
-            title: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Text(
-                  _selected == 0 ? 'Trung tâm Điều hành' : _titles[_selected],
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w800,
-                    fontSize: 19,
-                    letterSpacing: -0.3,
+                  title: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text(
+                        _titles[_selected],
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 18,
+                          letterSpacing: -0.2,
+                        ),
+                      ),
+                      Text(
+                        'VinExpress · Quản trị hệ thống',
+                        style: TextStyle(
+                          color: colors.onSurfaceVariant,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ],
                   ),
+                  actions: [
+                    if (wide)
+                      const Padding(
+                        padding: EdgeInsets.only(right: 12),
+                        child: AdminBadgePill(
+                          label: 'Hệ thống trực tuyến',
+                          color: AppColors.primary,
+                          showDot: true,
+                        ),
+                      ),
+                    if (!desktop)
+                      IconButton(
+                        tooltip: 'Đăng xuất',
+                        onPressed: _confirmLogout,
+                        icon: const Icon(Icons.logout_rounded),
+                      ),
+                    SizedBox(width: desktop ? 16 : 6),
+                  ],
                 ),
-                Text(
-                  'VinExpress · Quản trị vận hành',
-                  style: TextStyle(
-                    color: colors.onSurfaceVariant,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-              ],
-            ),
-            actions: [
-              if (wide)
-                const Padding(
-                  padding: EdgeInsets.only(right: 8),
-                  child: AdminBadgePill(
-                    label: 'Hệ thống trực tuyến',
-                    color: AppColors.primary,
-                    showDot: true,
-                  ),
-                ),
-              IconButton(
-                tooltip: 'Làm mới dữ liệu',
-                onPressed: _loading ? null : _loadAll,
-                icon: const Icon(Icons.refresh_rounded),
-              ),
-              const ThemeToggleButton(),
-              if (!desktop)
-                IconButton(
-                  tooltip: 'Đăng xuất',
-                  onPressed: _confirmLogout,
-                  icon: const Icon(Icons.logout_rounded),
-                ),
-              SizedBox(width: desktop ? 16 : 6),
-            ],
-          ),
           body: _body(),
           floatingActionButton: switch (_selected) {
             1 => FloatingActionButton.extended(
@@ -458,14 +438,13 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
         if (!desktop) return pageScaffold;
         final expanded = constraints.maxWidth >= 1160;
         return Scaffold(
-          backgroundColor: colors.surfaceContainerLowest,
+          backgroundColor: canvasBg,
           body: SafeArea(
             child: Row(
               children: [
-                _AdminSidebar(
+                AdminCleanSidebar(
                   selectedIndex: _selected,
                   expanded: expanded,
-                  destinations: _destinations,
                   badges: _sidebarBadges,
                   adminName: adminName,
                   onDestinationSelected: (value) =>
@@ -538,6 +517,26 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
         onRefresh: _loadAll,
       ),
       7 => _AdminRatingList(ratings: _ratings),
+      9 => AdminManagementHub(
+        employeesCount: _employees.length,
+        customersCount: _customers.length,
+        warehousesCount: _warehouses.length,
+        pendingWalletsCount: _pendingWalletsCount,
+        pendingIncidentsCount: _pendingIncidentsCount,
+        ordersCount: _orders.length,
+        onNavigateTab: (tab) => setState(() => _selected = tab),
+        onEditCommission: _showShipperCommissionDialog,
+      ),
+      10 => AdminFinanceView(
+        topUpRequests: _topUpRequests,
+        withdrawalRequests: _walletRequests,
+        topUpOnly: true,
+      ),
+      11 => AdminFinanceView(
+        topUpRequests: _topUpRequests,
+        withdrawalRequests: _walletRequests,
+        topUpOnly: false,
+      ),
       _ => const AdminAuthenticatorSettingsScreen(),
     };
   }
@@ -920,343 +919,6 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
   void _showError(String message) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(message), backgroundColor: AppColors.error),
-    );
-  }
-}
-
-class _AdminSidebar extends StatelessWidget {
-  const _AdminSidebar({
-    required this.selectedIndex,
-    required this.expanded,
-    required this.destinations,
-    required this.badges,
-    required this.adminName,
-    required this.onDestinationSelected,
-    required this.onLogout,
-  });
-
-  final int selectedIndex;
-  final bool expanded;
-  final List<NavigationDestination> destinations;
-  final Map<int, int> badges;
-  final String adminName;
-  final ValueChanged<int> onDestinationSelected;
-  final VoidCallback onLogout;
-
-  String get _initials => adminName
-      .trim()
-      .split(RegExp(r'\s+'))
-      .where((p) => p.isNotEmpty)
-      .take(2)
-      .map((p) => p[0].toUpperCase())
-      .join();
-
-  @override
-  Widget build(BuildContext context) {
-    final width = expanded ? 260.0 : 84.0;
-    return Container(
-      width: width,
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          colors: [AdminUi.sidebarTop, AdminUi.sidebarBottom],
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-        ),
-        border: Border(
-          right: BorderSide(color: Color(0xFF1A3E44), width: 1),
-        ),
-      ),
-      child: Column(
-        children: [
-          Padding(
-            padding: EdgeInsets.fromLTRB(expanded ? 20 : 14, 22, 14, 18),
-            child: Row(
-              mainAxisAlignment: expanded
-                  ? MainAxisAlignment.start
-                  : MainAxisAlignment.center,
-              children: [
-                Container(
-                  width: 42,
-                  height: 42,
-                  decoration: BoxDecoration(
-                    gradient: AdminUi.accentGradient,
-                    borderRadius: BorderRadius.circular(13),
-                    boxShadow: [
-                      BoxShadow(
-                        color: AppColors.primary.withValues(alpha: 0.35),
-                        blurRadius: 14,
-                        offset: const Offset(0, 4),
-                      ),
-                    ],
-                  ),
-                  child: const Icon(
-                    Icons.local_shipping_rounded,
-                    color: Colors.white,
-                    size: 22,
-                  ),
-                ),
-                if (expanded) ...[
-                  const SizedBox(width: 12),
-                  const Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'VinExpress',
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 18,
-                            fontWeight: FontWeight.w900,
-                            letterSpacing: -0.3,
-                          ),
-                        ),
-                        Text(
-                          'Executive Admin',
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: Color(0xFF7AD6CB),
-                            fontSize: 11,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-          if (expanded)
-            const Padding(
-              padding: EdgeInsets.fromLTRB(20, 4, 20, 10),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  'ĐIỀU HÀNH & QUẢN TRỊ',
-                  style: TextStyle(
-                    color: Color(0xFF6B9497),
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 1.15,
-                  ),
-                ),
-              ),
-            ),
-          Expanded(
-            child: ListView.separated(
-              padding: EdgeInsets.symmetric(horizontal: expanded ? 12 : 11),
-              itemCount: destinations.length,
-              separatorBuilder: (_, _) => const SizedBox(height: 4),
-              itemBuilder: (context, index) {
-                final destination = destinations[index];
-                final selected = selectedIndex == index;
-                final badgeCount = badges[index] ?? 0;
-
-                return Tooltip(
-                  message: expanded ? '' : destination.label,
-                  child: Material(
-                    color: Colors.transparent,
-                    borderRadius: BorderRadius.circular(13),
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(13),
-                      onTap: () => onDestinationSelected(index),
-                      child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 180),
-                        height: 46,
-                        padding: EdgeInsets.symmetric(
-                          horizontal: expanded ? 12 : 0,
-                        ),
-                        decoration: BoxDecoration(
-                          gradient: selected
-                              ? LinearGradient(
-                                  colors: [
-                                    AppColors.primary.withValues(alpha: 0.26),
-                                    AppColors.secondary.withValues(alpha: 0.12),
-                                  ],
-                                )
-                              : null,
-                          borderRadius: BorderRadius.circular(13),
-                          border: selected
-                              ? Border.all(
-                                  color: AppColors.primary.withValues(
-                                    alpha: 0.42,
-                                  ),
-                                )
-                              : null,
-                        ),
-                        child: Row(
-                          mainAxisAlignment: expanded
-                              ? MainAxisAlignment.start
-                              : MainAxisAlignment.center,
-                          children: [
-                            Badge(
-                              isLabelVisible: !expanded && badgeCount > 0,
-                              label: Text('$badgeCount'),
-                              backgroundColor: AdminUi.amber,
-                              child: IconTheme(
-                                data: IconThemeData(
-                                  color: selected
-                                      ? const Color(0xFF64FFDA)
-                                      : const Color(0xFFB4CBCD),
-                                  size: 21,
-                                ),
-                                child: selected
-                                    ? (destination.selectedIcon ??
-                                          destination.icon)
-                                    : destination.icon,
-                              ),
-                            ),
-                            if (expanded) ...[
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Text(
-                                  destination.label,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    color: selected
-                                        ? Colors.white
-                                        : const Color(0xFFC0D4D6),
-                                    fontSize: 13.5,
-                                    fontWeight: selected
-                                        ? FontWeight.w800
-                                        : FontWeight.w600,
-                                  ),
-                                ),
-                              ),
-                              if (badgeCount > 0)
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 8,
-                                    vertical: 2.5,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: AdminUi.amber,
-                                    borderRadius: BorderRadius.circular(999),
-                                  ),
-                                  child: Text(
-                                    '$badgeCount',
-                                    style: const TextStyle(
-                                      color: Color(0xFF1A1400),
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.w900,
-                                      fontFeatures: [
-                                        FontFeature.tabularFigures(),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                            ],
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                );
-              },
-            ),
-          ),
-          if (expanded)
-            Container(
-              margin: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-              padding: const EdgeInsets.all(11),
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.06),
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(
-                  color: Colors.white.withValues(alpha: 0.09),
-                ),
-              ),
-              child: Row(
-                children: [
-                  CircleAvatar(
-                    radius: 17,
-                    backgroundColor: AppColors.primary.withValues(alpha: 0.25),
-                    child: Text(
-                      _initials.isEmpty ? 'A' : _initials,
-                      style: const TextStyle(
-                        color: Color(0xFF64FFDA),
-                        fontWeight: FontWeight.w800,
-                        fontSize: 12.5,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          adminName,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 13,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        const Text(
-                          'Quản trị viên',
-                          style: TextStyle(
-                            color: Color(0xFF83AEB2),
-                            fontSize: 11,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          Padding(
-            padding: EdgeInsets.all(expanded ? 12 : 10),
-            child: Material(
-              color: Colors.transparent,
-              borderRadius: BorderRadius.circular(13),
-              child: InkWell(
-                onTap: onLogout,
-                borderRadius: BorderRadius.circular(13),
-                child: Container(
-                  height: 44,
-                  padding: EdgeInsets.symmetric(horizontal: expanded ? 12 : 0),
-                  decoration: BoxDecoration(
-                    color: AdminUi.coral.withValues(alpha: 0.1),
-                    border: Border.all(
-                      color: AdminUi.coral.withValues(alpha: 0.26),
-                    ),
-                    borderRadius: BorderRadius.circular(13),
-                  ),
-                  child: Row(
-                    mainAxisAlignment: expanded
-                        ? MainAxisAlignment.start
-                        : MainAxisAlignment.center,
-                    children: [
-                      const Icon(
-                        Icons.logout_rounded,
-                        color: Color(0xFFFFB4AB),
-                        size: 20,
-                      ),
-                      if (expanded) ...[
-                        const SizedBox(width: 10),
-                        const Text(
-                          'Đăng xuất',
-                          style: TextStyle(
-                            color: Color(0xFFFFCEC7),
-                            fontWeight: FontWeight.w700,
-                            fontSize: 13.5,
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
     );
   }
 }
@@ -2190,21 +1852,6 @@ class _OverviewHero extends StatelessWidget {
                                   fontWeight: FontWeight.w700,
                                   fontSize: 12.5,
                                 ),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            IconButton.outlined(
-                              tooltip: 'Làm mới',
-                              onPressed: onRefresh,
-                              style: IconButton.styleFrom(
-                                foregroundColor: Colors.white,
-                                side: BorderSide(
-                                  color: Colors.white.withValues(alpha: 0.28),
-                                ),
-                              ),
-                              icon: const Icon(
-                                Icons.refresh_rounded,
-                                size: 18,
                               ),
                             ),
                           ],
@@ -3668,11 +3315,6 @@ class _AdminOrderTimelineDialogState extends State<_AdminOrderTimelineDialog> {
               ),
             ],
           ),
-        ),
-        IconButton(
-          tooltip: 'Tải lại nhật ký',
-          onPressed: _loading ? null : _load,
-          icon: const Icon(Icons.refresh_rounded),
         ),
         IconButton(
           tooltip: 'Đóng',

@@ -7,9 +7,9 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../core/constants/app_colors.dart';
 import '../../services/customer_auth_service.dart';
 import '../../services/warehouse_manager_service.dart';
+import '../../widgets/account_settings_card.dart';
 import '../../widgets/address_input.dart';
 import '../../widgets/dots_loading_indicator.dart';
-import '../../widgets/theme_toggle_button.dart';
 import '../auth/login_screen.dart';
 import 'widgets/warehouse_manager_charts.dart';
 
@@ -386,10 +386,6 @@ class _WarehouseManagerHomeScreenState
               _tabTitle,
               style: const TextStyle(fontWeight: FontWeight.w800),
             ),
-            actions: const [
-              ThemeToggleButton(),
-              SizedBox(width: 6),
-            ],
           ),
           body: Column(
             children: [
@@ -992,8 +988,6 @@ class _ManagerDesktopTopBar extends StatelessWidget {
               ),
             ),
           ],
-          const SizedBox(width: 8),
-          const ThemeToggleButton(),
         ],
       ),
     );
@@ -4675,6 +4669,8 @@ class _Account extends StatelessWidget {
                   ),
                 ),
               ],
+              const SizedBox(height: 18),
+              const AccountSettingsCard(),
               const SizedBox(height: 20),
               SizedBox(
                 height: 50,

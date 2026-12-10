@@ -197,14 +197,6 @@ class _CustomerWalletScreenState extends State<CustomerWalletScreen> {
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
       title: const Text('Ví của tôi'),
-      actions: [
-        IconButton(
-          tooltip: 'Làm mới',
-          onPressed: _loading ? null : _load,
-          icon: const Icon(Icons.refresh_rounded),
-        ),
-        const SizedBox(width: 8),
-      ],
     ),
     body: LayoutBuilder(
       builder: (context, constraints) => RefreshIndicator(

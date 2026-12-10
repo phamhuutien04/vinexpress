@@ -257,14 +257,9 @@ class _ShipperWalletScreenState extends State<ShipperWalletScreen> {
                       errorMessage: _error,
                     ),
                     const SizedBox(height: 24),
-                    ShipperSectionHeader(
+                    const ShipperSectionHeader(
                       title: 'Sao kê ví',
                       subtitle: 'Lịch sử biến động số dư gần đây',
-                      trailing: IconButton.filledTonal(
-                        onPressed: _load,
-                        tooltip: 'Làm mới',
-                        icon: const Icon(Icons.refresh_rounded, size: 20),
-                      ),
                     ),
                     const SizedBox(height: 12),
                     if (_error != null)

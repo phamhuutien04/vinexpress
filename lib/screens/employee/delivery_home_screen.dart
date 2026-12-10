@@ -3,8 +3,10 @@ import 'package:flutter/material.dart';
 import '../../core/constants/app_colors.dart';
 import '../../services/customer_auth_service.dart';
 import '../../services/shipper_service.dart';
+import '../../widgets/account_settings_card.dart';
 import '../../widgets/theme_toggle_button.dart';
 import '../auth/login_screen.dart';
+import '../shared/employee_notifications_screen.dart';
 import '../shipper/nearby_orders_screen.dart';
 import '../shipper/shipper_order_history_screen.dart';
 import '../shipper/shipper_wallet_screen.dart';
@@ -171,7 +173,7 @@ class _DeliveryHomeScreenState extends State<DeliveryHomeScreen> {
                       : () => _setAvailability(!receiving),
                 ),
               ),
-            const ThemeToggleButton(),
+            const EmployeeNotificationBellButton(),
             const SizedBox(width: 4),
           ],
         ),
@@ -782,6 +784,8 @@ class _ProfilePage extends StatelessWidget {
                         ),
                         const Divider(height: 1),
                         const ThemeToggleSwitch(),
+                        const Divider(height: 1),
+                        const AccountGoogleLinkTile(),
                       ],
                     ),
                   ),
