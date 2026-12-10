@@ -10,6 +10,7 @@ import '../../widgets/account_settings_card.dart';
 import '../../widgets/evidence_image_dialog.dart';
 import '../auth/login_screen.dart';
 import '../shared/employee_notifications_screen.dart';
+import '../shared/support_chat_screen.dart';
 import 'transport_driver_navigation_screen.dart';
 import 'transport_incident_report_screen.dart';
 import 'widgets/transport_driver_design.dart';
@@ -317,6 +318,7 @@ class _TransportDriverHomeScreenState extends State<TransportDriverHomeScreen> {
               ],
             ),
             actions: const [
+              SupportChatButton(),
               EmployeeNotificationBellButton(),
               SizedBox(width: 6),
             ],

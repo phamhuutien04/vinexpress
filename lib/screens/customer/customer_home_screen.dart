@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/constants/app_colors.dart';
 import '../../services/customer_auth_service.dart';
 import '../../services/order_service.dart';
+import '../shared/support_chat_screen.dart';
 import 'create_order_screen.dart';
 import 'customer_account_screen.dart';
 import 'customer_notifications_screen.dart';
@@ -128,12 +129,23 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
           ],
         ),
         actions: [
+          const SupportChatButton(),
           IconButton(
             tooltip: 'Thông báo',
             onPressed: () async {
               await Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => const CustomerNotificationsScreen(),
+                PageRouteBuilder<void>(
+                  transitionDuration: const Duration(milliseconds: 220),
+                  reverseTransitionDuration: const Duration(milliseconds: 180),
+                  pageBuilder: (_, _, _) => const CustomerNotificationsScreen(),
+                  transitionsBuilder: (_, animation, _, child) =>
+                      FadeTransition(
+                        opacity: CurvedAnimation(
+                          parent: animation,
+                          curve: Curves.easeOut,
+                        ),
+                        child: child,
+                      ),
                 ),
               );
               final unread = await CustomerNotificationsScreen.countUnread();

@@ -6,6 +6,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/constants/app_colors.dart';
+import '../../core/utils/currency_input_formatter.dart';
 import '../../services/payos_service.dart';
 import '../../services/shipper_service.dart';
 import '../../widgets/dots_loading_indicator.dart';
@@ -900,19 +901,22 @@ class _TopUpSheet extends StatefulWidget {
 
 class _TopUpSheetState extends State<_TopUpSheet> {
   final _controller = TextEditingController();
-  double? _amount;
+  final _amountNotifier = ValueNotifier<int>(0);
 
   @override
   void dispose() {
     _controller.dispose();
+    _amountNotifier.dispose();
     super.dispose();
   }
 
-  void _select(double value) {
-    setState(() {
-      _amount = value;
-      _controller.text = value.round().toString();
-    });
+  void _select(int value) {
+    final formatted = VndCurrencyInputFormatter.formatInt(value);
+    _controller.value = TextEditingValue(
+      text: formatted,
+      selection: TextSelection.collapsed(offset: formatted.length),
+    );
+    _amountNotifier.value = value;
   }
 
   @override
@@ -940,37 +944,45 @@ class _TopUpSheetState extends State<_TopUpSheet> {
               ).textTheme.bodyMedium?.copyWith(color: colors.onSurfaceVariant),
             ),
             const SizedBox(height: 18),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [50000, 100000, 200000, 500000]
-                  .map(
-                    (value) => ChoiceChip(
-                      selected: _amount == value,
-                      label: Text(
-                        ShipperUi.formatMoney(value),
-                        style: const TextStyle(fontWeight: FontWeight.w700),
+            ValueListenableBuilder<int>(
+              valueListenable: _amountNotifier,
+              builder: (_, amount, _) => Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [50000, 100000, 200000, 500000]
+                    .map(
+                      (value) => ChoiceChip(
+                        selected: amount == value,
+                        label: Text(
+                          ShipperUi.formatMoney(value),
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                        selectedColor: AppColors.primary.withValues(alpha: 0.16),
+                        side: BorderSide(
+                          color: amount == value
+                              ? AppColors.primary
+                              : colors.outlineVariant,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        onSelected: (_) => _select(value),
                       ),
-                      selectedColor: AppColors.primary.withValues(alpha: 0.16),
-                      side: BorderSide(
-                        color: _amount == value
-                            ? AppColors.primary
-                            : colors.outlineVariant,
-                      ),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      onSelected: (_) => _select(value.toDouble()),
-                    ),
-                  )
-                  .toList(),
+                    )
+                    .toList(),
+              ),
             ),
             const SizedBox(height: 16),
             TextField(
               controller: _controller,
               keyboardType: TextInputType.number,
+              textInputAction: TextInputAction.done,
+              enableSuggestions: false,
+              autocorrect: false,
+              inputFormatters: const [VndCurrencyInputFormatter()],
               decoration: InputDecoration(
                 labelText: 'Số tiền muốn nạp',
+                hintText: 'VD: 100.000',
                 suffixText: 'đ',
                 helperText: 'Tối thiểu 10.000đ',
                 prefixIcon: const Icon(Icons.payments_outlined),
@@ -979,30 +991,30 @@ class _TopUpSheetState extends State<_TopUpSheet> {
                 ),
               ),
               onChanged: (text) {
-                setState(() {
-                  _amount = double.tryParse(
-                    text.replaceAll(RegExp(r'[^0-9]'), ''),
-                  );
-                });
+                _amountNotifier.value =
+                    VndCurrencyInputFormatter.parseAmount(text);
               },
             ),
             const SizedBox(height: 20),
-            FilledButton.icon(
-              onPressed: (_amount ?? 0) < 10000
-                  ? null
-                  : () => Navigator.pop(context, _amount),
-              style: FilledButton.styleFrom(
-                minimumSize: const Size(0, 50),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14),
+            ValueListenableBuilder<int>(
+              valueListenable: _amountNotifier,
+              builder: (context, amount, _) => FilledButton.icon(
+                onPressed: amount < 10000
+                    ? null
+                    : () => Navigator.pop(context, amount.toDouble()),
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size(0, 50),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
                 ),
-              ),
-              icon: const Icon(Icons.qr_code_rounded),
-              label: Text(
-                (_amount ?? 0) >= 10000
-                    ? 'Thanh toán ${ShipperUi.formatMoney(_amount)}'
-                    : 'Thanh toán',
-                style: const TextStyle(fontWeight: FontWeight.w700),
+                icon: const Icon(Icons.qr_code_rounded),
+                label: Text(
+                  amount >= 10000
+                      ? 'Thanh toán ${ShipperUi.formatMoney(amount)}'
+                      : 'Thanh toán',
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
               ),
             ),
           ],

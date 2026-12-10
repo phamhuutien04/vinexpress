@@ -10,6 +10,7 @@ import '../../services/customer_auth_service.dart';
 import '../../services/last_mile_staff_service.dart';
 import '../auth/login_screen.dart';
 import '../shared/employee_notifications_screen.dart';
+import '../shared/support_chat_screen.dart';
 import 'employee_wallet_screen.dart';
 import 'pickup_navigation_screen.dart';
 
@@ -137,6 +138,7 @@ class _LastMileStaffScreenState extends State<LastMileStaffScreen> {
       appBar: AppBar(
         title: Text(_pickup ? 'Nhân viên lấy hàng' : 'Nhân viên giao hàng'),
         actions: [
+          const SupportChatButton(),
           const EmployeeNotificationBellButton(),
           PopupMenuButton<String>(
             onSelected: (value) {

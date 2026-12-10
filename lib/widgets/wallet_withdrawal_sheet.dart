@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../core/utils/currency_input_formatter.dart';
+
 class WalletWithdrawalRequest {
   const WalletWithdrawalRequest({required this.amount});
 
@@ -36,10 +38,8 @@ class _WalletWithdrawalSheetState extends State<_WalletWithdrawalSheet> {
   }
 
   void _submit() {
-    final amount = double.tryParse(
-      _amount.text.replaceAll(RegExp(r'[^0-9]'), ''),
-    );
-    if (amount == null || amount < 50000 || amount > widget.balance) {
+    final amount = VndCurrencyInputFormatter.parseAmount(_amount.text).toDouble();
+    if (amount < 50000 || amount > widget.balance) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Số tiền không hợp lệ hoặc vượt quá số dư ví.'),
@@ -73,8 +73,13 @@ class _WalletWithdrawalSheetState extends State<_WalletWithdrawalSheet> {
             TextField(
               controller: _amount,
               keyboardType: TextInputType.number,
+              textInputAction: TextInputAction.done,
+              enableSuggestions: false,
+              autocorrect: false,
+              inputFormatters: const [VndCurrencyInputFormatter()],
               decoration: const InputDecoration(
                 labelText: 'Số tiền rút',
+                hintText: 'VD: 100.000',
                 suffixText: 'đ',
                 helperText: 'Tối thiểu 50.000đ',
               ),

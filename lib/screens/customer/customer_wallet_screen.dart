@@ -1,12 +1,12 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/constants/app_colors.dart';
+import '../../core/utils/currency_input_formatter.dart';
 import '../../services/payos_service.dart';
 import '../../services/wallet_service.dart';
 import '../../widgets/wallet_withdrawal_sheet.dart';
@@ -277,26 +277,27 @@ class _CustomerTopUpAmountSheet extends StatefulWidget {
 
 class _CustomerTopUpAmountSheetState extends State<_CustomerTopUpAmountSheet> {
   final _controller = TextEditingController();
-  int _amount = 0;
+  final _amountNotifier = ValueNotifier<int>(0);
 
   @override
   void dispose() {
     _controller.dispose();
+    _amountNotifier.dispose();
     super.dispose();
   }
 
   void _setAmount(int amount) {
+    final formatted = VndCurrencyInputFormatter.formatInt(amount);
     _controller.value = TextEditingValue(
-      text: '$amount',
-      selection: TextSelection.collapsed(offset: '$amount'.length),
+      text: formatted,
+      selection: TextSelection.collapsed(offset: formatted.length),
     );
-    setState(() => _amount = amount);
+    _amountNotifier.value = amount;
   }
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    final valid = _amount >= 10000 && _amount <= 50000000;
     final bottom = MediaQuery.viewInsetsOf(context).bottom;
     return Padding(
       padding: EdgeInsets.only(bottom: bottom),
@@ -308,107 +309,128 @@ class _CustomerTopUpAmountSheetState extends State<_CustomerTopUpAmountSheet> {
         ),
         child: SafeArea(
           top: false,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Center(
-                child: Container(
-                  width: 42,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: colors.outlineVariant,
-                    borderRadius: BorderRadius.circular(99),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Center(
+                  child: Container(
+                    width: 42,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: colors.outlineVariant,
+                      borderRadius: BorderRadius.circular(99),
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(height: 22),
-              Row(
-                children: [
-                  Container(
-                    width: 44,
-                    height: 44,
-                    decoration: BoxDecoration(
-                      color: AppColors.primary.withValues(alpha: .12),
-                      borderRadius: BorderRadius.circular(14),
+                const SizedBox(height: 22),
+                Row(
+                  children: [
+                    Container(
+                      width: 44,
+                      height: 44,
+                      decoration: BoxDecoration(
+                        color: AppColors.primary.withValues(alpha: .12),
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: const Icon(
+                        Icons.account_balance_wallet_outlined,
+                        color: AppColors.primary,
+                      ),
                     ),
-                    child: const Icon(
-                      Icons.account_balance_wallet_outlined,
-                      color: AppColors.primary,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  const Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Nạp tiền vào ví',
-                          style: TextStyle(
-                            fontSize: 19,
-                            fontWeight: FontWeight.w800,
+                    const SizedBox(width: 12),
+                    const Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Nạp tiền vào ví',
+                            style: TextStyle(
+                              fontSize: 19,
+                              fontWeight: FontWeight.w800,
+                            ),
                           ),
+                          SizedBox(height: 3),
+                          Text(
+                            'Quét QR ngân hàng ngay trong ứng dụng',
+                            style: TextStyle(fontSize: 12),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 22),
+                TextField(
+                  controller: _controller,
+                  keyboardType: TextInputType.number,
+                  textInputAction: TextInputAction.done,
+                  enableSuggestions: false,
+                  autocorrect: false,
+                  inputFormatters: const [VndCurrencyInputFormatter()],
+                  onChanged: (value) {
+                    _amountNotifier.value =
+                        VndCurrencyInputFormatter.parseAmount(value);
+                  },
+                  decoration: const InputDecoration(
+                    prefixIcon: Icon(Icons.payments_outlined),
+                    labelText: 'Số tiền muốn nạp',
+                    hintText: 'VD: 100.000',
+                    suffixText: 'đ',
+                    helperText: 'Từ 10.000đ đến 50.000.000đ',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                ValueListenableBuilder<int>(
+                  valueListenable: _amountNotifier,
+                  builder: (context, amount, _) {
+                    final valid = amount >= 10000 && amount <= 50000000;
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [50000, 100000, 200000, 500000].map((val) {
+                            final selected = amount == val;
+                            return ChoiceChip(
+                              label: Text(_money(val.toDouble())),
+                              selected: selected,
+                              onSelected: (_) => _setAmount(val),
+                              selectedColor:
+                                  AppColors.primary.withValues(alpha: .16),
+                              side: BorderSide(
+                                color: selected
+                                    ? AppColors.primary
+                                    : colors.outlineVariant,
+                              ),
+                            );
+                          }).toList(),
                         ),
-                        SizedBox(height: 3),
-                        Text(
-                          'Quét QR ngân hàng ngay trong ứng dụng',
-                          style: TextStyle(fontSize: 12),
+                        const SizedBox(height: 20),
+                        FilledButton.icon(
+                          onPressed: valid
+                              ? () => Navigator.pop(context, amount)
+                              : null,
+                          style: FilledButton.styleFrom(
+                            minimumSize: const Size.fromHeight(52),
+                          ),
+                          icon: const Icon(Icons.qr_code_2_rounded),
+                          label: const Text('Tạo mã QR'),
                         ),
                       ],
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 22),
-              TextField(
-                controller: _controller,
-                autofocus: true,
-                keyboardType: TextInputType.number,
-                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                onChanged: (value) =>
-                    setState(() => _amount = int.tryParse(value) ?? 0),
-                decoration: const InputDecoration(
-                  prefixIcon: Icon(Icons.payments_outlined),
-                  labelText: 'Số tiền muốn nạp',
-                  suffixText: 'đ',
-                  helperText: 'Từ 10.000đ đến 50.000.000đ',
-                  border: OutlineInputBorder(),
+                    );
+                  },
                 ),
-              ),
-              const SizedBox(height: 12),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [50000, 100000, 200000, 500000].map((amount) {
-                  final selected = _amount == amount;
-                  return ChoiceChip(
-                    label: Text(_money(amount.toDouble())),
-                    selected: selected,
-                    onSelected: (_) => _setAmount(amount),
-                    selectedColor: AppColors.primary.withValues(alpha: .16),
-                    side: BorderSide(
-                      color: selected
-                          ? AppColors.primary
-                          : colors.outlineVariant,
-                    ),
-                  );
-                }).toList(),
-              ),
-              const SizedBox(height: 20),
-              FilledButton.icon(
-                onPressed: valid ? () => Navigator.pop(context, _amount) : null,
-                style: FilledButton.styleFrom(
-                  minimumSize: const Size.fromHeight(52),
+                const SizedBox(height: 6),
+                TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text('Hủy'),
                 ),
-                icon: const Icon(Icons.qr_code_2_rounded),
-                label: const Text('Tạo mã QR'),
-              ),
-              const SizedBox(height: 6),
-              TextButton(
-                onPressed: () => Navigator.pop(context),
-                child: const Text('Hủy'),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

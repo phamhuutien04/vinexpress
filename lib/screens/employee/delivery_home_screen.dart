@@ -7,6 +7,7 @@ import '../../widgets/account_settings_card.dart';
 import '../../widgets/theme_toggle_button.dart';
 import '../auth/login_screen.dart';
 import '../shared/employee_notifications_screen.dart';
+import '../shared/support_chat_screen.dart';
 import '../shipper/nearby_orders_screen.dart';
 import '../shipper/shipper_order_history_screen.dart';
 import '../shipper/shipper_wallet_screen.dart';
@@ -173,6 +174,7 @@ class _DeliveryHomeScreenState extends State<DeliveryHomeScreen> {
                       : () => _setAvailability(!receiving),
                 ),
               ),
+            const SupportChatButton(),
             const EmployeeNotificationBellButton(),
             const SizedBox(width: 4),
           ],

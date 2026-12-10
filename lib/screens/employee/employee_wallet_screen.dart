@@ -6,6 +6,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/constants/app_colors.dart';
+import '../../core/utils/currency_input_formatter.dart';
 import '../../services/payos_service.dart';
 import '../../services/wallet_service.dart';
 import '../../widgets/wallet_withdrawal_sheet.dart';
@@ -341,20 +342,19 @@ class _EmployeeTopUpDialog extends StatefulWidget {
 
 class _EmployeeTopUpDialogState extends State<_EmployeeTopUpDialog> {
   final _controller = TextEditingController();
-
-  double? get _amount =>
-      double.tryParse(_controller.text.replaceAll(RegExp(r'[^0-9]'), ''));
+  final _amountNotifier = ValueNotifier<int>(0);
 
   @override
   void dispose() {
     _controller.dispose();
+    _amountNotifier.dispose();
     super.dispose();
   }
 
   void _submit() {
-    final amount = _amount;
-    if (amount == null || amount < 10000) return;
-    Navigator.of(context).pop(amount);
+    final amount = _amountNotifier.value;
+    if (amount < 10000) return;
+    Navigator.of(context).pop(amount.toDouble());
   }
 
   @override
@@ -362,15 +362,20 @@ class _EmployeeTopUpDialogState extends State<_EmployeeTopUpDialog> {
     title: const Text('Yêu cầu nạp ví'),
     content: TextField(
       controller: _controller,
-      autofocus: true,
       keyboardType: TextInputType.number,
       textInputAction: TextInputAction.done,
+      enableSuggestions: false,
+      autocorrect: false,
+      inputFormatters: const [VndCurrencyInputFormatter()],
       decoration: const InputDecoration(
         labelText: 'Số tiền nạp',
+        hintText: 'VD: 100.000',
         suffixText: 'đ',
         helperText: 'Tối thiểu 10.000đ',
       ),
-      onChanged: (_) => setState(() {}),
+      onChanged: (value) {
+        _amountNotifier.value = VndCurrencyInputFormatter.parseAmount(value);
+      },
       onSubmitted: (_) => _submit(),
     ),
     actions: [
@@ -378,9 +383,12 @@ class _EmployeeTopUpDialogState extends State<_EmployeeTopUpDialog> {
         onPressed: () => Navigator.of(context).pop(),
         child: const Text('Hủy'),
       ),
-      FilledButton(
-        onPressed: (_amount ?? 0) >= 10000 ? _submit : null,
-        child: const Text('Gửi yêu cầu'),
+      ValueListenableBuilder<int>(
+        valueListenable: _amountNotifier,
+        builder: (_, amount, _) => FilledButton(
+          onPressed: amount >= 10000 ? _submit : null,
+          child: const Text('Gửi yêu cầu'),
+        ),
       ),
     ],
   );

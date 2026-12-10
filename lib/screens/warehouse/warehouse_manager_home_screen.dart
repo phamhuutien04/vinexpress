@@ -11,6 +11,7 @@ import '../../widgets/account_settings_card.dart';
 import '../../widgets/address_input.dart';
 import '../../widgets/dots_loading_indicator.dart';
 import '../auth/login_screen.dart';
+import '../shared/support_chat_screen.dart';
 import 'widgets/warehouse_manager_charts.dart';
 
 class WarehouseManagerHomeScreen extends StatefulWidget {
@@ -386,6 +387,10 @@ class _WarehouseManagerHomeScreenState
               _tabTitle,
               style: const TextStyle(fontWeight: FontWeight.w800),
             ),
+            actions: const [
+              SupportChatButton(),
+              SizedBox(width: 6),
+            ],
           ),
           body: Column(
             children: [
@@ -988,6 +993,8 @@ class _ManagerDesktopTopBar extends StatelessWidget {
               ),
             ),
           ],
+          const SizedBox(width: 6),
+          const SupportChatButton(),
         ],
       ),
     );

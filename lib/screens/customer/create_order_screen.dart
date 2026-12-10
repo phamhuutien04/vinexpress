@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../core/constants/app_colors.dart';
+import '../../core/utils/currency_input_formatter.dart';
 import '../../services/customer_auth_service.dart';
 import '../../services/order_service.dart';
 import '../../widgets/address_input.dart';
@@ -28,7 +29,7 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
   final _receiverAddress = TextEditingController();
   final _weight = TextEditingController(text: '1');
   final _itemValue = TextEditingController(text: '0');
-  final _codAmount = TextEditingController(text: '0');
+  final _codAmount = TextEditingController();
   final _note = TextEditingController();
 
   bool _cod = false;
@@ -165,7 +166,9 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
         weight: double.parse(_weight.text),
         itemValue: double.tryParse(_itemValue.text) ?? 0,
         shippingFee: _shippingFee.toDouble(),
-        cod: _cod ? (double.tryParse(_codAmount.text) ?? 0) : 0,
+        cod: _cod
+            ? VndCurrencyInputFormatter.parseAmount(_codAmount.text).toDouble()
+            : 0,
         paymentMethod: _paymentMethod,
         note: _note.text,
         senderLatitude: _senderLatitude,
@@ -580,20 +583,19 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
                             _Input(
                               controller: _codAmount,
                               label: 'Số tiền cần thu hộ (đ)',
+                              hint: 'VD: 150.000',
                               icon: Icons.payments_outlined,
-                              keyboardType:
-                                  const TextInputType.numberWithOptions(
-                                    decimal: true,
-                                  ),
-                              inputFormatters: [
-                                FilteringTextInputFormatter.allow(
-                                  RegExp(r'[\d.]'),
-                                ),
+                              keyboardType: TextInputType.number,
+                              inputFormatters: const [
+                                VndCurrencyInputFormatter(),
                               ],
                               validator: (value) {
                                 if (!_cod) return null;
-                                final amount = double.tryParse(value ?? '');
-                                return amount == null || amount <= 0
+                                final amount =
+                                    VndCurrencyInputFormatter.parseAmount(
+                                      value ?? '',
+                                    );
+                                return amount <= 0
                                     ? 'Số tiền COD phải lớn hơn 0'
                                     : null;
                               },

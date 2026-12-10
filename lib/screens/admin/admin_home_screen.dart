@@ -1,8 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/constants/app_colors.dart';
 import '../../services/admin_service.dart';
 import '../../services/customer_auth_service.dart';
+import '../../services/support_chat_service.dart';
 import '../../widgets/address_input.dart';
 import '../../widgets/evidence_image_dialog.dart';
 import '../auth/login_screen.dart';
@@ -10,6 +14,7 @@ import 'admin_authenticator_settings_screen.dart';
 import 'widgets/admin_design.dart';
 import 'widgets/admin_portal_layout.dart';
 import 'widgets/admin_saas_tables.dart';
+import 'widgets/admin_support_chat_view.dart';
 import 'widgets/admin_vip_charts.dart';
 
 class AdminHomeScreen extends StatefulWidget {
@@ -21,9 +26,13 @@ class AdminHomeScreen extends StatefulWidget {
 
 class _AdminHomeScreenState extends State<AdminHomeScreen> {
   final _service = AdminService();
+  final _supportService = SupportChatService();
   int _selected = 9;
   bool _loading = true;
   String? _error;
+  int _unreadSupportCount = 0;
+  RealtimeChannel? _supportChannel;
+  Timer? _supportTimer;
   Map<String, dynamic> _overview = {};
   List<Map<String, dynamic>> _employees = [];
   List<Map<String, dynamic>> _customers = [];
@@ -62,12 +71,37 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
     'Giao dịch ví',
     'Ví điện tử',
     'Voucher giảm giá',
+    'Hỗ trợ CSKH',
   ];
 
   @override
   void initState() {
     super.initState();
     _loadAll();
+    _refreshSupportUnread();
+    _supportChannel = _supportService.subscribeThread(
+      userAuthId: '',
+      onChanged: _refreshSupportUnread,
+    );
+    _supportTimer = Timer.periodic(
+      const Duration(seconds: 10),
+      (_) => _refreshSupportUnread(),
+    );
+  }
+
+  @override
+  void dispose() {
+    _supportTimer?.cancel();
+    if (_supportChannel != null) {
+      Supabase.instance.client.removeChannel(_supportChannel!);
+    }
+    super.dispose();
+  }
+
+  Future<void> _refreshSupportUnread() async {
+    final count = await _supportService.getAdminUnreadCount();
+    if (!mounted || count == _unreadSupportCount) return;
+    setState(() => _unreadSupportCount = count);
   }
 
   Future<void> _loadAll({bool silent = false}) async {
@@ -212,6 +246,7 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
           _pendingEmployeesCount +
           _pendingWalletsCount +
           _pendingIncidentsCount,
+    if (_unreadSupportCount > 0) 14: _unreadSupportCount,
   };
 
   int get _mobileNavIndex => switch (_selected) {
@@ -571,6 +606,7 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
         onToggle: _toggleVoucher,
         onDelete: _deleteVoucher,
       ),
+      14 => AdminSupportChatView(onThreadsChanged: _refreshSupportUnread),
       _ => const AdminAuthenticatorSettingsScreen(),
     };
   }

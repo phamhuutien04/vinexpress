@@ -680,24 +680,25 @@ class _CustomerNotificationsScreenState
     final isUnread = !_readIds.contains(item.id);
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
-      child: InkWell(
-        onTap: () => _markAsRead(item.id),
-        borderRadius: BorderRadius.circular(18),
-        child: Container(
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
+      child: Material(
+        color: isUnread
+            ? AppColors.primary.withValues(alpha: .05)
+            : theme.colorScheme.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(18),
+          side: BorderSide(
             color: isUnread
-                ? AppColors.primary.withValues(alpha: .05)
-                : theme.colorScheme.surface,
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(
-              color: isUnread
-                  ? AppColors.primary.withValues(alpha: .35)
-                  : theme.colorScheme.outlineVariant.withValues(alpha: .7),
-              width: isUnread ? 1.2 : 1,
-            ),
+                ? AppColors.primary.withValues(alpha: .35)
+                : theme.colorScheme.outlineVariant.withValues(alpha: .7),
           ),
-          child: Row(
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () => _markAsRead(item.id),
+          splashFactory: NoSplash.splashFactory,
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Stack(
@@ -818,6 +819,7 @@ class _CustomerNotificationsScreenState
           ),
         ),
       ),
+    ),
     );
   }
 

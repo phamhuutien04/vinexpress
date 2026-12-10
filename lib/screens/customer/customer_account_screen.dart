@@ -8,6 +8,7 @@ import '../../core/constants/app_colors.dart';
 import '../../services/customer_auth_service.dart';
 import '../../widgets/account_settings_card.dart';
 import '../auth/login_screen.dart';
+import '../shared/support_chat_screen.dart';
 import '../wallet/bank_account_screen.dart';
 import 'widgets/customer_design.dart';
 
@@ -133,8 +134,13 @@ class _CustomerAccountScreenState extends State<CustomerAccountScreen> {
                       children: [
                         _AccountTile(
                           icon: Icons.headset_mic_outlined,
-                          title: 'Trung tâm trợ giúp',
-                          onTap: () => _notAvailable(context),
+                          title: 'Trung tâm trợ giúp (CSKH)',
+                          subtitle: 'Nhắn tin trực tiếp với chăm sóc khách hàng',
+                          onTap: () => Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => const SupportChatScreen(),
+                            ),
+                          ),
                         ),
                         _divider(context),
                         _AccountTile(
