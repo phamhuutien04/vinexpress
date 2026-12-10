@@ -2,11 +2,11 @@ import 'package:flutter/material.dart';
 
 import '../../core/constants/app_colors.dart';
 import '../../services/order_service.dart';
+import '../../widgets/evidence_image_dialog.dart';
 import 'create_order_screen.dart';
 import 'invoice_preview_screen.dart';
 import 'order_tracking_screen.dart';
 import 'widgets/customer_design.dart';
-import '../shared/agora_voice_call_screen.dart';
 
 class OrderHistoryScreen extends StatefulWidget {
   const OrderHistoryScreen({
@@ -322,6 +322,7 @@ class _OrderHistoryCard extends StatelessWidget {
       'DEN_KHO_DICH',
       'GIAO_CHO_SHIPPER',
       'DANG_GIAO_HANG',
+      'GIAO_HANG_THAT_BAI',
     }.contains(status);
     final rating = (order['diem_danh_gia'] as num?)?.toInt();
     final canCancel =
@@ -329,7 +330,6 @@ class _OrderHistoryCard extends StatelessWidget {
     final canPrintInvoice =
         ((order['khoang_cach_km'] as num?)?.toDouble() ?? 0) > 50 &&
         status != 'DA_HUY';
-    final canCallShipper = order['nhan_vien_giao_id'] != null && canTrack;
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: CustomerPanel(
@@ -397,6 +397,42 @@ class _OrderHistoryCard extends StatelessWidget {
                 ),
               ],
             ),
+            if (status == 'GIAO_HANG_THAT_BAI' || status == 'HOAN_HANG') ...[
+              const SizedBox(height: 10),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(11),
+                decoration: BoxDecoration(
+                  color: AppColors.error.withValues(alpha: .08),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: AppColors.error.withValues(alpha: .22),
+                  ),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Icon(
+                      Icons.info_outline_rounded,
+                      size: 18,
+                      color: AppColors.error,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        status == 'GIAO_HANG_THAT_BAI'
+                            ? 'Shipper báo giao không thành công và đang hoàn kiện về người gửi. Bấm "Xem chi tiết" để xem lý do & ảnh minh chứng.'
+                            : 'Đơn hàng đã được hoàn trả lại cho người gửi. Bấm "Xem chi tiết" để xem nhật ký xử lý.',
+                        style: const TextStyle(
+                          fontSize: 12.5,
+                          height: 1.35,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
             if (canTrack) ...[
               const SizedBox(height: 12),
               SizedBox(
@@ -410,29 +446,23 @@ class _OrderHistoryCard extends StatelessWidget {
                     ),
                   ),
                   icon: const Icon(Icons.my_location),
-                  label: const Text('Theo dõi đơn hàng'),
-                ),
-              ),
-            ],
-            if (canCallShipper) ...[
-              const SizedBox(height: 8),
-              SizedBox(
-                width: double.infinity,
-                child: OutlinedButton.icon(
-                  onPressed: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => AgoraVoiceCallScreen(
-                        orderId: (order['id'] as num).toInt(),
-                        contactName:
-                            '${order['nhan_vien_giao_ten'] ?? 'Nhân viên giao hàng'}',
-                      ),
-                    ),
+                  label: Text(
+                    status == 'GIAO_HANG_THAT_BAI'
+                        ? 'Theo dõi hoàn hàng'
+                        : 'Theo dõi đơn hàng',
                   ),
-                  icon: const Icon(Icons.call_outlined),
-                  label: const Text('Gọi shipper trong ứng dụng'),
                 ),
               ),
             ],
+            const SizedBox(height: 8),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: () => _showOrderDetailSheet(context),
+                icon: const Icon(Icons.receipt_long_outlined),
+                label: const Text('Xem chi tiết đơn hàng'),
+              ),
+            ),
             if (canPrintInvoice) ...[
               const SizedBox(height: 8),
               SizedBox(
@@ -736,11 +766,503 @@ class _OrderHistoryCard extends StatelessWidget {
         return const _StatusInfo('Đang giao hàng', Colors.blue);
       case 'DA_GIAO_HANG':
         return const _StatusInfo('Đã giao', AppColors.success);
+      case 'GIAO_HANG_THAT_BAI':
+        return const _StatusInfo('Giao hàng thất bại', AppColors.error);
+      case 'HOAN_HANG':
+        return const _StatusInfo('Đã hoàn hàng', Colors.deepOrange);
       case 'DA_HUY':
         return const _StatusInfo('Đã hủy', AppColors.error);
       default:
         return _StatusInfo(status.replaceAll('_', ' '), Colors.grey);
     }
+  }
+
+  void _showOrderDetailSheet(BuildContext context) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => _CustomerOrderDetailSheet(
+        order: order,
+        statusInfo: _status(order),
+      ),
+    );
+  }
+}
+
+class _CustomerOrderDetailSheet extends StatefulWidget {
+  const _CustomerOrderDetailSheet({
+    required this.order,
+    required this.statusInfo,
+  });
+
+  final Map<String, dynamic> order;
+  final _StatusInfo statusInfo;
+
+  @override
+  State<_CustomerOrderDetailSheet> createState() =>
+      _CustomerOrderDetailSheetState();
+}
+
+class _CustomerOrderDetailSheetState extends State<_CustomerOrderDetailSheet> {
+  bool _loadingHistory = true;
+  List<Map<String, dynamic>> _history = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    _loadHistory();
+  }
+
+  Future<void> _loadHistory() async {
+    final orderId = (widget.order['id'] as num?)?.toInt();
+    if (orderId == null) {
+      if (mounted) setState(() => _loadingHistory = false);
+      return;
+    }
+    try {
+      final data = await OrderService().getCustomerOrderTracking(orderId);
+      final raw = (data['lich_su'] as List?) ?? const [];
+      if (!mounted) return;
+      setState(() {
+        _history = raw
+            .whereType<Map>()
+            .map((e) => Map<String, dynamic>.from(e))
+            .toList();
+        _loadingHistory = false;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _loadingHistory = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final order = widget.order;
+    final status = '${order['trang_thai'] ?? ''}';
+    final createdAt = DateTime.tryParse('${order['ngay_tao'] ?? ''}')?.toLocal();
+    final failureEntry = _history.cast<Map<String, dynamic>?>().firstWhere(
+      (item) =>
+          item != null &&
+          (item['trang_thai_moi'] == 'GIAO_HANG_THAT_BAI' ||
+              item['trang_thai'] == 'GIAO_HANG_THAT_BAI' ||
+              '${item['hanh_dong'] ?? ''}'.toLowerCase().contains('thất bại')),
+      orElse: () => null,
+    );
+    final returnEntry = _history.cast<Map<String, dynamic>?>().firstWhere(
+      (item) =>
+          item != null &&
+          (item['trang_thai_moi'] == 'HOAN_HANG' ||
+              item['trang_thai'] == 'HOAN_HANG'),
+      orElse: () => null,
+    );
+    final evidenceUrl =
+        '${failureEntry?['minh_chung'] ?? returnEntry?['minh_chung'] ?? ''}'
+            .trim();
+    final hasEvidenceImage =
+        evidenceUrl.startsWith('http://') || evidenceUrl.startsWith('https://');
+    final failureNote =
+        '${failureEntry?['ghi_chu'] ?? failureEntry?['hanh_dong'] ?? ''}'.trim();
+
+    return DraggableScrollableSheet(
+      initialChildSize: .84,
+      minChildSize: .55,
+      maxChildSize: .96,
+      expand: false,
+      builder: (context, controller) => Container(
+        decoration: BoxDecoration(
+          color: Theme.of(context).colorScheme.surface,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+        child: ListView(
+          controller: controller,
+          padding: const EdgeInsets.fromLTRB(20, 10, 20, 28),
+          children: [
+            Center(
+              child: Container(
+                width: 44,
+                height: 5,
+                margin: const EdgeInsets.only(bottom: 16),
+                decoration: BoxDecoration(
+                  color: Theme.of(context).colorScheme.outlineVariant,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+            ),
+            Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '${order['ma_van_don'] ?? ''}',
+                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      if (createdAt != null)
+                        Text(
+                          'Tạo lúc ${_OrderHistoryCard._date(createdAt)}',
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                    ],
+                  ),
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: widget.statusInfo.color.withValues(alpha: .12),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Text(
+                    widget.statusInfo.label,
+                    style: TextStyle(
+                      color: widget.statusInfo.color,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 12,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            if (status == 'GIAO_HANG_THAT_BAI' || status == 'HOAN_HANG') ...[
+              const SizedBox(height: 16),
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: AppColors.error.withValues(alpha: .07),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: AppColors.error.withValues(alpha: .28),
+                  ),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        const Icon(
+                          Icons.warning_amber_rounded,
+                          color: AppColors.error,
+                          size: 20,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            status == 'GIAO_HANG_THAT_BAI'
+                                ? 'Chi tiết giao hàng thất bại'
+                                : 'Chi tiết hoàn trả đơn hàng',
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w800,
+                              color: AppColors.error,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      failureNote.isNotEmpty
+                          ? failureNote
+                          : (_loadingHistory
+                                ? 'Đang tải lý do từ nhật ký giao hàng...'
+                                : 'Shipper đã báo giao không thành công cho người nhận.'),
+                      style: const TextStyle(height: 1.4),
+                    ),
+                    if (hasEvidenceImage) ...[
+                      const SizedBox(height: 10),
+                      GestureDetector(
+                        onTap: () => showEvidenceImageDialog(
+                          context,
+                          imageUrl: evidenceUrl,
+                          title: 'Ảnh minh chứng • ${order['ma_van_don'] ?? ''}',
+                        ),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(10),
+                          child: Image.network(
+                            evidenceUrl,
+                            height: 190,
+                            width: double.infinity,
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: OutlinedButton.icon(
+                          onPressed: () => showEvidenceImageDialog(
+                            context,
+                            imageUrl: evidenceUrl,
+                            title:
+                                'Ảnh minh chứng • ${order['ma_van_don'] ?? ''}',
+                          ),
+                          icon: const Icon(Icons.zoom_in_rounded, size: 18),
+                          label: const Text('Phóng to ảnh minh chứng'),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ],
+            const SizedBox(height: 18),
+            _sectionCard(
+              context,
+              title: 'Người gửi',
+              icon: Icons.outbox_outlined,
+              rows: [
+                ('Họ tên', '${order['nguoi_gui_ten'] ?? '---'}'),
+                ('Số điện thoại', '${order['nguoi_gui_sdt'] ?? '---'}'),
+                ('Địa chỉ', '${order['nguoi_gui_dia_chi'] ?? '---'}'),
+              ],
+            ),
+            const SizedBox(height: 12),
+            _sectionCard(
+              context,
+              title: 'Người nhận',
+              icon: Icons.move_to_inbox_outlined,
+              rows: [
+                ('Họ tên', '${order['nguoi_nhan_ten'] ?? '---'}'),
+                ('Số điện thoại', '${order['nguoi_nhan_sdt'] ?? '---'}'),
+                ('Địa chỉ', '${order['nguoi_nhan_dia_chi'] ?? '---'}'),
+              ],
+            ),
+            const SizedBox(height: 12),
+            _sectionCard(
+              context,
+              title: 'Thông tin kiện hàng & cước phí',
+              icon: Icons.inventory_2_outlined,
+              rows: [
+                ('Khối lượng', '${order['can_nang'] ?? 0} kg'),
+                ('Giá trị hàng', _OrderHistoryCard._money(order['gia_tri_hang'])),
+                ('Thu hộ (COD)', _OrderHistoryCard._money(order['cod'])),
+                (
+                  'Phí vận chuyển',
+                  _OrderHistoryCard._money(order['phi_van_chuyen']),
+                ),
+                (
+                  'Quãng đường',
+                  '${_OrderHistoryCard._distance(order['khoang_cach_km'])} km',
+                ),
+                if ('${order['nhan_vien_giao_ten'] ?? ''}'.trim().isNotEmpty)
+                  ('Nhân viên phụ trách', '${order['nhan_vien_giao_ten']}'),
+                if ('${order['ghi_chu'] ?? ''}'.trim().isNotEmpty)
+                  ('Ghi chú', '${order['ghi_chu']}'),
+              ],
+            ),
+            const SizedBox(height: 16),
+            Text(
+              'Nhật ký xử lý đơn hàng',
+              style: Theme.of(
+                context,
+              ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
+            ),
+            const SizedBox(height: 8),
+            if (_loadingHistory)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 16),
+                child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+              )
+            else if (_history.isEmpty)
+              Text(
+                'Chưa có nhật ký chi tiết cho đơn hàng này.',
+                style: Theme.of(context).textTheme.bodySmall,
+              )
+            else
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: Theme.of(context).colorScheme.surfaceContainerLow,
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Column(
+                  children: _history.map((item) {
+                    final dt = DateTime.tryParse(
+                      '${item['thoi_gian'] ?? ''}',
+                    )?.toLocal();
+                    final action =
+                        '${item['hanh_dong'] ?? item['trang_thai'] ?? 'Cập nhật đơn hàng'}';
+                    final note = '${item['ghi_chu'] ?? ''}'.trim();
+                    final img = '${item['minh_chung'] ?? ''}'.trim();
+                    final hasImg =
+                        img.startsWith('http://') || img.startsWith('https://');
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Padding(
+                            padding: EdgeInsets.only(top: 5),
+                            child: Icon(
+                              Icons.circle,
+                              size: 8,
+                              color: AppColors.primary,
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  action,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                if (note.isNotEmpty)
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 2),
+                                    child: Text(
+                                      note,
+                                      style: Theme.of(
+                                        context,
+                                      ).textTheme.bodySmall,
+                                    ),
+                                  ),
+                                if (hasImg)
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 6),
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        GestureDetector(
+                                          onTap: () => showEvidenceImageDialog(
+                                            context,
+                                            imageUrl: img,
+                                            title: action,
+                                          ),
+                                          child: ClipRRect(
+                                            borderRadius: BorderRadius.circular(
+                                              8,
+                                            ),
+                                            child: Image.network(
+                                              img,
+                                              height: 120,
+                                              width: double.infinity,
+                                              fit: BoxFit.cover,
+                                              errorBuilder: (_, _, _) =>
+                                                  const SizedBox.shrink(),
+                                            ),
+                                          ),
+                                        ),
+                                        TextButton.icon(
+                                          style: TextButton.styleFrom(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 0,
+                                              vertical: 2,
+                                            ),
+                                            minimumSize: Size.zero,
+                                            tapTargetSize: MaterialTapTargetSize
+                                                .shrinkWrap,
+                                          ),
+                                          onPressed: () =>
+                                              showEvidenceImageDialog(
+                                                context,
+                                                imageUrl: img,
+                                                title: action,
+                                              ),
+                                          icon: const Icon(
+                                            Icons.image_outlined,
+                                            size: 16,
+                                          ),
+                                          label: const Text(
+                                            'Xem ảnh minh chứng',
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                if (dt != null)
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 2),
+                                    child: Text(
+                                      _OrderHistoryCard._date(dt),
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .labelSmall
+                                          ?.copyWith(
+                                            color: AppColors.textSecondary,
+                                          ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  }).toList(),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _sectionCard(
+    BuildContext context, {
+    required String title,
+    required IconData icon,
+    required List<(String, String)> rows,
+  }) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Theme.of(context).colorScheme.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(icon, size: 18, color: AppColors.primary),
+              const SizedBox(width: 8),
+              Text(
+                title,
+                style: const TextStyle(fontWeight: FontWeight.w800),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          ...rows.map(
+            (row) => Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SizedBox(
+                    width: 118,
+                    child: Text(
+                      row.$1,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    child: Text(
+                      row.$2,
+                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }
 

@@ -8,6 +8,7 @@ import 'package:latlong2/latlong.dart';
 
 import '../../core/constants/app_colors.dart';
 import '../../services/order_service.dart';
+import '../../widgets/evidence_image_dialog.dart';
 import '../../widgets/vietnam_island_markers.dart';
 import 'widgets/customer_design.dart';
 
@@ -818,6 +819,9 @@ class _StatusBadge extends StatelessWidget {
     'GIAO_CHO_SHIPPER' => 'Chờ giao hàng',
     'DANG_GIAO_HANG' => 'Đang giao hàng',
     'DA_GIAO_HANG' => 'Đã giao hàng',
+    'GIAO_HANG_THAT_BAI' => 'Giao hàng thất bại',
+    'HOAN_HANG' => 'Đã hoàn hàng',
+    'DA_HUY' => 'Đã hủy',
     _ => value.replaceAll('_', ' ').toLowerCase(),
   };
 }
@@ -829,8 +833,15 @@ class _HistoryItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final time = DateTime.tryParse('${data['thoi_gian']}')?.toLocal();
+    final note = '${data['ghi_chu'] ?? ''}'.trim();
+    final evidence = '${data['minh_chung'] ?? ''}'.trim();
+    final hasEvidence =
+        evidence.startsWith('http://') || evidence.startsWith('https://');
+    final action =
+        '${data['hanh_dong'] ?? data['trang_thai'] ?? 'Cập nhật đơn hàng'}'
+        '${data['kho_ten'] == null ? '' : ' • ${data['kho_ten']}'}';
     return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.only(bottom: 10),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -840,9 +851,37 @@ class _HistoryItem extends StatelessWidget {
           ),
           const SizedBox(width: 9),
           Expanded(
-            child: Text(
-              '${data['hanh_dong'] ?? data['trang_thai'] ?? 'Cập nhật đơn hàng'}'
-              '${data['kho_ten'] == null ? '' : ' • ${data['kho_ten']}'}',
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(action),
+                if (note.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: Text(
+                      note,
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ),
+                if (hasEvidence)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: TextButton.icon(
+                      style: TextButton.styleFrom(
+                        padding: EdgeInsets.zero,
+                        minimumSize: Size.zero,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      onPressed: () => showEvidenceImageDialog(
+                        context,
+                        imageUrl: evidence,
+                        title: action,
+                      ),
+                      icon: const Icon(Icons.image_outlined, size: 16),
+                      label: const Text('Xem ảnh minh chứng'),
+                    ),
+                  ),
+              ],
             ),
           ),
           if (time != null)

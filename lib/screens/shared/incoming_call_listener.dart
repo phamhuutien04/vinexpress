@@ -32,7 +32,7 @@ class _IncomingCallListenerState extends State<IncomingCallListener> {
         .onPostgresChanges(
           event: PostgresChangeEvent.insert,
           schema: 'public',
-          table: 'cuoc_goi_noi_bo',
+          table: 'cuoc_goi',
           filter: PostgresChangeFilter(
             type: PostgresChangeFilterType.eq,
             column: 'nguoi_nhan_auth_id',
@@ -43,7 +43,7 @@ class _IncomingCallListenerState extends State<IncomingCallListener> {
         .onPostgresChanges(
           event: PostgresChangeEvent.update,
           schema: 'public',
-          table: 'cuoc_goi_noi_bo',
+          table: 'cuoc_goi',
           filter: PostgresChangeFilter(
             type: PostgresChangeFilterType.eq,
             column: 'nguoi_nhan_auth_id',

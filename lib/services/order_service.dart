@@ -56,6 +56,7 @@ class OrderService {
           'Hãy chạy file patch_customer_long_distance_tracking.sql.',
         );
       }
+      await _enrichHistoryEvidence(orderId, tracking);
       return tracking;
     } on OrderServiceException {
       rethrow;
@@ -68,6 +69,52 @@ class OrderService {
         );
       }
       throw OrderServiceException(error.message);
+    }
+  }
+
+  Future<void> _enrichHistoryEvidence(
+    int orderId,
+    Map<String, dynamic> tracking,
+  ) async {
+    final rawList = tracking['lich_su'];
+    if (rawList is! List || rawList.isEmpty) return;
+    final items = rawList
+        .whereType<Map>()
+        .map((e) => Map<String, dynamic>.from(e))
+        .toList();
+    final alreadyHasEvidence = items.any(
+      (item) => '${item['minh_chung'] ?? ''}'.trim().isNotEmpty,
+    );
+    if (alreadyHasEvidence) {
+      tracking['lich_su'] = items;
+      return;
+    }
+    try {
+      final rows = await _client
+          .from('nhat_ky_don_hang')
+          .select('hanh_dong, trang_thai_moi, ghi_chu, minh_chung, thoi_gian')
+          .eq('don_hang_id', orderId)
+          .order('thoi_gian', ascending: false);
+      final logs = List<Map<String, dynamic>>.from(rows as List);
+      for (final item in items) {
+        final ts = '${item['thoi_gian'] ?? ''}';
+        final action = '${item['hanh_dong'] ?? ''}';
+        final matched = logs.cast<Map<String, dynamic>?>().firstWhere(
+          (log) =>
+              log != null &&
+              '${log['minh_chung'] ?? ''}'.trim().isNotEmpty &&
+              ('${log['thoi_gian'] ?? ''}' == ts ||
+                  '${log['hanh_dong'] ?? ''}' == action),
+          orElse: () => null,
+        );
+        if (matched != null) {
+          item['minh_chung'] = matched['minh_chung'];
+        }
+      }
+      tracking['lich_su'] = items;
+    } catch (_) {
+      // Bỏ qua nếu RLS chưa cho phép đọc trực tiếp bảng nhat_ky_don_hang;
+      // migration 20261210000000_customer_tracking_include_minh_chung.sql sẽ trả trực tiếp qua RPC.
     }
   }
 

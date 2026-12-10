@@ -34,14 +34,14 @@ Deno.serve(async (req) => {
       const { data: authData, error: authError } = await userClient.auth.getUser();
       if (authError || !authData.user) throw new Error("Phiên đăng nhập đã hết hạn.");
       const { data: call } = await admin
-        .from("cuoc_goi_noi_bo")
+        .from("cuoc_goi")
         .select("id, nguoi_goi_auth_id, nguoi_nhan_auth_id")
         .eq("id", requestedCallId)
         .maybeSingle();
       if (!call || (call.nguoi_goi_auth_id !== authData.user.id && call.nguoi_nhan_auth_id !== authData.user.id)) {
         throw new Error("Bạn không có quyền kết thúc cuộc gọi này.");
       }
-      await admin.from("cuoc_goi_noi_bo").update({ trang_thai: "KET_THUC" }).eq("id", requestedCallId);
+      await admin.from("cuoc_goi").update({ trang_thai: "KET_THUC" }).eq("id", requestedCallId);
       return Response.json({ ended: true }, { headers: { ...corsHeaders, "Content-Type": "application/json" } });
     }
     const parsedOrderId = Number(orderId);
@@ -101,7 +101,7 @@ Deno.serve(async (req) => {
     let createdCallId: string | null = null;
     if (notify && recipientAuthUserId) {
       const callerName = customer?.ho_ten ?? employee?.ho_ten ?? "VinExpress";
-      const { data: call } = await admin.from("cuoc_goi_noi_bo").insert({
+      const { data: call } = await admin.from("cuoc_goi").insert({
         don_hang_id: order.id,
         nguoi_goi_auth_id: userId,
         nguoi_nhan_auth_id: recipientAuthUserId,
