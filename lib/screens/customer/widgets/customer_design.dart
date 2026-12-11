@@ -152,21 +152,13 @@ class CustomerEmptyState extends StatelessWidget {
       child: Column(
         children: [
           Container(
-            width: 72,
-            height: 72,
+            width: 56,
+            height: 56,
             decoration: BoxDecoration(
-              gradient: LinearGradient(
-                colors: [
-                  colors.primary.withValues(alpha: 0.16),
-                  colors.secondary.withValues(alpha: 0.10),
-                ],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              ),
-              borderRadius: BorderRadius.circular(22),
-              border: Border.all(color: colors.primary.withValues(alpha: 0.18)),
+              color: colors.surfaceContainer,
+              shape: BoxShape.circle,
             ),
-            child: Icon(icon, size: 32, color: colors.primary),
+            child: Icon(icon, size: 26, color: colors.onSurfaceVariant),
           ),
           const SizedBox(height: 16),
           Text(

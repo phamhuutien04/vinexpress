@@ -417,25 +417,11 @@ class _BrandMark extends StatelessWidget {
   const _BrandMark();
 
   @override
-  Widget build(BuildContext context) => Container(
-    width: 34,
-    height: 34,
-    decoration: BoxDecoration(
-      gradient: AppColors.primaryGradient,
-      borderRadius: BorderRadius.circular(11),
-      boxShadow: [
-        BoxShadow(
-          color: AppColors.primary.withValues(alpha: 0.3),
-          blurRadius: 10,
-          offset: const Offset(0, 4),
-        ),
-      ],
-    ),
-    child: const Icon(
-      Icons.local_shipping_rounded,
-      color: Colors.white,
-      size: 20,
-    ),
+  Widget build(BuildContext context) => Image.asset(
+    'assets/icons/vinexpress_logo.png',
+    width: 38,
+    height: 38,
+    filterQuality: FilterQuality.medium,
   );
 }
 
@@ -452,16 +438,7 @@ class _CustomerHero extends StatelessWidget {
       return Container(
         height: compact ? 330 : 270,
         clipBehavior: Clip.antiAlias,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(28),
-          boxShadow: [
-            BoxShadow(
-              color: AppColors.primaryDark.withValues(alpha: 0.28),
-              blurRadius: 32,
-              offset: const Offset(0, 14),
-            ),
-          ],
-        ),
+        decoration: BoxDecoration(borderRadius: BorderRadius.circular(16)),
         child: Stack(
           fit: StackFit.expand,
           children: [
@@ -476,11 +453,11 @@ class _CustomerHero extends StatelessWidget {
                   begin: Alignment.centerLeft,
                   end: Alignment.centerRight,
                   colors: [
-                    Color(0xF5042F2C),
-                    Color(0xD90B4D47),
-                    Color(0x660D9488),
+                    Color(0xE6081614),
+                    Color(0x99081614),
+                    Color(0x00081614),
                   ],
-                  stops: [0.1, 0.55, 1],
+                  stops: [0, 0.5, 0.9],
                 ),
               ),
             ),
@@ -490,27 +467,14 @@ class _CustomerHero extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 6,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.14),
-                      borderRadius: BorderRadius.circular(999),
-                      border: Border.all(
-                        color: Colors.white.withValues(alpha: 0.32),
-                      ),
-                    ),
-                    child: Text(
-                      'Xin chào, $name 👋',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                      ),
+                  Text(
+                    'Xin chào, $name',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: Colors.white.withValues(alpha: 0.85),
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
                   const SizedBox(height: 14),

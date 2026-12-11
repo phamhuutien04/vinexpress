@@ -11,9 +11,9 @@ import '../constants/app_colors.dart';
 class AppTheme {
   AppTheme._();
 
-  static const double radiusSm = 10;
-  static const double radiusMd = 14;
-  static const double radiusLg = 20;
+  static const double radiusSm = 8;
+  static const double radiusMd = 10;
+  static const double radiusLg = 14;
   static const double radiusXl = 28;
 
   static ThemeData get lightTheme => _build(_lightScheme);
@@ -121,7 +121,7 @@ class AppTheme {
       scaffoldBackgroundColor: scaffold,
       canvasColor: scaffold,
       visualDensity: VisualDensity.standard,
-      splashFactory: InkSparkle.splashFactory,
+      splashFactory: InkRipple.splashFactory,
       shadowColor: scheme.shadow.withValues(alpha: dark ? 0.4 : 0.08),
       dividerColor: scheme.outlineVariant,
       pageTransitionsTheme: const PageTransitionsTheme(

@@ -297,6 +297,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     width: 1.4,
                   ),
                   textStyle: const TextStyle(
+                    fontFamily: 'NotoSans',
                     fontWeight: FontWeight.w700,
                     fontSize: 15,
                   ),
