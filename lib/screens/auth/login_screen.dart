@@ -38,15 +38,15 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   void initState() {
     super.initState();
-    _authSubscription = Supabase.instance.client.auth.onAuthStateChange.listen(
-      (state) {
-        if (_googleFlowStarted &&
-            state.event == AuthChangeEvent.signedIn &&
-            state.session != null) {
-          _completeGoogleSignIn();
-        }
-      },
-    );
+    _authSubscription = Supabase.instance.client.auth.onAuthStateChange.listen((
+      state,
+    ) {
+      if (_googleFlowStarted &&
+          state.event == AuthChangeEvent.signedIn &&
+          state.session != null) {
+        _completeGoogleSignIn();
+      }
+    });
   }
 
   @override
@@ -81,34 +81,34 @@ class _LoginScreenState extends State<LoginScreen> {
 
   void _openHome(LoginResult result) {
     Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(
-          builder: (_) {
-            if (result.type == AccountType.customer) {
-              return const IncomingCallListener(child: CustomerHomeScreen());
-            }
-            final role = result.profile['vai_tro'] as String?;
-            if (role == 'ADMIN') {
-              return const AdminMfaGate(
-                forceChallenge: true,
-                child: AdminHomeScreen(),
-              );
-            }
-            if (role == 'SHIPPER') {
-              return const IncomingCallListener(child: DeliveryHomeScreen());
-            }
-            if (role == 'NHAN_VIEN_LAY_HANG' || role == 'NHAN_VIEN_GIAO_HANG') {
-              return const LastMileStaffScreen();
-            }
-            if (role == 'VAN_CHUYEN') {
-              return const TransportDriverHomeScreen();
-            }
-            if (role == 'QUAN_LY_KHO') {
-              return const WarehouseManagerHomeScreen();
-            }
-            return const EmployeeHomeScreen();
-          },
-        ),
+      context,
+      MaterialPageRoute(
+        builder: (_) {
+          if (result.type == AccountType.customer) {
+            return const IncomingCallListener(child: CustomerHomeScreen());
+          }
+          final role = result.profile['vai_tro'] as String?;
+          if (role == 'ADMIN') {
+            return const AdminMfaGate(
+              forceChallenge: true,
+              child: AdminHomeScreen(),
+            );
+          }
+          if (role == 'SHIPPER') {
+            return const IncomingCallListener(child: DeliveryHomeScreen());
+          }
+          if (role == 'NHAN_VIEN_LAY_HANG' || role == 'NHAN_VIEN_GIAO_HANG') {
+            return const LastMileStaffScreen();
+          }
+          if (role == 'VAN_CHUYEN') {
+            return const TransportDriverHomeScreen();
+          }
+          if (role == 'QUAN_LY_KHO') {
+            return const WarehouseManagerHomeScreen();
+          }
+          return const EmployeeHomeScreen();
+        },
+      ),
     );
   }
 
@@ -262,7 +262,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   return null;
                 },
               ),
-              const SizedBox(height: 26),
+              const SizedBox(height: 28),
               AuthPrimaryButton(
                 label: 'Đăng nhập',
                 loading: _isLoading,
@@ -290,8 +290,16 @@ class _LoginScreenState extends State<LoginScreen> {
                 icon: const _GoogleMark(),
                 label: const Text('Tiếp tục với Google'),
                 style: OutlinedButton.styleFrom(
-                  minimumSize: const Size.fromHeight(52),
-                  textStyle: const TextStyle(fontWeight: FontWeight.w800),
+                  minimumSize: const Size.fromHeight(54),
+                  backgroundColor: Theme.of(context).colorScheme.surface,
+                  side: BorderSide(
+                    color: Theme.of(context).colorScheme.outlineVariant,
+                    width: 1.4,
+                  ),
+                  textStyle: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 15,
+                  ),
                 ),
               ),
               const SizedBox(height: 12),
@@ -314,12 +322,35 @@ class _GoogleMark extends StatelessWidget {
   const _GoogleMark();
 
   @override
-  Widget build(BuildContext context) => const Text(
-    'G',
-    style: TextStyle(
-      color: Color(0xFF4285F4),
-      fontSize: 21,
-      fontWeight: FontWeight.w900,
+  Widget build(BuildContext context) => Container(
+    width: 26,
+    height: 26,
+    alignment: Alignment.center,
+    decoration: BoxDecoration(
+      color: Colors.white,
+      shape: BoxShape.circle,
+      border: Border.all(color: const Color(0xFFE2E8F0)),
+    ),
+    child: ShaderMask(
+      shaderCallback: (bounds) => const SweepGradient(
+        colors: [
+          Color(0xFFEA4335),
+          Color(0xFFFBBC05),
+          Color(0xFF34A853),
+          Color(0xFF4285F4),
+          Color(0xFFEA4335),
+        ],
+        stops: [0, 0.25, 0.5, 0.75, 1],
+      ).createShader(bounds),
+      child: const Text(
+        'G',
+        style: TextStyle(
+          color: Colors.white,
+          fontSize: 16,
+          height: 1,
+          fontWeight: FontWeight.w900,
+        ),
+      ),
     ),
   );
 }

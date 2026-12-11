@@ -98,7 +98,7 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
     final theme = Theme.of(context);
 
     final homeTab = Scaffold(
-      backgroundColor: theme.colorScheme.surface,
+      backgroundColor: theme.scaffoldBackgroundColor,
       appBar: AppBar(
         toolbarHeight: 68,
         titleSpacing: 16,
@@ -176,10 +176,27 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
             ),
           ),
           const SizedBox(width: 4),
-          IconButton(
-            tooltip: 'Tài khoản',
-            onPressed: () => _openAccount(context),
-            icon: const Icon(Icons.account_circle_outlined),
+          Padding(
+            padding: const EdgeInsets.only(left: 2),
+            child: Tooltip(
+              message: 'Tài khoản',
+              child: InkWell(
+                onTap: () => _openAccount(context),
+                customBorder: const CircleBorder(),
+                child: CircleAvatar(
+                  radius: 18,
+                  backgroundColor: theme.colorScheme.primaryContainer,
+                  foregroundColor: theme.colorScheme.onPrimaryContainer,
+                  child: Text(
+                    displayName.characters.first.toUpperCase(),
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w800,
+                      fontSize: 15,
+                    ),
+                  ),
+                ),
+              ),
+            ),
           ),
           const SizedBox(width: 8),
         ],
@@ -404,8 +421,15 @@ class _BrandMark extends StatelessWidget {
     width: 34,
     height: 34,
     decoration: BoxDecoration(
-      color: AppColors.primary,
+      gradient: AppColors.primaryGradient,
       borderRadius: BorderRadius.circular(11),
+      boxShadow: [
+        BoxShadow(
+          color: AppColors.primary.withValues(alpha: 0.3),
+          blurRadius: 10,
+          offset: const Offset(0, 4),
+        ),
+      ],
     ),
     child: const Icon(
       Icons.local_shipping_rounded,
@@ -432,9 +456,9 @@ class _CustomerHero extends StatelessWidget {
           borderRadius: BorderRadius.circular(28),
           boxShadow: [
             BoxShadow(
-              color: AppColors.primary.withValues(alpha: 0.2),
-              blurRadius: 28,
-              offset: const Offset(0, 13),
+              color: AppColors.primaryDark.withValues(alpha: 0.28),
+              blurRadius: 32,
+              offset: const Offset(0, 14),
             ),
           ],
         ),
@@ -451,8 +475,12 @@ class _CustomerHero extends StatelessWidget {
                 gradient: LinearGradient(
                   begin: Alignment.centerLeft,
                   end: Alignment.centerRight,
-                  colors: [Color(0xF5007669), Color(0xA300BFA5)],
-                  stops: [0.12, 1],
+                  colors: [
+                    Color(0xF5042F2C),
+                    Color(0xD90B4D47),
+                    Color(0x660D9488),
+                  ],
+                  stops: [0.1, 0.55, 1],
                 ),
               ),
             ),
@@ -468,14 +496,14 @@ class _CustomerHero extends StatelessWidget {
                       vertical: 6,
                     ),
                     decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.16),
-                      borderRadius: BorderRadius.circular(20),
+                      color: Colors.white.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(999),
                       border: Border.all(
                         color: Colors.white.withValues(alpha: 0.32),
                       ),
                     ),
                     child: Text(
-                      'Xin chào, $name',
+                      'Xin chào, $name 👋',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
@@ -515,7 +543,7 @@ class _CustomerHero extends StatelessWidget {
                     onPressed: onCreateOrder,
                     style: FilledButton.styleFrom(
                       backgroundColor: Colors.white,
-                      foregroundColor: const Color(0xFF007E70),
+                      foregroundColor: AppColors.primaryDark,
                       minimumSize: const Size(156, 48),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(14),
@@ -633,7 +661,7 @@ class _OrderOverview extends StatelessWidget {
           icon: Icons.inventory_2_outlined,
           title: 'Chờ lấy hàng',
           value: waiting,
-          color: const Color(0xFFFF9500),
+          color: AppColors.accent,
           onTap: onWaiting,
         ),
         _StatusTile(
@@ -647,7 +675,7 @@ class _OrderOverview extends StatelessWidget {
           icon: Icons.check_circle_outline_rounded,
           title: 'Đã giao',
           value: delivered,
-          color: const Color(0xFF34C759),
+          color: AppColors.success,
           onTap: onDelivered,
         ),
       ];
@@ -693,60 +721,67 @@ class _StatusTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    return Material(
-      color: colors.surfaceContainerLow,
-      borderRadius: BorderRadius.circular(16),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(16),
-        child: Container(
-          constraints: const BoxConstraints.tightFor(height: 128),
-          padding: const EdgeInsets.all(13),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: color.withValues(alpha: .22)),
-          ),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Container(
-                      width: 34,
-                      height: 34,
-                      decoration: BoxDecoration(
-                        color: color.withValues(alpha: .12),
-                        borderRadius: BorderRadius.circular(11),
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(18),
+        boxShadow: dark ? null : AppColors.softShadow(strength: 0.8),
+      ),
+      child: Material(
+        color: colors.surface,
+        borderRadius: BorderRadius.circular(18),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(18),
+          child: Container(
+            constraints: const BoxConstraints.tightFor(height: 128),
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: colors.outlineVariant),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        width: 38,
+                        height: 38,
+                        decoration: BoxDecoration(
+                          color: color.withValues(alpha: .13),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Icon(icon, color: color, size: 20),
                       ),
-                      child: Icon(icon, color: color, size: 19),
-                    ),
-                    const Spacer(),
-                    Text(
-                      '$value',
-                      style: TextStyle(
-                        color: colors.onSurface,
-                        fontSize: 25,
-                        height: 1,
-                        fontWeight: FontWeight.w800,
+                      const Spacer(),
+                      Text(
+                        '$value',
+                        style: TextStyle(
+                          color: colors.onSurface,
+                          fontSize: 25,
+                          height: 1,
+                          fontWeight: FontWeight.w800,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 7),
-                    Text(
-                      title,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: colors.onSurfaceVariant,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
+                      const SizedBox(height: 7),
+                      Text(
+                        title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: colors.onSurfaceVariant,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -772,12 +807,15 @@ class _RecentOrders extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
     return Container(
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF1C1C1E) : Colors.white,
-        borderRadius: BorderRadius.circular(18),
+        color: theme.colorScheme.surface,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: theme.colorScheme.outlineVariant),
+        boxShadow: isDark ? null : AppColors.softShadow(strength: 0.8),
       ),
       child: Column(
         children: [

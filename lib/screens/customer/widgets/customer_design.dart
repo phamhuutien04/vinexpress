@@ -63,7 +63,7 @@ class CustomerSectionHeader extends StatelessWidget {
                 title,
                 style: theme.textTheme.titleLarge?.copyWith(
                   fontWeight: FontWeight.w800,
-                  letterSpacing: -0.3,
+                  letterSpacing: -0.4,
                 ),
               ),
               if (subtitle != null) ...[
@@ -79,7 +79,17 @@ class CustomerSectionHeader extends StatelessWidget {
           ),
         ),
         if (actionLabel != null)
-          TextButton(onPressed: onAction, child: Text(actionLabel!)),
+          TextButton(
+            onPressed: onAction,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(actionLabel!),
+                const SizedBox(width: 4),
+                const Icon(Icons.arrow_forward_rounded, size: 16),
+              ],
+            ),
+          ),
       ],
     );
   }
@@ -99,13 +109,18 @@ class CustomerPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final dark = theme.brightness == Brightness.dark;
     return Container(
       padding: padding,
       decoration: BoxDecoration(
-        color: color ?? colors.surfaceContainerLow,
+        color: color ?? colors.surface,
         borderRadius: BorderRadius.circular(CustomerUi.surfaceRadius),
-        border: Border.all(color: colors.outlineVariant),
+        border: Border.all(
+          color: colors.outlineVariant.withValues(alpha: dark ? 1 : 0.8),
+        ),
+        boxShadow: dark ? null : AppColors.softShadow(strength: 0.8),
       ),
       child: child,
     );
@@ -137,15 +152,23 @@ class CustomerEmptyState extends StatelessWidget {
       child: Column(
         children: [
           Container(
-            width: 60,
-            height: 60,
+            width: 72,
+            height: 72,
             decoration: BoxDecoration(
-              color: AppColors.primary10,
-              borderRadius: BorderRadius.circular(18),
+              gradient: LinearGradient(
+                colors: [
+                  colors.primary.withValues(alpha: 0.16),
+                  colors.secondary.withValues(alpha: 0.10),
+                ],
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+              ),
+              borderRadius: BorderRadius.circular(22),
+              border: Border.all(color: colors.primary.withValues(alpha: 0.18)),
             ),
-            child: Icon(icon, size: 30, color: AppColors.primary),
+            child: Icon(icon, size: 32, color: colors.primary),
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 16),
           Text(
             title,
             textAlign: TextAlign.center,
@@ -165,8 +188,8 @@ class CustomerEmptyState extends StatelessWidget {
             ),
           ),
           if (actionLabel != null) ...[
-            const SizedBox(height: 14),
-            TextButton(onPressed: onAction, child: Text(actionLabel!)),
+            const SizedBox(height: 18),
+            FilledButton.tonal(onPressed: onAction, child: Text(actionLabel!)),
           ],
         ],
       ),
@@ -174,18 +197,51 @@ class CustomerEmptyState extends StatelessWidget {
   }
 }
 
-class CustomerSkeleton extends StatelessWidget {
+class CustomerSkeleton extends StatefulWidget {
   const CustomerSkeleton({super.key, this.height = 88, this.radius = 18});
 
   final double height;
   final double radius;
 
   @override
-  Widget build(BuildContext context) => Container(
-    height: height,
-    decoration: BoxDecoration(
-      color: Theme.of(context).colorScheme.surfaceContainerHighest,
-      borderRadius: BorderRadius.circular(radius),
-    ),
-  );
+  State<CustomerSkeleton> createState() => _CustomerSkeletonState();
+}
+
+class _CustomerSkeletonState extends State<CustomerSkeleton>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1300),
+  )..repeat();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final base = colors.surfaceContainerHigh;
+    final highlight = colors.surfaceContainerLowest;
+    return AnimatedBuilder(
+      animation: _controller,
+      builder: (context, _) {
+        final t = _controller.value * 3 - 1;
+        return Container(
+          height: widget.height,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(widget.radius),
+            gradient: LinearGradient(
+              begin: Alignment(t - 1, -0.3),
+              end: Alignment(t + 1, 0.3),
+              colors: [base, highlight, base],
+              stops: const [0.25, 0.5, 0.75],
+            ),
+          ),
+        );
+      },
+    );
+  }
 }

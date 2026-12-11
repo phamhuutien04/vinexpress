@@ -2,6 +2,12 @@ import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_colors.dart';
 
+/// Khung chung cho các màn hình đăng nhập / đăng ký / quên mật khẩu.
+///
+/// - Màn hình rộng (>= 1000px): panel thương hiệu gradient bên trái, thẻ
+///   biểu mẫu nổi bên phải.
+/// - Màn hình hẹp: header gradient có hoạ tiết, biểu mẫu trong tấm bo tròn
+///   trượt lên phía trên header.
 class AuthPageShell extends StatelessWidget {
   const AuthPageShell({
     super.key,
@@ -20,65 +26,11 @@ class AuthPageShell extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     return Scaffold(
-      backgroundColor: const Color(0xFF123D39),
-      body: SafeArea(
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final isWide = constraints.maxWidth >= 1000;
-            if (isWide) {
-              return Row(
-                children: [
-                  const Expanded(flex: 6, child: _AuthBrandPanel()),
-                  Expanded(
-                    flex: 5,
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(24, 36, 48, 36),
-                      child: Align(
-                        alignment: Alignment.center,
-                        child: Container(
-                          width: double.infinity,
-                          constraints: BoxConstraints(
-                            maxWidth: 590,
-                            maxHeight: constraints.maxHeight - 72,
-                          ),
-                          decoration: BoxDecoration(
-                            color: colors.surface,
-                            borderRadius: BorderRadius.circular(24),
-                            border: Border.all(
-                              color: Colors.white.withValues(alpha: 0.10),
-                            ),
-                            boxShadow: [
-                              BoxShadow(
-                                color: const Color(
-                                  0xFF082F2B,
-                                ).withValues(alpha: 0.34),
-                                blurRadius: 40,
-                                offset: const Offset(0, 18),
-                              ),
-                            ],
-                          ),
-                          clipBehavior: Clip.antiAlias,
-                          child: _ScrollableForm(
-                            maxWidth: 470,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 42,
-                              vertical: 44,
-                            ),
-                            child: _FormContent(
-                              title: title,
-                              subtitle: subtitle,
-                              showBackButton: showBackButton,
-                              form: form,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              );
-            }
-
+      backgroundColor: AppColors.brandInk,
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          final isWide = constraints.maxWidth >= 1000;
+          if (!isWide) {
             return _MobileAuthLayout(
               title: title,
               subtitle: subtitle,
@@ -87,12 +39,75 @@ class AuthPageShell extends StatelessWidget {
               availableHeight: constraints.maxHeight,
               compact: constraints.maxWidth < 360,
             );
-          },
-        ),
+          }
+
+          return DecoratedBox(
+            decoration: const BoxDecoration(gradient: AppColors.brandGradient),
+            child: Stack(
+              children: [
+                const Positioned.fill(child: _BrandBackdrop()),
+                SafeArea(
+                  child: Row(
+                    children: [
+                      const Expanded(flex: 6, child: _AuthBrandPanel()),
+                      Expanded(
+                        flex: 5,
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 32, 48, 32),
+                          child: Center(
+                            child: _FadeSlideIn(
+                              child: Container(
+                                width: double.infinity,
+                                constraints: BoxConstraints(
+                                  maxWidth: 540,
+                                  maxHeight: constraints.maxHeight - 64,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: colors.surface,
+                                  borderRadius: BorderRadius.circular(28),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: Colors.black.withValues(
+                                        alpha: 0.28,
+                                      ),
+                                      blurRadius: 60,
+                                      offset: const Offset(0, 24),
+                                    ),
+                                  ],
+                                ),
+                                clipBehavior: Clip.antiAlias,
+                                child: SingleChildScrollView(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 44,
+                                    vertical: 44,
+                                  ),
+                                  child: _FormContent(
+                                    title: title,
+                                    subtitle: subtitle,
+                                    showBackButton: showBackButton,
+                                    form: form,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
       ),
     );
   }
 }
+
+// ============================================================================
+// MOBILE
+// ============================================================================
 
 class _MobileAuthLayout extends StatelessWidget {
   const _MobileAuthLayout({
@@ -114,99 +129,129 @@ class _MobileAuthLayout extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    final horizontalPadding = compact ? 16.0 : 22.0;
-    final headerHeight = showBackButton ? 232.0 : 218.0;
-    final minimumFormHeight = availableHeight > headerHeight
-        ? availableHeight - headerHeight
-        : 0.0;
+    final topInset = MediaQuery.paddingOf(context).top;
+    final horizontalPadding = compact ? 18.0 : 24.0;
+    const overlap = 28.0;
+    final headerHeight = topInset + (showBackButton ? 250.0 : 236.0);
+    final minimumFormHeight = (availableHeight - headerHeight + overlap).clamp(
+      0.0,
+      double.infinity,
+    );
 
     return ColoredBox(
-      color: const Color(0xFF123D39),
+      color: colors.surface,
       child: SingleChildScrollView(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Padding(
-              padding: EdgeInsets.fromLTRB(
-                horizontalPadding,
-                20,
-                horizontalPadding,
-                30,
+            // ---------- Header gradient ----------
+            Container(
+              decoration: const BoxDecoration(
+                gradient: AppColors.brandGradient,
               ),
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 680),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          if (showBackButton) ...[
-                            IconButton(
-                              tooltip: 'Quay lại',
-                              onPressed: () => Navigator.maybePop(context),
-                              style: IconButton.styleFrom(
-                                backgroundColor: Colors.white.withValues(
-                                  alpha: 0.1,
+              child: Stack(
+                children: [
+                  const Positioned.fill(child: _BrandBackdrop(dense: true)),
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      horizontalPadding,
+                      topInset + 16,
+                      horizontalPadding,
+                      30 + overlap,
+                    ),
+                    child: Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 600),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                if (showBackButton) ...[
+                                  _GlassIconButton(
+                                    icon: Icons.arrow_back_rounded,
+                                    tooltip: 'Quay lại',
+                                    onPressed: () =>
+                                        Navigator.maybePop(context),
+                                  ),
+                                  const SizedBox(width: 12),
+                                ],
+                                const Flexible(
+                                  child: FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    alignment: Alignment.centerLeft,
+                                    child: AuthWordmark(
+                                      onDark: true,
+                                      compact: true,
+                                    ),
+                                  ),
                                 ),
-                                foregroundColor: const Color(0xFFF2FBF9),
+                              ],
+                            ),
+                            const SizedBox(height: 34),
+                            _FadeSlideIn(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    title,
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 28,
+                                      fontWeight: FontWeight.w800,
+                                      letterSpacing: -0.8,
+                                      height: 1.15,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 10),
+                                  Text(
+                                    subtitle,
+                                    style: TextStyle(
+                                      color: Colors.white.withValues(
+                                        alpha: 0.72,
+                                      ),
+                                      fontSize: 15,
+                                      height: 1.45,
+                                    ),
+                                  ),
+                                ],
                               ),
-                              icon: const Icon(Icons.arrow_back_rounded),
                             ),
-                            const SizedBox(width: 12),
                           ],
-                          const Expanded(
-                            child: FittedBox(
-                              fit: BoxFit.scaleDown,
-                              alignment: Alignment.centerLeft,
-                              child: AuthWordmark(onDark: true, compact: true),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 30),
-                      Text(
-                        title,
-                        style: Theme.of(context).textTheme.headlineSmall
-                            ?.copyWith(
-                              color: const Color(0xFFF2FBF9),
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: -0.6,
-                              height: 1.15,
-                            ),
-                      ),
-                      const SizedBox(height: 9),
-                      Text(
-                        subtitle,
-                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                          color: const Color(0xFFB9D8D3),
-                          height: 1.42,
                         ),
                       ),
-                    ],
+                    ),
                   ),
-                ),
+                ],
               ),
             ),
-            Container(
-              constraints: BoxConstraints(minHeight: minimumFormHeight),
-              padding: EdgeInsets.fromLTRB(
-                horizontalPadding,
-                28,
-                horizontalPadding,
-                34,
-              ),
-              decoration: BoxDecoration(
-                color: colors.surface,
-                borderRadius: const BorderRadius.vertical(
-                  top: Radius.circular(28),
+
+            // ---------- Form sheet ----------
+            Transform.translate(
+              offset: const Offset(0, -overlap),
+              child: Container(
+                constraints: BoxConstraints(minHeight: minimumFormHeight),
+                padding: EdgeInsets.fromLTRB(
+                  horizontalPadding,
+                  32,
+                  horizontalPadding,
+                  32 + MediaQuery.paddingOf(context).bottom,
                 ),
-              ),
-              child: Align(
-                alignment: Alignment.topCenter,
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 560),
-                  child: form,
+                decoration: BoxDecoration(
+                  color: colors.surface,
+                  borderRadius: const BorderRadius.vertical(
+                    top: Radius.circular(30),
+                  ),
+                ),
+                child: Align(
+                  alignment: Alignment.topCenter,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 560),
+                    child: _FadeSlideIn(
+                      delay: const Duration(milliseconds: 80),
+                      child: form,
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -217,29 +262,9 @@ class _MobileAuthLayout extends StatelessWidget {
   }
 }
 
-class _ScrollableForm extends StatelessWidget {
-  const _ScrollableForm({
-    required this.maxWidth,
-    required this.padding,
-    required this.child,
-  });
-
-  final double maxWidth;
-  final EdgeInsets padding;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => SingleChildScrollView(
-    padding: padding,
-    child: Align(
-      alignment: Alignment.topCenter,
-      child: ConstrainedBox(
-        constraints: BoxConstraints(maxWidth: maxWidth),
-        child: child,
-      ),
-    ),
-  );
-}
+// ============================================================================
+// DESKTOP PIECES
+// ============================================================================
 
 class _FormContent extends StatelessWidget {
   const _FormContent({
@@ -255,44 +280,31 @@ class _FormContent extends StatelessWidget {
   final Widget form;
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      if (showBackButton)
-        Align(
-          alignment: Alignment.centerLeft,
-          child: IconButton.filledTonal(
-            tooltip: 'Quay lại',
-            onPressed: () => Navigator.maybePop(context),
-            icon: const Icon(Icons.arrow_back_rounded),
-          ),
-        ),
-      if (showBackButton) const SizedBox(height: 24),
-      _FormHeading(title: title, subtitle: subtitle),
-      const SizedBox(height: 30),
-      form,
-    ],
-  );
-}
-
-class _FormHeading extends StatelessWidget {
-  const _FormHeading({required this.title, required this.subtitle});
-
-  final String title;
-  final String subtitle;
-
-  @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (showBackButton) ...[
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: () => Navigator.maybePop(context),
+              icon: const Icon(Icons.arrow_back_rounded, size: 18),
+              label: const Text('Quay lại'),
+              style: TextButton.styleFrom(
+                foregroundColor: theme.colorScheme.onSurfaceVariant,
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+              ),
+            ),
+          ),
+          const SizedBox(height: 18),
+        ],
         Text(
           title,
-          style: theme.textTheme.headlineMedium?.copyWith(
-            fontWeight: FontWeight.w800,
-            letterSpacing: -0.7,
-            height: 1.12,
+          style: theme.textTheme.displaySmall?.copyWith(
+            fontSize: 30,
+            letterSpacing: -0.9,
           ),
         ),
         const SizedBox(height: 10),
@@ -300,9 +312,10 @@ class _FormHeading extends StatelessWidget {
           subtitle,
           style: theme.textTheme.bodyLarge?.copyWith(
             color: theme.colorScheme.onSurfaceVariant,
-            height: 1.45,
           ),
         ),
+        const SizedBox(height: 32),
+        form,
       ],
     );
   }
@@ -312,91 +325,304 @@ class _AuthBrandPanel extends StatelessWidget {
   const _AuthBrandPanel();
 
   @override
-  Widget build(BuildContext context) => ColoredBox(
-    color: const Color(0xFF123D39),
-    child: Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 48, vertical: 44),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const AuthWordmark(onDark: true),
-          const Spacer(),
-          const Text(
-            'Giao hàng rõ ràng,\ntừng chặng an tâm.',
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(56, 44, 40, 40),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const AuthWordmark(onDark: true),
+        const Spacer(),
+        const _Pill(
+          icon: Icons.bolt_rounded,
+          text: 'Nền tảng giao nhận thế hệ mới',
+        ),
+        const SizedBox(height: 22),
+        RichText(
+          text: const TextSpan(
             style: TextStyle(
-              color: Color(0xFFF2FBF9),
-              fontSize: 38,
-              height: 1.13,
-              letterSpacing: -1.1,
+              fontFamily: 'NotoSans',
+              color: Colors.white,
+              fontSize: 46,
+              height: 1.1,
+              letterSpacing: -1.6,
               fontWeight: FontWeight.w800,
             ),
+            children: [
+              TextSpan(text: 'Giao hàng rõ ràng,\n'),
+              TextSpan(
+                text: 'từng chặng an tâm.',
+                style: TextStyle(color: AppColors.primaryLight),
+              ),
+            ],
           ),
-          const SizedBox(height: 18),
-          const Text(
-            'Tạo đơn, theo dõi hành trình và quản lý thanh toán trong một ứng dụng.',
+        ),
+        const SizedBox(height: 20),
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 460),
+          child: Text(
+            'Tạo đơn, theo dõi hành trình và quản lý thanh toán trong một '
+            'ứng dụng duy nhất — dành cho khách hàng, tài xế và kho vận.',
             style: TextStyle(
-              color: Color(0xFFB9D8D3),
-              fontSize: 16,
-              height: 1.5,
+              color: Colors.white.withValues(alpha: 0.7),
+              fontSize: 16.5,
+              height: 1.55,
             ),
           ),
-          const SizedBox(height: 34),
-          const _BrandBenefit(
-            icon: Icons.route_outlined,
-            text: 'Theo dõi đơn hàng theo từng chặng',
-          ),
-          const SizedBox(height: 15),
-          const _BrandBenefit(
-            icon: Icons.verified_user_outlined,
-            text: 'Minh chứng giao nhận rõ ràng',
-          ),
-          const SizedBox(height: 15),
-          const _BrandBenefit(
-            icon: Icons.account_balance_wallet_outlined,
-            text: 'Thanh toán và đối soát thuận tiện',
-          ),
-          const Spacer(),
-          const Text(
-            'Giao nhanh, an tâm mọi hành trình',
-            style: TextStyle(color: Color(0xFF89BDB6), fontSize: 13),
-          ),
-        ],
-      ),
+        ),
+        const SizedBox(height: 36),
+        const Wrap(
+          spacing: 14,
+          runSpacing: 14,
+          children: [
+            _FeatureCard(
+              icon: Icons.route_rounded,
+              title: 'Theo dõi realtime',
+              text: 'Cập nhật từng chặng',
+            ),
+            _FeatureCard(
+              icon: Icons.verified_user_rounded,
+              title: 'Minh chứng rõ ràng',
+              text: 'Ảnh & chữ ký giao nhận',
+            ),
+            _FeatureCard(
+              icon: Icons.account_balance_wallet_rounded,
+              title: 'Thanh toán nhanh',
+              text: 'Ví & đối soát tự động',
+            ),
+          ],
+        ),
+        const Spacer(),
+        Row(
+          children: [
+            Icon(
+              Icons.shield_moon_outlined,
+              size: 16,
+              color: Colors.white.withValues(alpha: 0.5),
+            ),
+            const SizedBox(width: 8),
+            Text(
+              'Giao nhanh, an tâm mọi hành trình',
+              style: TextStyle(
+                color: Colors.white.withValues(alpha: 0.5),
+                fontSize: 13,
+              ),
+            ),
+          ],
+        ),
+      ],
     ),
   );
 }
 
-class _BrandBenefit extends StatelessWidget {
-  const _BrandBenefit({required this.icon, required this.text});
+class _FeatureCard extends StatelessWidget {
+  const _FeatureCard({
+    required this.icon,
+    required this.title,
+    required this.text,
+  });
+
+  final IconData icon;
+  final String title;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: 190,
+    padding: const EdgeInsets.all(16),
+    decoration: BoxDecoration(
+      color: Colors.white.withValues(alpha: 0.07),
+      borderRadius: BorderRadius.circular(18),
+      border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          width: 38,
+          height: 38,
+          decoration: BoxDecoration(
+            color: AppColors.primaryLight.withValues(alpha: 0.16),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Icon(icon, color: AppColors.primaryLight, size: 20),
+        ),
+        const SizedBox(height: 14),
+        Text(
+          title,
+          style: const TextStyle(
+            color: Colors.white,
+            fontWeight: FontWeight.w700,
+            fontSize: 14.5,
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          text,
+          style: TextStyle(
+            color: Colors.white.withValues(alpha: 0.6),
+            fontSize: 12.5,
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+class _Pill extends StatelessWidget {
+  const _Pill({required this.icon, required this.text});
 
   final IconData icon;
   final String text;
 
   @override
-  Widget build(BuildContext context) => Row(
-    children: [
-      Container(
-        width: 40,
-        height: 40,
-        decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: 0.08),
-          borderRadius: BorderRadius.circular(13),
-        ),
-        child: Icon(icon, color: const Color(0xFF72D7CA), size: 21),
-      ),
-      const SizedBox(width: 13),
-      Expanded(
-        child: Text(
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.fromLTRB(10, 6, 14, 6),
+    decoration: BoxDecoration(
+      color: Colors.white.withValues(alpha: 0.08),
+      borderRadius: BorderRadius.circular(999),
+      border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
+    ),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 16, color: AppColors.accent),
+        const SizedBox(width: 6),
+        Text(
           text,
-          style: const TextStyle(
-            color: Color(0xFFE0F1EE),
+          style: TextStyle(
+            color: Colors.white.withValues(alpha: 0.88),
+            fontSize: 13,
             fontWeight: FontWeight.w600,
           ),
         ),
-      ),
-    ],
+      ],
+    ),
   );
 }
+
+// ============================================================================
+// SHARED DECORATION
+// ============================================================================
+
+/// Hoạ tiết nền: các vòng tròn phát sáng mờ và lưới chấm nhẹ.
+class _BrandBackdrop extends StatelessWidget {
+  const _BrandBackdrop({this.dense = false});
+
+  final bool dense;
+
+  @override
+  Widget build(BuildContext context) => IgnorePointer(
+    child: ClipRect(
+      child: CustomPaint(painter: _BackdropPainter(dense: dense)),
+    ),
+  );
+}
+
+class _BackdropPainter extends CustomPainter {
+  _BackdropPainter({required this.dense});
+
+  final bool dense;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    void glow(Offset center, double radius, Color color) {
+      final paint = Paint()
+        ..shader = RadialGradient(
+          colors: [color, color.withValues(alpha: 0)],
+        ).createShader(Rect.fromCircle(center: center, radius: radius));
+      canvas.drawCircle(center, radius, paint);
+    }
+
+    glow(
+      Offset(size.width * 0.92, size.height * (dense ? 0.05 : 0.1)),
+      size.shortestSide * (dense ? 0.9 : 0.55),
+      const Color(0xFF2DD4BF).withValues(alpha: 0.30),
+    );
+    glow(
+      Offset(size.width * 0.05, size.height * 0.95),
+      size.shortestSide * (dense ? 0.7 : 0.5),
+      const Color(0xFF0891B2).withValues(alpha: 0.28),
+    );
+
+    // Vòng tròn đồng tâm mảnh, gợi hình "hành trình".
+    final ring = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1
+      ..color = Colors.white.withValues(alpha: 0.06);
+    final ringCenter = Offset(size.width * 0.95, size.height * 0.02);
+    for (var i = 1; i <= 5; i++) {
+      canvas.drawCircle(ringCenter, i * (dense ? 46.0 : 90.0), ring);
+    }
+
+    // Lưới chấm.
+    final dot = Paint()..color = Colors.white.withValues(alpha: 0.05);
+    const gap = 26.0;
+    for (var x = gap / 2; x < size.width; x += gap) {
+      for (var y = gap / 2; y < size.height; y += gap) {
+        canvas.drawCircle(Offset(x, y), 1, dot);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _BackdropPainter oldDelegate) =>
+      oldDelegate.dense != dense;
+}
+
+class _GlassIconButton extends StatelessWidget {
+  const _GlassIconButton({
+    required this.icon,
+    required this.tooltip,
+    required this.onPressed,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+    tooltip: tooltip,
+    onPressed: onPressed,
+    style: IconButton.styleFrom(
+      backgroundColor: Colors.white.withValues(alpha: 0.12),
+      foregroundColor: Colors.white,
+      side: BorderSide(color: Colors.white.withValues(alpha: 0.16)),
+    ),
+    icon: Icon(icon),
+  );
+}
+
+/// Hiệu ứng xuất hiện nhẹ: mờ dần + trượt lên.
+class _FadeSlideIn extends StatelessWidget {
+  const _FadeSlideIn({required this.child, this.delay = Duration.zero});
+
+  final Widget child;
+  final Duration delay;
+
+  @override
+  Widget build(BuildContext context) {
+    final total = const Duration(milliseconds: 520) + delay;
+    final start = delay.inMilliseconds / total.inMilliseconds;
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: total,
+      curve: Interval(start, 1, curve: Curves.easeOutCubic),
+      builder: (context, t, child) => Opacity(
+        opacity: t,
+        child: Transform.translate(
+          offset: Offset(0, (1 - t) * 18),
+          child: child,
+        ),
+      ),
+      child: child,
+    );
+  }
+}
+
+// ============================================================================
+// PUBLIC COMPONENTS
+// ============================================================================
 
 class AuthWordmark extends StatelessWidget {
   const AuthWordmark({super.key, this.onDark = false, this.compact = false});
@@ -405,36 +631,62 @@ class AuthWordmark extends StatelessWidget {
   final bool compact;
 
   @override
-  Widget build(BuildContext context) => Row(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      Container(
-        width: compact ? 42 : 48,
-        height: compact ? 42 : 48,
-        decoration: BoxDecoration(
-          color: AppColors.primary,
-          borderRadius: BorderRadius.circular(compact ? 13 : 15),
+  Widget build(BuildContext context) {
+    final size = compact ? 40.0 : 46.0;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: size,
+          height: size,
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(
+              colors: [Color(0xFF2DD4BF), Color(0xFF0891B2)],
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+            ),
+            borderRadius: BorderRadius.circular(size * 0.32),
+            boxShadow: [
+              BoxShadow(
+                color: const Color(0xFF2DD4BF).withValues(alpha: 0.35),
+                blurRadius: 18,
+                offset: const Offset(0, 6),
+              ),
+            ],
+          ),
+          child: Icon(
+            Icons.local_shipping_rounded,
+            color: Colors.white,
+            size: size * 0.52,
+          ),
         ),
-        child: const Icon(
-          Icons.local_shipping_rounded,
-          color: Colors.white,
-          size: 25,
+        const SizedBox(width: 12),
+        Text.rich(
+          TextSpan(
+            children: [
+              const TextSpan(text: 'Vin'),
+              TextSpan(
+                text: 'Express',
+                style: TextStyle(
+                  color: onDark
+                      ? AppColors.primaryLight
+                      : Theme.of(context).colorScheme.primary,
+                ),
+              ),
+            ],
+          ),
+          style: TextStyle(
+            color: onDark
+                ? Colors.white
+                : Theme.of(context).colorScheme.onSurface,
+            fontSize: compact ? 22 : 25,
+            fontWeight: FontWeight.w800,
+            letterSpacing: -0.7,
+          ),
         ),
-      ),
-      const SizedBox(width: 12),
-      Text(
-        'VinExpress',
-        style: TextStyle(
-          color: onDark
-              ? const Color(0xFFF2FBF9)
-              : Theme.of(context).colorScheme.onSurface,
-          fontSize: compact ? 23 : 25,
-          fontWeight: FontWeight.w800,
-          letterSpacing: -0.7,
-        ),
-      ),
-    ],
-  );
+      ],
+    );
+  }
 }
 
 class AuthField extends StatelessWidget {
@@ -469,20 +721,15 @@ class AuthField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final fieldFill = dark
-        ? colors.surfaceContainerHighest
-        : const Color(0xFFF5F9F8);
-    final fieldBorder = dark ? colors.outlineVariant : const Color(0xFFC6D8D4);
+    final theme = Theme.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
           label,
-          style: Theme.of(
-            context,
-          ).textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w700),
+          style: theme.textTheme.labelLarge?.copyWith(
+            fontWeight: FontWeight.w700,
+          ),
         ),
         const SizedBox(height: 8),
         TextFormField(
@@ -494,41 +741,19 @@ class AuthField extends StatelessWidget {
           obscureText: obscureText,
           maxLines: obscureText ? 1 : maxLines,
           autofillHints: autofillHints,
+          style: theme.textTheme.bodyLarge?.copyWith(
+            fontWeight: FontWeight.w500,
+          ),
           decoration: InputDecoration(
             hintText: hint,
-            hintStyle: TextStyle(
-              color: dark ? colors.onSurfaceVariant : const Color(0xFF5F706C),
+            prefixIcon: Padding(
+              padding: const EdgeInsets.only(left: 4),
+              child: Icon(icon, size: 21),
             ),
-            prefixIcon: Icon(icon),
             suffixIcon: suffixIcon,
-            filled: true,
-            fillColor: fieldFill,
             contentPadding: const EdgeInsets.symmetric(
               horizontal: 16,
               vertical: 17,
-            ),
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(14),
-              borderSide: BorderSide(color: fieldBorder),
-            ),
-            enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(14),
-              borderSide: BorderSide(color: fieldBorder),
-            ),
-            focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(14),
-              borderSide: const BorderSide(
-                color: AppColors.primary,
-                width: 1.6,
-              ),
-            ),
-            errorBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(14),
-              borderSide: const BorderSide(color: AppColors.error),
-            ),
-            focusedErrorBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(14),
-              borderSide: const BorderSide(color: AppColors.error, width: 1.6),
             ),
           ),
         ),
@@ -552,41 +777,72 @@ class AuthPrimaryButton extends StatelessWidget {
   final IconData icon;
 
   @override
-  Widget build(BuildContext context) => SizedBox(
-    width: double.infinity,
-    height: 54,
-    child: FilledButton(
-      onPressed: loading ? null : onPressed,
-      style: FilledButton.styleFrom(
-        backgroundColor: AppColors.primary,
-        foregroundColor: const Color(0xFF082F2B),
-        disabledBackgroundColor: AppColors.primary.withValues(alpha: 0.5),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-      ),
-      child: loading
-          ? const SizedBox(
-              width: 22,
-              height: 22,
-              child: CircularProgressIndicator(
-                strokeWidth: 2.3,
-                color: Color(0xFF082F2B),
-              ),
-            )
-          : Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  label,
-                  maxLines: 1,
-                  style: const TextStyle(fontWeight: FontWeight.w800),
+  Widget build(BuildContext context) {
+    final enabled = !loading && onPressed != null;
+    return AnimatedOpacity(
+      duration: const Duration(milliseconds: 200),
+      opacity: enabled || loading ? 1 : 0.55,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: AppColors.primaryGradient,
+          borderRadius: BorderRadius.circular(14),
+          boxShadow: enabled
+              ? [
+                  BoxShadow(
+                    color: AppColors.primary.withValues(alpha: 0.35),
+                    blurRadius: 20,
+                    offset: const Offset(0, 8),
+                  ),
+                ]
+              : null,
+        ),
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            onTap: enabled ? onPressed : null,
+            borderRadius: BorderRadius.circular(14),
+            child: SizedBox(
+              width: double.infinity,
+              height: 54,
+              child: Center(
+                child: AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 200),
+                  child: loading
+                      ? const SizedBox(
+                          key: ValueKey('loading'),
+                          width: 22,
+                          height: 22,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2.4,
+                            color: Colors.white,
+                          ),
+                        )
+                      : Row(
+                          key: const ValueKey('label'),
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              label,
+                              maxLines: 1,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 15.5,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: 0.1,
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Icon(icon, size: 20, color: Colors.white),
+                          ],
+                        ),
                 ),
-                const SizedBox(width: 10),
-                Icon(icon, size: 20),
-              ],
+              ),
             ),
-    ),
-  );
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class AuthInfoStrip extends StatelessWidget {
@@ -599,20 +855,32 @@ class AuthInfoStrip extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     return Container(
-      padding: const EdgeInsets.all(13),
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: AppColors.primary.withValues(alpha: 0.08),
+        color: colors.primaryContainer.withValues(alpha: 0.45),
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.primary.withValues(alpha: 0.18)),
+        border: Border.all(color: colors.primary.withValues(alpha: 0.2)),
       ),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, color: AppColors.primary),
-          const SizedBox(width: 11),
+          Container(
+            width: 30,
+            height: 30,
+            decoration: BoxDecoration(
+              color: colors.primary.withValues(alpha: 0.14),
+              borderRadius: BorderRadius.circular(9),
+            ),
+            child: Icon(icon, size: 17, color: colors.primary),
+          ),
+          const SizedBox(width: 12),
           Expanded(
-            child: Text(
-              text,
-              style: TextStyle(color: colors.onSurfaceVariant, height: 1.35),
+            child: Padding(
+              padding: const EdgeInsets.only(top: 5),
+              child: Text(
+                text,
+                style: TextStyle(color: colors.onSurfaceVariant, height: 1.4),
+              ),
             ),
           ),
         ],
