@@ -9,17 +9,17 @@ abstract final class AdminUi {
   static const double cardRadius = 20;
   static const double controlRadius = 13;
 
-  static const Color sidebarTop = Color(0xFF0A1F22);
-  static const Color sidebarBottom = Color(0xFF102E33);
-  static const Color emerald = Color(0xFF00BFA5);
-  static const Color cyan = Color(0xFF26C6DA);
+  static const Color sidebarTop = Color(0xFF1A1640);
+  static const Color sidebarBottom = Color(0xFF241E5C);
+  static const Color emerald = Color(0xFF5B4FE9);
+  static const Color cyan = Color(0xFF7C8CFF);
   static const Color indigo = Color(0xFF6366F1);
   static const Color amber = Color(0xFFF59E0B);
   static const Color coral = Color(0xFFEF4444);
   static const Color blue = Color(0xFF0EA5E9);
 
   static const LinearGradient heroGradient = LinearGradient(
-    colors: [Color(0xFF092226), Color(0xFF0D3A3E), Color(0xFF0F5E5B)],
+    colors: [Color(0xFF171338), Color(0xFF231C5A), Color(0xFF3A2FA8)],
     stops: [0.0, 0.55, 1.0],
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,

@@ -1,75 +1,75 @@
 import 'package:flutter/material.dart';
 
-/// Bảng màu VinExpress.
+/// Bảng màu VinExpress – phong cách "Cubox" (xem docs/DESIGN_PROMPT.md).
 ///
-/// Teal đậm làm màu chủ đạo (đủ tương phản với chữ trắng), cyan cho gradient
-/// và hổ phách làm màu nhấn. Màu trung tính dùng thang "slate" hơi ngả xanh
-/// để giao diện sạch và hiện đại hơn xám thuần.
+/// Tím‑xanh (indigo violet) là màu chủ đạo, vàng cam là màu nhấn cho kiện
+/// hàng và huy hiệu. Nền dùng xám lavender rất nhạt để thẻ trắng nổi lên.
 class AppColors {
   AppColors._();
 
   // === BRAND ===
 
-  /// Teal chủ đạo – nút chính, liên kết, trạng thái đang chọn.
-  static const Color primary = Color(0xFF0D9488);
+  /// Tím chủ đạo – nút chính, liên kết, trạng thái đang chọn.
+  static const Color primary = Color(0xFF5B4FE9);
 
-  /// Teal đậm – nền thương hiệu, hover/pressed.
-  static const Color primaryDark = Color(0xFF0F5F58);
+  /// Tím đậm – header, pressed.
+  static const Color primaryDark = Color(0xFF3F33C7);
 
-  /// Teal rất đậm – nền hero / panel thương hiệu.
-  static const Color brandInk = Color(0xFF062925);
+  /// Tím rất đậm – nền thương hiệu tối.
+  static const Color brandInk = Color(0xFF1E1A4D);
 
-  /// Teal sáng – dùng trên nền tối.
-  static const Color primaryLight = Color(0xFF5EEAD4);
+  /// Tím sáng – dùng trên nền tối.
+  static const Color primaryLight = Color(0xFFB4AEFF);
 
-  /// Cyan phụ – gradient và điểm nhấn.
-  static const Color secondary = Color(0xFF0891B2);
+  /// Nền nhạt của primary (chip chọn, icon tròn).
+  static const Color primarySoft = Color(0xFFECEBFF);
 
-  /// Hổ phách – màu nhấn (huy hiệu, khuyến mãi, cảnh báo nhẹ).
-  static const Color accent = Color(0xFFF59E0B);
+  /// Xanh dừa nhạt – màu phụ.
+  static const Color secondary = Color(0xFF6D7CFF);
 
-  // === GRADIENTS ===
+  /// Vàng cam – kiện hàng, huy hiệu, điểm nhấn.
+  static const Color accent = Color(0xFFFFB020);
+
+  // === GRADIENTS (giữ cho tương thích; chỉ chuyển nhẹ trong cùng tông) ===
 
   static const LinearGradient primaryGradient = LinearGradient(
-    colors: [Color(0xFF0D9488), Color(0xFF0891B2)],
+    colors: [Color(0xFF5B4FE9), Color(0xFF6D7CFF)],
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
   );
 
-  /// Gradient nền thương hiệu cho màn hình đăng nhập, hero, header.
   static const LinearGradient brandGradient = LinearGradient(
-    colors: [Color(0xFF042F2C), Color(0xFF0B4D47), Color(0xFF0E6B63)],
-    stops: [0, 0.55, 1],
+    colors: [Color(0xFF4A3FD6), Color(0xFF5B4FE9)],
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
   );
 
   static const LinearGradient accentGradient = LinearGradient(
-    colors: [Color(0xFFFB923C), Color(0xFFF59E0B)],
+    colors: [Color(0xFFFF9F1C), Color(0xFFFFB020)],
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
   );
 
-  // === NEUTRALS (slate) ===
+  // === NEUTRALS ===
 
   static const Color white = Color(0xFFFFFFFF);
   static const Color black = Color(0xFF000000);
 
-  static const Color textPrimary = Color(0xFF0F172A);
-  static const Color textSecondary = Color(0xFF64748B);
-  static const Color textDisabled = Color(0xFFCBD5E1);
+  static const Color textPrimary = Color(0xFF16142E);
+  static const Color textSecondary = Color(0xFF6B6985);
+  static const Color textDisabled = Color(0xFFC9C7DB);
 
-  /// Nền trang (sáng).
-  static const Color background = Color(0xFFF6F8FA);
+  /// Nền trang (sáng) – xám lavender.
+  static const Color background = Color(0xFFF4F4FB);
 
-  /// Đường viền / divider (sáng).
-  static const Color border = Color(0xFFE2E8F0);
+  /// Viền / divider (sáng).
+  static const Color border = Color(0xFFE6E5F2);
 
-  // Bề mặt cho dark mode
-  static const Color darkBackground = Color(0xFF0B1120);
-  static const Color darkSurface = Color(0xFF111827);
-  static const Color darkSurfaceHigh = Color(0xFF1B2433);
-  static const Color darkBorder = Color(0xFF263244);
+  // Dark mode
+  static const Color darkBackground = Color(0xFF0F0E1A);
+  static const Color darkSurface = Color(0xFF17162A);
+  static const Color darkSurfaceHigh = Color(0xFF211F38);
+  static const Color darkBorder = Color(0xFF2E2B4A);
 
   // === SEMANTIC ===
 
@@ -80,22 +80,17 @@ class AppColors {
 
   // === SHADOWS ===
 
-  static Color get primaryShadow => primary.withValues(alpha: 0.28);
-  static Color get secondaryShadow => secondary.withValues(alpha: 0.28);
+  static Color get primaryShadow => primary.withValues(alpha: 0.25);
+  static Color get secondaryShadow => secondary.withValues(alpha: 0.25);
   static Color get defaultShadow =>
-      const Color(0xFF0F172A).withValues(alpha: 0.08);
+      const Color(0xFF16142E).withValues(alpha: 0.08);
 
-  /// Đổ bóng mềm nhiều lớp cho thẻ nổi.
+  /// Bóng rất nhẹ cho thẻ trắng.
   static List<BoxShadow> softShadow({double strength = 1}) => [
     BoxShadow(
-      color: const Color(0xFF0F172A).withValues(alpha: 0.04 * strength),
-      blurRadius: 2,
-      offset: const Offset(0, 1),
-    ),
-    BoxShadow(
-      color: const Color(0xFF0F172A).withValues(alpha: 0.06 * strength),
-      blurRadius: 24,
-      offset: const Offset(0, 10),
+      color: const Color(0xFF2A2463).withValues(alpha: 0.05 * strength),
+      blurRadius: 16,
+      offset: const Offset(0, 6),
     ),
   ];
 

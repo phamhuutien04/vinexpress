@@ -2042,7 +2042,7 @@ class _OverviewHero extends StatelessWidget {
                                   width: 7,
                                   height: 7,
                                   decoration: const BoxDecoration(
-                                    color: Color(0xFF64FFDA),
+                                    color: Color(0xFFB4AEFF),
                                     shape: BoxShape.circle,
                                   ),
                                 ),
@@ -2073,7 +2073,7 @@ class _OverviewHero extends StatelessWidget {
                             child: Text(
                               dateText,
                               style: const TextStyle(
-                                color: Color(0xFFCDE7E5),
+                                color: Color(0xFFD9D6F7),
                                 fontSize: 11.5,
                                 fontWeight: FontWeight.w600,
                               ),
@@ -2156,7 +2156,7 @@ class _OverviewHero extends StatelessWidget {
                               ),
                               child: const Icon(
                                 Icons.payments_rounded,
-                                color: Color(0xFF64FFDA),
+                                color: Color(0xFFB4AEFF),
                                 size: 18,
                               ),
                             ),
@@ -2164,7 +2164,7 @@ class _OverviewHero extends StatelessWidget {
                             const Text(
                               'Doanh thu đã giao',
                               style: TextStyle(
-                                color: Color(0xFFCDE7E5),
+                                color: Color(0xFFD9D6F7),
                                 fontSize: 12.5,
                                 fontWeight: FontWeight.w600,
                               ),
@@ -2260,7 +2260,7 @@ class _HeroQuickChip extends StatelessWidget {
           Icon(
             icon,
             size: 14.5,
-            color: highlight ? const Color(0xFFFFD54F) : const Color(0xFF64FFDA),
+            color: highlight ? const Color(0xFFFFD54F) : const Color(0xFFB4AEFF),
           ),
           const SizedBox(width: 6),
           Text(
@@ -3496,7 +3496,7 @@ class _OrderListState extends State<_OrderList> {
                               headingRowColor: WidgetStatePropertyAll(
                                 isDark
                                     ? const Color(0xFF1E293B)
-                                    : const Color(0xFFEAF7F5),
+                                    : const Color(0xFFEEEDFF),
                               ),
                               headingTextStyle: TextStyle(
                                 color: isDark
@@ -4074,7 +4074,7 @@ Color _orderStatusColor(String status) => switch (status) {
   'DA_LAY_HANG' ||
   'DA_XEP_HANG' => AppColors.warning,
   'DEN_KHO_TRUNG_CHUYEN' || 'DEN_KHO_DICH' => const Color(0xFF7165D8),
-  _ => const Color(0xFF6B7A7B),
+  _ => const Color(0xFF6E6B86),
 };
 
 String _orderStatusLabel(String status) => switch (status) {
@@ -4348,7 +4348,7 @@ class _WalletRequestListState extends State<_WalletRequestList> {
                             ),
                             child: const Icon(
                               Icons.price_check_rounded,
-                              color: Color(0xFF64FFDA),
+                              color: Color(0xFFB4AEFF),
                               size: 26,
                             ),
                           ),
@@ -4693,7 +4693,7 @@ void _showWithdrawalQr(BuildContext context, Map<String, dynamic> request) {
             const Text(
               'Sau khi chuyển khoản thành công, quay lại yêu cầu này và bấm Duyệt.',
               textAlign: TextAlign.center,
-              style: TextStyle(color: Color(0xFF6B7A7B), fontSize: 12),
+              style: TextStyle(color: Color(0xFF6E6B86), fontSize: 12),
             ),
           ],
         ),
@@ -5045,7 +5045,7 @@ class _AdminWarehouseStatsDialogState
                     ),
                     child: const Icon(
                       Icons.warehouse_rounded,
-                      color: Color(0xFF64FFDA),
+                      color: Color(0xFFB4AEFF),
                       size: 24,
                     ),
                   ),

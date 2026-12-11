@@ -560,7 +560,7 @@ class _StatusCommandCard extends StatelessWidget {
                               height: 8,
                               decoration: BoxDecoration(
                                 color: receiving
-                                    ? const Color(0xFF69F0AE)
+                                    ? const Color(0xFFC4BFFF)
                                     : Colors.white60,
                                 shape: BoxShape.circle,
                               ),
@@ -626,7 +626,7 @@ class _StatusCommandCard extends StatelessWidget {
                       child: Switch.adaptive(
                         value: receiving,
                         activeThumbColor: Colors.white,
-                        activeTrackColor: const Color(0xFF69F0AE).withValues(
+                        activeTrackColor: const Color(0xFFC4BFFF).withValues(
                           alpha: 0.65,
                         ),
                         inactiveThumbColor: Colors.white70,
@@ -739,7 +739,7 @@ class _StatusCommandCard extends StatelessWidget {
                     style: FilledButton.styleFrom(
                       backgroundColor: Colors.white,
                       foregroundColor: receiving
-                          ? const Color(0xFF00796B)
+                          ? const Color(0xFF4A3FD6)
                           : const Color(0xFF37474F),
                       disabledBackgroundColor: Colors.white70,
                       padding: const EdgeInsets.symmetric(
@@ -756,7 +756,7 @@ class _StatusCommandCard extends StatelessWidget {
                             child: CircularProgressIndicator(
                               strokeWidth: 2,
                               color: receiving
-                                  ? const Color(0xFF00796B)
+                                  ? const Color(0xFF4A3FD6)
                                   : const Color(0xFF37474F),
                             ),
                           )

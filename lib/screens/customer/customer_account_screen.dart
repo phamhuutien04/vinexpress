@@ -287,7 +287,7 @@ class _ProfileHeader extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(22),
       decoration: BoxDecoration(
-        color: const Color(0xFF143B38),
+        color: const Color(0xFF2A2366),
         borderRadius: BorderRadius.circular(24),
       ),
       child: Row(
@@ -315,7 +315,7 @@ class _ProfileHeader extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
-                    color: Color(0xFFF4FAF9),
+                    color: Color(0xFFF5F5FF),
                     fontSize: 21,
                     fontWeight: FontWeight.w800,
                   ),
@@ -326,7 +326,7 @@ class _ProfileHeader extends StatelessWidget {
                     secondary,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(color: Color(0xFFD3E5E2)),
+                    style: const TextStyle(color: Color(0xFFDCDAF7)),
                   ),
                 ],
                 if (email.isNotEmpty && email != secondary) ...[
@@ -335,7 +335,7 @@ class _ProfileHeader extends StatelessWidget {
                     email,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(color: Color(0xFF9EDBD3)),
+                    style: const TextStyle(color: Color(0xFFBDB7F5)),
                   ),
                 ],
               ],

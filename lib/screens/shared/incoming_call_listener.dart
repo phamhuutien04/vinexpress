@@ -91,7 +91,7 @@ class _IncomingCallListenerState extends State<IncomingCallListener> {
                 child: Row(
                   children: [
                     const CircleAvatar(
-                      backgroundColor: Color(0xFF00BFA5),
+                      backgroundColor: Color(0xFF5B4FE9),
                       child: Icon(Icons.call, color: Colors.white),
                     ),
                     const SizedBox(width: 12),

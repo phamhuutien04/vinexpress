@@ -155,10 +155,10 @@ class CustomerEmptyState extends StatelessWidget {
             width: 56,
             height: 56,
             decoration: BoxDecoration(
-              color: colors.surfaceContainer,
+              color: colors.primaryContainer,
               shape: BoxShape.circle,
             ),
-            child: Icon(icon, size: 26, color: colors.onSurfaceVariant),
+            child: Icon(icon, size: 26, color: colors.primary),
           ),
           const SizedBox(height: 16),
           Text(

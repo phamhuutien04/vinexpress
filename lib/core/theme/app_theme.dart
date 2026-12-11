@@ -7,13 +7,13 @@ import '../constants/app_colors.dart';
 ///
 /// Cả hai chế độ dùng chung một hàm dựng [_build] để mọi component
 /// (nút, ô nhập, thẻ, hộp thoại, thanh điều hướng...) có cùng ngôn ngữ thiết
-/// kế: bo góc mềm, viền mảnh, ít đổ bóng, chữ đậm rõ ràng.
+/// kế Cubox: bo góc lớn, thẻ trắng nổi nhẹ, tím chủ đạo (docs/DESIGN_PROMPT.md).
 class AppTheme {
   AppTheme._();
 
-  static const double radiusSm = 8;
-  static const double radiusMd = 10;
-  static const double radiusLg = 14;
+  static const double radiusSm = 10;
+  static const double radiusMd = 14;
+  static const double radiusLg = 20;
   static const double radiusXl = 28;
 
   static ThemeData get lightTheme => _build(_lightScheme);
@@ -25,16 +25,16 @@ class AppTheme {
     brightness: Brightness.light,
     primary: AppColors.primary,
     onPrimary: Colors.white,
-    primaryContainer: Color(0xFFCCFBF1),
-    onPrimaryContainer: Color(0xFF053B36),
+    primaryContainer: AppColors.primarySoft,
+    onPrimaryContainer: Color(0xFF2A2190),
     secondary: AppColors.secondary,
     onSecondary: Colors.white,
-    secondaryContainer: Color(0xFFCFFAFE),
-    onSecondaryContainer: Color(0xFF083344),
+    secondaryContainer: Color(0xFFE3E7FF),
+    onSecondaryContainer: Color(0xFF232C7A),
     tertiary: AppColors.accent,
     onTertiary: Color(0xFF3B2300),
-    tertiaryContainer: Color(0xFFFEF3C7),
-    onTertiaryContainer: Color(0xFF451A03),
+    tertiaryContainer: Color(0xFFFFF1D6),
+    onTertiaryContainer: Color(0xFF5A3600),
     error: AppColors.error,
     onError: Colors.white,
     errorContainer: Color(0xFFFEE2E2),
@@ -42,57 +42,57 @@ class AppTheme {
     surface: Colors.white,
     onSurface: AppColors.textPrimary,
     onSurfaceVariant: AppColors.textSecondary,
-    surfaceDim: Color(0xFFE5EAF0),
+    surfaceDim: Color(0xFFE4E3F0),
     surfaceBright: Colors.white,
     surfaceContainerLowest: Colors.white,
-    surfaceContainerLow: Color(0xFFF8FAFC),
-    surfaceContainer: Color(0xFFF1F5F9),
-    surfaceContainerHigh: Color(0xFFEAEFF4),
-    surfaceContainerHighest: Color(0xFFE2E8F0),
-    outline: Color(0xFFCBD5E1),
+    surfaceContainerLow: Color(0xFFF8F8FD),
+    surfaceContainer: Color(0xFFF1F0FA),
+    surfaceContainerHigh: Color(0xFFEBEAF6),
+    surfaceContainerHighest: Color(0xFFE4E3F1),
+    outline: Color(0xFFCDCBE0),
     outlineVariant: AppColors.border,
-    shadow: Color(0xFF0F172A),
-    scrim: Color(0xFF020617),
-    inverseSurface: Color(0xFF1E293B),
-    onInverseSurface: Color(0xFFF1F5F9),
+    shadow: Color(0xFF16142E),
+    scrim: Color(0xFF0B0A18),
+    inverseSurface: Color(0xFF26233F),
+    onInverseSurface: Color(0xFFF3F2FB),
     inversePrimary: AppColors.primaryLight,
     surfaceTint: Colors.transparent,
   );
 
   static const ColorScheme _darkScheme = ColorScheme(
     brightness: Brightness.dark,
-    primary: Color(0xFF2DD4BF),
-    onPrimary: Color(0xFF042F2C),
-    primaryContainer: Color(0xFF115E59),
-    onPrimaryContainer: Color(0xFFCCFBF1),
-    secondary: Color(0xFF22D3EE),
-    onSecondary: Color(0xFF083344),
-    secondaryContainer: Color(0xFF155E75),
-    onSecondaryContainer: Color(0xFFCFFAFE),
-    tertiary: Color(0xFFFBBF24),
+    primary: Color(0xFF9B93FF),
+    onPrimary: Color(0xFF1E1A4D),
+    primaryContainer: Color(0xFF2E2878),
+    onPrimaryContainer: Color(0xFFE4E2FF),
+    secondary: Color(0xFF9CA8FF),
+    onSecondary: Color(0xFF1B2266),
+    secondaryContainer: Color(0xFF2B3480),
+    onSecondaryContainer: Color(0xFFE3E7FF),
+    tertiary: Color(0xFFFFC94D),
     onTertiary: Color(0xFF3B2300),
-    tertiaryContainer: Color(0xFF78350F),
-    onTertiaryContainer: Color(0xFFFEF3C7),
+    tertiaryContainer: Color(0xFF6B4300),
+    onTertiaryContainer: Color(0xFFFFF1D6),
     error: Color(0xFFF87171),
     onError: Color(0xFF450A0A),
     errorContainer: Color(0xFF7F1D1D),
     onErrorContainer: Color(0xFFFEE2E2),
     surface: AppColors.darkSurface,
-    onSurface: Color(0xFFF1F5F9),
-    onSurfaceVariant: Color(0xFF94A3B8),
+    onSurface: Color(0xFFF3F2FB),
+    onSurfaceVariant: Color(0xFFA6A3C2),
     surfaceDim: AppColors.darkBackground,
-    surfaceBright: Color(0xFF243044),
+    surfaceBright: Color(0xFF2B2948),
     surfaceContainerLowest: AppColors.darkBackground,
-    surfaceContainerLow: Color(0xFF151D2B),
-    surfaceContainer: Color(0xFF182131),
+    surfaceContainerLow: Color(0xFF14132A),
+    surfaceContainer: Color(0xFF1B1A31),
     surfaceContainerHigh: AppColors.darkSurfaceHigh,
-    surfaceContainerHighest: Color(0xFF222C3D),
-    outline: Color(0xFF3A4659),
+    surfaceContainerHighest: Color(0xFF282643),
+    outline: Color(0xFF433F66),
     outlineVariant: AppColors.darkBorder,
     shadow: Colors.black,
     scrim: Colors.black,
-    inverseSurface: Color(0xFFE2E8F0),
-    onInverseSurface: Color(0xFF0F172A),
+    inverseSurface: Color(0xFFE6E5F2),
+    onInverseSurface: Color(0xFF16142E),
     inversePrimary: AppColors.primary,
     surfaceTint: Colors.transparent,
   );
@@ -308,7 +308,7 @@ class AppTheme {
       // ---------- Buttons ----------
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
-          minimumSize: const Size(64, 48),
+          minimumSize: const Size(64, 52),
           padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
           shape: controlShape,
           textStyle: textTheme.labelLarge?.copyWith(
@@ -323,7 +323,7 @@ class AppTheme {
               backgroundColor: scheme.primary,
               foregroundColor: scheme.onPrimary,
               surfaceTintColor: Colors.transparent,
-              minimumSize: const Size(64, 48),
+              minimumSize: const Size(64, 52),
               padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
               elevation: 0,
               shadowColor: scheme.primary.withValues(alpha: 0.35),
@@ -340,7 +340,7 @@ class AppTheme {
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
           foregroundColor: scheme.onSurface,
-          minimumSize: const Size(64, 48),
+          minimumSize: const Size(64, 52),
           padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
           shape: controlShape,
           side: BorderSide(color: scheme.outline),

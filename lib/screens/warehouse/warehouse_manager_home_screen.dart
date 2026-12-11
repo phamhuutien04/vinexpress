@@ -4556,7 +4556,7 @@ class _Account extends StatelessWidget {
                                     width: 16,
                                     height: 16,
                                     decoration: BoxDecoration(
-                                      color: const Color(0xFF69F0AE),
+                                      color: const Color(0xFFC4BFFF),
                                       shape: BoxShape.circle,
                                       border: Border.all(
                                         color: AppColors.primary,

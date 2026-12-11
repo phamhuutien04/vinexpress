@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 
-/// Khung chung cho các màn hình đăng nhập / đăng ký.
+import '../../../core/constants/app_colors.dart';
+import '../../../widgets/cubox_ui.dart';
+
+/// Khung chung cho các màn hình đăng nhập / đăng ký (phong cách Cubox).
 ///
-/// - Màn hình rộng (>= 1000px): ảnh giao hàng bên trái, biểu mẫu bên phải.
-/// - Màn hình hẹp: logo + tiêu đề phía trên, biểu mẫu bên dưới.
+/// - Màn hình hẹp: header tím bo đáy có minh hoạ kiện hàng, form trắng bên dưới.
+/// - Màn hình rộng (>= 1000px): panel tím có minh hoạ bên trái, form bên phải.
 class AuthPageShell extends StatelessWidget {
   const AuthPageShell({
     super.key,
@@ -25,31 +28,42 @@ class AuthPageShell extends StatelessWidget {
       backgroundColor: colors.surface,
       body: LayoutBuilder(
         builder: (context, constraints) {
-          final content = _FormContent(
-            title: title,
-            subtitle: subtitle,
-            showBackButton: showBackButton,
-            form: form,
-          );
-
           if (constraints.maxWidth < 1000) {
             final horizontal = constraints.maxWidth < 360 ? 18.0 : 24.0;
-            return SafeArea(
-              child: SingleChildScrollView(
-                padding: EdgeInsets.fromLTRB(horizontal, 20, horizontal, 32),
-                child: Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 480),
-                    child: content,
+            return SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  BrandHeader(
+                    padding: EdgeInsets.fromLTRB(horizontal, 12, 12, 28),
+                    child: _MobileHeader(
+                      title: title,
+                      subtitle: subtitle,
+                      showBackButton: showBackButton,
+                    ),
                   ),
-                ),
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      horizontal,
+                      28,
+                      horizontal,
+                      32 + MediaQuery.paddingOf(context).bottom,
+                    ),
+                    child: Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 480),
+                        child: form,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             );
           }
 
           return Row(
             children: [
-              const Expanded(flex: 11, child: _PhotoPanel()),
+              const Expanded(flex: 10, child: _BrandPanel()),
               Expanded(
                 flex: 9,
                 child: SafeArea(
@@ -61,7 +75,39 @@ class AuthPageShell extends StatelessWidget {
                       ),
                       child: ConstrainedBox(
                         constraints: const BoxConstraints(maxWidth: 420),
-                        child: content,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            if (showBackButton) ...[
+                              Align(
+                                alignment: Alignment.centerLeft,
+                                child: IconButton.filledTonal(
+                                  tooltip: 'Quay lại',
+                                  onPressed: () => Navigator.maybePop(context),
+                                  icon: const Icon(Icons.arrow_back_rounded),
+                                ),
+                              ),
+                              const SizedBox(height: 20),
+                            ],
+                            Text(
+                              title,
+                              style: Theme.of(
+                                context,
+                              ).textTheme.headlineLarge?.copyWith(fontSize: 28),
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              subtitle,
+                              style: Theme.of(context).textTheme.bodyMedium
+                                  ?.copyWith(
+                                    color: colors.onSurfaceVariant,
+                                    fontSize: 15,
+                                  ),
+                            ),
+                            const SizedBox(height: 28),
+                            form,
+                          ],
+                        ),
                       ),
                     ),
                   ),
@@ -75,142 +121,159 @@ class AuthPageShell extends StatelessWidget {
   }
 }
 
-class _FormContent extends StatelessWidget {
-  const _FormContent({
+class _MobileHeader extends StatelessWidget {
+  const _MobileHeader({
     required this.title,
     required this.subtitle,
     required this.showBackButton,
-    required this.form,
   });
 
   final String title;
   final String subtitle;
   final bool showBackButton;
-  final Widget form;
 
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
-          children: [
-            if (showBackButton) ...[
-              IconButton(
-                tooltip: 'Quay lại',
-                onPressed: () => Navigator.maybePop(context),
-                icon: const Icon(Icons.arrow_back_rounded),
-              ),
-              const SizedBox(width: 4),
-            ],
-            const AuthWordmark(compact: true),
-          ],
-        ),
-        const SizedBox(height: 36),
-        Text(
-          title,
-          style: theme.textTheme.headlineLarge?.copyWith(
-            fontSize: 26,
-            letterSpacing: -0.5,
-          ),
-        ),
-        const SizedBox(height: 8),
-        Text(
-          subtitle,
-          style: theme.textTheme.bodyMedium?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
-            fontSize: 15,
-          ),
-        ),
-        const SizedBox(height: 28),
-        form,
-      ],
-    );
-  }
-}
-
-/// Panel ảnh bên trái trên màn hình rộng: ảnh thật + lớp phủ tối để chữ dễ đọc.
-class _PhotoPanel extends StatelessWidget {
-  const _PhotoPanel();
-
-  @override
-  Widget build(BuildContext context) => Stack(
-    fit: StackFit.expand,
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      Image.asset(
-        'assets/customer/hero_courier.jpg',
-        fit: BoxFit.cover,
-        alignment: const Alignment(0, -0.2),
-      ),
-      // Phủ tối phần dưới để chữ trắng đọc rõ, phần trên vẫn thấy ảnh.
-      const DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [Color(0x00000000), Color(0x40061A18), Color(0xF0061A18)],
-            stops: [0, 0.4, 0.85],
-          ),
-        ),
-      ),
-      Padding(
-        padding: const EdgeInsets.fromLTRB(48, 40, 48, 44),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Spacer(),
-            const Text(
-              'Giao hàng rõ ràng,\ntừng chặng an tâm.',
-              style: TextStyle(
-                color: Colors.white,
-                fontSize: 36,
-                height: 1.15,
-                letterSpacing: -0.8,
-                fontWeight: FontWeight.w700,
+      Row(
+        children: [
+          if (showBackButton) ...[
+            IconButton(
+              tooltip: 'Quay lại',
+              onPressed: () => Navigator.maybePop(context),
+              style: IconButton.styleFrom(
+                backgroundColor: Colors.white.withValues(alpha: 0.16),
+                foregroundColor: Colors.white,
               ),
+              icon: const Icon(Icons.arrow_back_rounded),
             ),
-            const SizedBox(height: 14),
-            ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 440),
-              child: Text(
-                'Tạo đơn, theo dõi hành trình và quản lý thanh toán '
-                'trong một ứng dụng.',
-                style: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.82),
-                  fontSize: 16,
-                  height: 1.5,
-                ),
-              ),
-            ),
-            const SizedBox(height: 28),
-            const _Bullet('Theo dõi đơn hàng theo từng chặng'),
-            const _Bullet('Ảnh minh chứng khi lấy và giao hàng'),
-            const _Bullet('Thanh toán, ví và đối soát trong app'),
+            const SizedBox(width: 10),
           ],
-        ),
+          const AuthWordmark(onDark: true, compact: true),
+        ],
+      ),
+      const SizedBox(height: 18),
+      Row(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 26,
+                    height: 1.2,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -0.5,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  subtitle,
+                  style: TextStyle(
+                    color: Colors.white.withValues(alpha: 0.82),
+                    fontSize: 14.5,
+                    height: 1.45,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          const ParcelIllustration(size: 112, onDark: true),
+        ],
       ),
     ],
   );
 }
 
-class _Bullet extends StatelessWidget {
-  const _Bullet(this.text);
+/// Panel tím bên trái trên màn hình rộng.
+class _BrandPanel extends StatelessWidget {
+  const _BrandPanel();
 
+  @override
+  Widget build(BuildContext context) => Container(
+    margin: const EdgeInsets.all(16),
+    padding: const EdgeInsets.fromLTRB(44, 40, 44, 44),
+    decoration: BoxDecoration(
+      color: Theme.of(context).brightness == Brightness.dark
+          ? const Color(0xFF2A2366)
+          : AppColors.primary,
+      borderRadius: BorderRadius.circular(32),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const AuthWordmark(onDark: true),
+        const Spacer(),
+        const Center(child: ParcelIllustration(size: 260, onDark: true)),
+        const Spacer(),
+        const Text(
+          'Gửi hàng dễ dàng,\ntheo dõi từng chặng.',
+          style: TextStyle(
+            color: Colors.white,
+            fontSize: 36,
+            height: 1.15,
+            letterSpacing: -0.8,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        const SizedBox(height: 14),
+        Text(
+          'Tạo đơn, theo dõi hành trình và quản lý thanh toán '
+          'trong một ứng dụng.',
+          style: TextStyle(
+            color: Colors.white.withValues(alpha: 0.82),
+            fontSize: 16,
+            height: 1.5,
+          ),
+        ),
+        const SizedBox(height: 24),
+        const Wrap(
+          spacing: 10,
+          runSpacing: 10,
+          children: [
+            _Chip(icon: Icons.route_rounded, text: 'Theo dõi từng chặng'),
+            _Chip(icon: Icons.photo_camera_rounded, text: 'Ảnh minh chứng'),
+            _Chip(
+              icon: Icons.account_balance_wallet_rounded,
+              text: 'Ví & đối soát',
+            ),
+          ],
+        ),
+      ],
+    ),
+  );
+}
+
+class _Chip extends StatelessWidget {
+  const _Chip({required this.icon, required this.text});
+
+  final IconData icon;
   final String text;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: 10),
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+    decoration: BoxDecoration(
+      color: Colors.white.withValues(alpha: 0.14),
+      borderRadius: BorderRadius.circular(999),
+    ),
     child: Row(
+      mainAxisSize: MainAxisSize.min,
       children: [
-        const Icon(Icons.check_rounded, size: 18, color: Color(0xFF7EE0D2)),
-        const SizedBox(width: 10),
+        Icon(icon, size: 16, color: AppColors.accent),
+        const SizedBox(width: 6),
         Text(
           text,
-          style: TextStyle(
-            color: Colors.white.withValues(alpha: 0.92),
-            fontSize: 14.5,
+          style: const TextStyle(
+            color: Colors.white,
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
           ),
         ),
       ],
@@ -231,12 +294,19 @@ class AuthWordmark extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Image.asset(
-          'assets/icons/vinexpress_logo.png',
+        Container(
           width: size,
           height: size,
-          fit: BoxFit.contain,
-          filterQuality: FilterQuality.medium,
+          padding: const EdgeInsets.all(2),
+          decoration: BoxDecoration(
+            color: onDark ? Colors.white : Colors.transparent,
+            borderRadius: BorderRadius.circular(size * 0.3),
+          ),
+          child: Image.asset(
+            'assets/icons/vinexpress_logo.png',
+            fit: BoxFit.contain,
+            filterQuality: FilterQuality.medium,
+          ),
         ),
         const SizedBox(width: 8),
         Text(
@@ -340,11 +410,11 @@ class AuthPrimaryButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => SizedBox(
-    height: 50,
+    height: 52,
     child: FilledButton(
       onPressed: loading ? null : onPressed,
       style: FilledButton.styleFrom(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
         textStyle: const TextStyle(
           fontFamily: 'NotoSans',
           fontSize: 15,
@@ -377,13 +447,13 @@ class AuthInfoStrip extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
       decoration: BoxDecoration(
-        color: colors.surfaceContainer,
-        borderRadius: BorderRadius.circular(10),
+        color: colors.primaryContainer.withValues(alpha: 0.6),
+        borderRadius: BorderRadius.circular(14),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, size: 18, color: colors.onSurfaceVariant),
+          Icon(icon, size: 18, color: colors.primary),
           const SizedBox(width: 10),
           Expanded(
             child: Text(

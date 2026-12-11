@@ -402,7 +402,7 @@ class _AdminEmployeesTableState extends State<AdminEmployeesTable> {
                               headingRowColor: WidgetStatePropertyAll(
                                 isDark
                                     ? const Color(0xFF1E293B)
-                                    : const Color(0xFFEAF7F5),
+                                    : const Color(0xFFEEEDFF),
                               ),
                               headingTextStyle: TextStyle(
                                 color: isDark
@@ -845,7 +845,7 @@ class _AdminCustomersTableState extends State<AdminCustomersTable> {
                               headingRowColor: WidgetStatePropertyAll(
                                 isDark
                                     ? const Color(0xFF1E293B)
-                                    : const Color(0xFFEAF7F5),
+                                    : const Color(0xFFEEEDFF),
                               ),
                               headingTextStyle: TextStyle(
                                 color: isDark
@@ -1174,7 +1174,7 @@ class _AdminWarehousesTableState extends State<AdminWarehousesTable> {
                               headingRowColor: WidgetStatePropertyAll(
                                 isDark
                                     ? const Color(0xFF1E293B)
-                                    : const Color(0xFFEAF7F5),
+                                    : const Color(0xFFEEEDFF),
                               ),
                               headingTextStyle: TextStyle(
                                 color: isDark
@@ -1504,7 +1504,7 @@ class _AdminRatingsTableState extends State<AdminRatingsTable> {
                               headingRowColor: WidgetStatePropertyAll(
                                 isDark
                                     ? const Color(0xFF1E293B)
-                                    : const Color(0xFFEAF7F5),
+                                    : const Color(0xFFEEEDFF),
                               ),
                               headingTextStyle: TextStyle(
                                 color: isDark
@@ -1933,7 +1933,7 @@ class _AdminVouchersTableState extends State<AdminVouchersTable> {
                               headingRowColor: WidgetStatePropertyAll(
                                 isDark
                                     ? const Color(0xFF1E293B)
-                                    : const Color(0xFFEAF7F5),
+                                    : const Color(0xFFEEEDFF),
                               ),
                               headingTextStyle: TextStyle(
                                 color: isDark

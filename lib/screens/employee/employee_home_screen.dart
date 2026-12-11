@@ -3715,7 +3715,7 @@ class _Account extends StatelessWidget {
                                                 height: 16,
                                                 decoration: BoxDecoration(
                                                   color: const Color(
-                                                    0xFF69F0AE,
+                                                    0xFFC4BFFF,
                                                   ),
                                                   shape: BoxShape.circle,
                                                   border: Border.all(

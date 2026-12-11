@@ -362,7 +362,7 @@ class _TransportIncidentReportScreenState
                                           children: [
                                             Icon(
                                               Icons.check_circle_rounded,
-                                              color: Color(0xFF69F0AE),
+                                              color: Color(0xFFC4BFFF),
                                               size: 15,
                                             ),
                                             SizedBox(width: 5),
