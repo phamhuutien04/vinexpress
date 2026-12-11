@@ -643,11 +643,11 @@ class _ProfilePage extends StatelessWidget {
                                 height: 16,
                                 decoration: BoxDecoration(
                                   color: isOnline
-                                      ? const Color(0xFF69F0AE)
+                                      ? const Color(0xFFC4BFFF)
                                       : Colors.grey.shade400,
                                   shape: BoxShape.circle,
                                   border: Border.all(
-                                    color: const Color(0xFF00796B),
+                                    color: const Color(0xFF4A3FD6),
                                     width: 2.5,
                                   ),
                                 ),

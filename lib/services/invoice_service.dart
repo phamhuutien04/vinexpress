@@ -5,9 +5,9 @@ import 'package:pdf/widgets.dart' as pw;
 class InvoiceService {
   InvoiceService._();
 
-  static final PdfColor _brand = PdfColor.fromHex('#00A896');
-  static final PdfColor _brandDark = PdfColor.fromHex('#00695C');
-  static final PdfColor _brandTint = PdfColor.fromHex('#E8F8F5');
+  static final PdfColor _brand = PdfColor.fromHex('#5B4FE9');
+  static final PdfColor _brandDark = PdfColor.fromHex('#3F33C7');
+  static final PdfColor _brandTint = PdfColor.fromHex('#EEEDFF');
   static final PdfColor _ink = PdfColor.fromHex('#0F172A');
   static final PdfColor _muted = PdfColor.fromHex('#64748B');
   static final PdfColor _border = PdfColor.fromHex('#CBD5E1');
@@ -220,7 +220,7 @@ class InvoiceService {
                           : 'CHUYỂN PHÁT NHANH TOÀN QUỐC',
                       style: pw.TextStyle(
                         fontSize: isCompact ? 6.5 : 8,
-                        color: PdfColor.fromHex('#B2DFDB'),
+                        color: PdfColor.fromHex('#D9D6F7'),
                         letterSpacing: 0.5,
                       ),
                     ),

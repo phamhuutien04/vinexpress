@@ -1260,7 +1260,7 @@ class _AdminFinanceViewState extends State<AdminFinanceView> {
                               headingRowColor: WidgetStatePropertyAll(
                                 isDark
                                     ? const Color(0xFF1E293B)
-                                    : const Color(0xFFEAF7F5),
+                                    : const Color(0xFFEEEDFF),
                               ),
                               headingTextStyle: TextStyle(
                                 color: isDark
@@ -2050,7 +2050,7 @@ class _AdminWalletsViewState extends State<AdminWalletsView> {
                               headingRowColor: WidgetStatePropertyAll(
                                 isDark
                                     ? const Color(0xFF1E293B)
-                                    : const Color(0xFFEAF7F5),
+                                    : const Color(0xFFEEEDFF),
                               ),
                               headingTextStyle: TextStyle(
                                 color: isDark

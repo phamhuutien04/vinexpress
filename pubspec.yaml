@@ -95,6 +95,7 @@ flutter:
     - assets/customer/hero_courier.jpg
     - assets/icons/google_maps_logo.png
     - assets/icons/vinexpress_logo.png
+    - assets/icons/flaticon/
 
   fonts:
     - family: NotoSans

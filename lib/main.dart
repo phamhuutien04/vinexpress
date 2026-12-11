@@ -14,7 +14,7 @@ import 'screens/employee/employee_home_screen.dart';
 import 'screens/employee/last_mile_staff_screen.dart';
 import 'screens/shared/incoming_call_listener.dart';
 import 'services/customer_auth_service.dart';
-import 'widgets/dots_loading_indicator.dart';
+import 'widgets/brand_splash.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -63,9 +63,7 @@ class _SessionGateState extends State<_SessionGate> {
       future: _session,
       builder: (context, snapshot) {
         if (snapshot.connectionState != ConnectionState.done) {
-          return const Scaffold(
-            body: Center(child: DotsLoadingIndicator()),
-          );
+          return const BrandSplash();
         }
         final result = snapshot.data;
         if (result == null) return const LoginScreen();

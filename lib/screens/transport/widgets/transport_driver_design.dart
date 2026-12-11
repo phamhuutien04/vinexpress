@@ -7,15 +7,15 @@ abstract final class DriverUi {
   static const double cardRadius = 22;
   static const double controlRadius = 14;
 
-  static const Color sidebarTop = Color(0xFF082024);
-  static const Color sidebarBottom = Color(0xFF0E3238);
+  static const Color sidebarTop = Color(0xFF16123A);
+  static const Color sidebarBottom = Color(0xFF221C52);
   static const Color blue = Color(0xFF0EA5E9);
   static const Color indigo = Color(0xFF6366F1);
   static const Color amber = Color(0xFFF59E0B);
   static const Color coral = Color(0xFFEF4444);
 
   static const LinearGradient heroGradient = LinearGradient(
-    colors: [Color(0xFF009688), AppColors.primary, AppColors.secondary],
+    colors: [Color(0xFF5B4FE9), AppColors.primary, AppColors.secondary],
     stops: [0.0, 0.52, 1.0],
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,

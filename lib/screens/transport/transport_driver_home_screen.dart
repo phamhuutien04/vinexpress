@@ -938,12 +938,12 @@ class _DriverSummary extends StatelessWidget {
                   width: 38,
                   height: 38,
                   decoration: BoxDecoration(
-                    color: const Color(0xFF64FFDA).withValues(alpha: 0.2),
+                    color: const Color(0xFFB4AEFF).withValues(alpha: 0.2),
                     borderRadius: BorderRadius.circular(11),
                   ),
                   child: const Icon(
                     Icons.navigation_rounded,
-                    color: Color(0xFF64FFDA),
+                    color: Color(0xFFB4AEFF),
                     size: 20,
                   ),
                 ),
@@ -3053,10 +3053,10 @@ class _DriverAccount extends StatelessWidget {
                             width: 15,
                             height: 15,
                             decoration: BoxDecoration(
-                              color: const Color(0xFF69F0AE),
+                              color: const Color(0xFFC4BFFF),
                               shape: BoxShape.circle,
                               border: Border.all(
-                                color: const Color(0xFF0A2629),
+                                color: const Color(0xFF1A1544),
                                 width: 2.2,
                               ),
                             ),

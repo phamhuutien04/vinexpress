@@ -8,7 +8,7 @@ abstract final class ShipperUi {
   static const double controlRadius = 14;
 
   static const LinearGradient heroGradient = LinearGradient(
-    colors: [Color(0xFF00796B), AppColors.primary, AppColors.secondary],
+    colors: [Color(0xFF4A3FD6), AppColors.primary, AppColors.secondary],
     stops: [0.0, 0.58, 1.0],
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,

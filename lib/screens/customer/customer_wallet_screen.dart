@@ -588,11 +588,11 @@ class _BalancePanel extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.all(24),
     decoration: BoxDecoration(
-      color: const Color(0xFF143B38),
+      color: const Color(0xFF2A2366),
       borderRadius: BorderRadius.circular(24),
       boxShadow: [
         BoxShadow(
-          color: const Color(0xFF143B38).withValues(alpha: 0.18),
+          color: const Color(0xFF2A2366).withValues(alpha: 0.18),
           blurRadius: 28,
           offset: const Offset(0, 12),
         ),
@@ -614,7 +614,7 @@ class _BalancePanel extends StatelessWidget {
                 Text(
                   'Ví VinExpress',
                   style: TextStyle(
-                    color: Color(0xFFD3E5E2),
+                    color: Color(0xFFDCDAF7),
                     fontWeight: FontWeight.w700,
                   ),
                 ),
@@ -623,13 +623,13 @@ class _BalancePanel extends StatelessWidget {
             const SizedBox(height: 24),
             const Text(
               'Số dư khả dụng',
-              style: TextStyle(color: Color(0xFF9EDBD3)),
+              style: TextStyle(color: Color(0xFFBDB7F5)),
             ),
             const SizedBox(height: 5),
             Text(
               _money(balance),
               style: const TextStyle(
-                color: Color(0xFFF4FAF9),
+                color: Color(0xFFF5F5FF),
                 fontSize: 34,
                 height: 1.1,
                 letterSpacing: -0.8,
@@ -640,7 +640,7 @@ class _BalancePanel extends StatelessWidget {
               const SizedBox(height: 10),
               Text(
                 '${_money(pendingWithdrawal)} đang chờ duyệt rút',
-                style: const TextStyle(color: Color(0xFFD3E5E2)),
+                style: const TextStyle(color: Color(0xFFDCDAF7)),
               ),
             ],
           ],
@@ -679,7 +679,7 @@ class _BalancePanel extends StatelessWidget {
             const Text(
               'Số tiền rút tối thiểu là 50.000đ',
               textAlign: TextAlign.center,
-              style: TextStyle(color: Color(0xFF9EDBD3), fontSize: 12),
+              style: TextStyle(color: Color(0xFFBDB7F5), fontSize: 12),
             ),
           ],
         );

@@ -47,7 +47,7 @@ class InvoicePreviewScreen extends StatelessWidget {
         allowSharing: true,
         loadingWidget: const Center(child: CircularProgressIndicator()),
         actionBarTheme: const PdfActionBarTheme(
-          backgroundColor: Color(0xFF00695C),
+          backgroundColor: Color(0xFF3F33C7),
           iconColor: Colors.white,
           textStyle: TextStyle(color: Colors.white),
         ),

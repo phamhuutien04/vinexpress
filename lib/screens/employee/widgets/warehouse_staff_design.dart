@@ -13,14 +13,14 @@ abstract final class WhStaffUi {
   static const Color coral = Color(0xFFEF4444);
 
   static const LinearGradient heroGradient = LinearGradient(
-    colors: [Color(0xFF00695C), AppColors.primary, AppColors.secondary],
+    colors: [Color(0xFF3F33C7), AppColors.primary, AppColors.secondary],
     stops: [0.0, 0.56, 1.0],
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
   );
 
   static const LinearGradient deepHeroGradient = LinearGradient(
-    colors: [Color(0xFF0A2629), Color(0xFF0E4749), Color(0xFF00897B)],
+    colors: [Color(0xFF1A1544), Color(0xFF2A2270), Color(0xFF4A3FD6)],
     stops: [0.0, 0.55, 1.0],
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,

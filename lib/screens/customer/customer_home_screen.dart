@@ -11,6 +11,7 @@ import 'customer_wallet_screen.dart';
 import 'order_history_screen.dart';
 import 'order_tracking_screen.dart';
 import 'widgets/customer_design.dart';
+import '../../widgets/cubox_ui.dart';
 
 class CustomerHomeScreen extends StatefulWidget {
   const CustomerHomeScreen({super.key});
@@ -97,188 +98,213 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
     final displayName = name == null || name.isEmpty ? 'Khách hàng' : name;
     final theme = Theme.of(context);
 
+    final address = (_customer['dia_chi'] as String?)?.trim();
+
     final homeTab = Scaffold(
-      backgroundColor: theme.colorScheme.surface,
-      appBar: AppBar(
-        toolbarHeight: 68,
-        titleSpacing: 16,
-        title: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const _BrandMark(),
-            const SizedBox(width: 10),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Text(
-                  'VinExpress',
-                  style: TextStyle(
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: -0.4,
-                  ),
-                ),
-                Text(
-                  'Giao hàng mọi nơi',
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
-        actions: [
-          const SupportChatButton(),
-          IconButton(
-            tooltip: 'Thông báo',
-            onPressed: () async {
-              await Navigator.of(context).push(
-                PageRouteBuilder<void>(
-                  transitionDuration: const Duration(milliseconds: 220),
-                  reverseTransitionDuration: const Duration(milliseconds: 180),
-                  pageBuilder: (_, _, _) => const CustomerNotificationsScreen(),
-                  transitionsBuilder: (_, animation, _, child) =>
-                      FadeTransition(
-                        opacity: CurvedAnimation(
-                          parent: animation,
-                          curve: Curves.easeOut,
-                        ),
-                        child: child,
-                      ),
-                ),
-              );
-              final unread = await CustomerNotificationsScreen.countUnread();
-              if (mounted) setState(() => _unreadNotifications = unread);
-            },
-            icon: Stack(
-              clipBehavior: Clip.none,
-              children: [
-                const Icon(Icons.notifications_none_rounded),
-                if (_unreadNotifications > 0)
-                  Positioned(
-                    right: -2,
-                    top: -2,
-                    child: Container(
-                      width: 10,
-                      height: 10,
-                      decoration: BoxDecoration(
-                        color: AppColors.error,
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: theme.colorScheme.surface,
-                          width: 1.5,
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 4),
-          IconButton(
-            tooltip: 'Tài khoản',
-            onPressed: () => _openAccount(context),
-            icon: const Icon(Icons.account_circle_outlined),
-          ),
-          const SizedBox(width: 8),
-        ],
-      ),
-      body: LayoutBuilder(
-        builder: (context, constraints) => RefreshIndicator(
-          onRefresh: _loadOrderSummary,
-          child: ListView(
+      backgroundColor: theme.scaffoldBackgroundColor,
+      body: RefreshIndicator(
+        onRefresh: _loadOrderSummary,
+        child: LayoutBuilder(
+          builder: (context, constraints) => ListView(
             physics: const AlwaysScrollableScrollPhysics(),
-            padding: CustomerUi.pagePadding(constraints.maxWidth, bottom: 110),
+            padding: const EdgeInsets.only(bottom: 32),
             children: [
-              CustomerConstrained(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    _CustomerHero(
-                      name: displayName,
-                      onCreateOrder: () => _openCreateOrder(context),
-                    ),
-                    const SizedBox(height: 14),
-                    _TrackingPanel(
-                      onTrack: (code) => _trackOrder(context, code),
-                    ),
-                    const SizedBox(height: 30),
-                    CustomerSectionHeader(
-                      title: 'Đơn hàng của bạn',
-                      subtitle: 'Theo dõi nhanh trạng thái các đơn gần đây',
-                      actionLabel: 'Xem tất cả',
-                      onAction: () => _openHistory(context),
-                    ),
-                    const SizedBox(height: 14),
-                    if (_loadingSummary)
-                      const _SummarySkeleton()
-                    else if (_summaryError != null)
-                      CustomerPanel(
-                        child: CustomerEmptyState(
-                          icon: Icons.cloud_off_outlined,
-                          title: 'Chưa tải được đơn hàng',
-                          message: _summaryError!,
-                          actionLabel: 'Thử lại',
-                          onAction: _loadOrderSummary,
-                        ),
-                      )
-                    else
-                      _OrderOverview(
-                        waiting: _waitingCount,
-                        delivering: _deliveringCount,
-                        delivered: _deliveredCount,
-                        onWaiting: () => _openHistory(
-                          context,
-                          title: 'Đơn chờ lấy hàng',
-                          statuses: const {'CHO_LAY_HANG'},
-                        ),
-                        onDelivering: () => _openHistory(
-                          context,
-                          title: 'Đơn đang giao',
-                          statuses: const {
-                            'DA_LAY_HANG',
-                            'DANG_VAN_CHUYEN',
-                            'DEN_KHO_TRUNG_CHUYEN',
-                            'DEN_KHO_DICH',
-                            'GIAO_CHO_SHIPPER',
-                            'DANG_GIAO_HANG',
-                          },
-                        ),
-                        onDelivered: () => _openHistory(
-                          context,
-                          title: 'Đơn đã giao',
-                          statuses: const {'DA_GIAO_HANG'},
+              BrandHeader(
+                padding: EdgeInsets.fromLTRB(
+                  constraints.maxWidth >= 900 ? 32 : 20,
+                  10,
+                  constraints.maxWidth >= 900 ? 32 : 12,
+                  22,
+                ),
+                child: CustomerConstrained(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _HomeTopBar(
+                        name: displayName,
+                        unread: _unreadNotifications,
+                        onNotifications: () => _openNotifications(context),
+                        onAccount: () => _openAccount(context),
+                      ),
+                      const SizedBox(height: 14),
+                      Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.center,
+                          children: [
+                            const Expanded(
+                              child: Text(
+                                'Hôm nay bạn\nmuốn gửi gì?',
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 27,
+                                  height: 1.18,
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: -0.6,
+                                ),
+                              ),
+                            ),
+                            ParcelIllustration(
+                              size: constraints.maxWidth < 360 ? 96 : 116,
+                              onDark: true,
+                            ),
+                          ],
                         ),
                       ),
-                    const SizedBox(height: 30),
-                    CustomerSectionHeader(
-                      title: 'Đơn gần đây',
-                      actionLabel: _recentOrders.isEmpty ? null : 'Xem tất cả',
-                      onAction: () => _openHistory(context),
-                    ),
-                    const SizedBox(height: 12),
-                    if (_loadingSummary)
-                      const Column(
-                        children: [
-                          CustomerSkeleton(height: 118),
-                          SizedBox(height: 10),
-                          CustomerSkeleton(height: 118),
-                        ],
-                      )
-                    else if (_recentOrders.isEmpty)
-                      CustomerPanel(
-                        child: CustomerEmptyState(
-                          icon: Icons.inventory_2_outlined,
-                          title: 'Chưa có đơn hàng',
-                          message: 'Tạo đơn đầu tiên để bắt đầu gửi hàng.',
-                          actionLabel: 'Tạo đơn',
-                          onAction: () => _openCreateOrder(context),
+                      const SizedBox(height: 14),
+                      Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: _ShipCard(
+                          from: address == null || address.isEmpty
+                              ? 'Địa chỉ của bạn'
+                              : address,
+                          onCreate: () => _openCreateOrder(context),
                         ),
-                      )
-                    else
-                      _RecentOrders(orders: _recentOrders),
-                  ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              Padding(
+                padding: CustomerUi.pagePadding(
+                  constraints.maxWidth,
+                  bottom: 0,
+                ),
+                child: CustomerConstrained(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      CustomerPanel(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 12,
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: QuickAction(
+                                image: AppIcons.createOrder,
+                                label: 'Tạo đơn',
+                                onTap: () => _openCreateOrder(context),
+                              ),
+                            ),
+                            Expanded(
+                              child: QuickAction(
+                                image: AppIcons.orders,
+                                label: 'Đơn hàng',
+                                color: AppColors.secondary,
+                                onTap: () => _openHistory(context),
+                              ),
+                            ),
+                            Expanded(
+                              child: QuickAction(
+                                image: AppIcons.wallet,
+                                label: 'Ví',
+                                color: const Color(0xFFE88E0C),
+                                onTap: () => _selectTab(2),
+                              ),
+                            ),
+                            Expanded(
+                              child: QuickAction(
+                                image: AppIcons.support,
+                                label: 'Hỗ trợ',
+                                color: AppColors.success,
+                                onTap: () => Navigator.of(context).push(
+                                  MaterialPageRoute<void>(
+                                    builder: (_) => const SupportChatScreen(),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      _TrackingPanel(
+                        onTrack: (code) => _trackOrder(context, code),
+                      ),
+                      const SizedBox(height: 30),
+                      CustomerSectionHeader(
+                        title: 'Đơn hàng của bạn',
+                        subtitle: 'Theo dõi nhanh trạng thái các đơn gần đây',
+                        actionLabel: 'Xem tất cả',
+                        onAction: () => _openHistory(context),
+                      ),
+                      const SizedBox(height: 14),
+                      if (_loadingSummary)
+                        const _SummarySkeleton()
+                      else if (_summaryError != null)
+                        CustomerPanel(
+                          child: CustomerEmptyState(
+                            icon: Icons.cloud_off_outlined,
+                            title: 'Chưa tải được đơn hàng',
+                            message: _summaryError!,
+                            actionLabel: 'Thử lại',
+                            onAction: _loadOrderSummary,
+                          ),
+                        )
+                      else
+                        _OrderOverview(
+                          waiting: _waitingCount,
+                          delivering: _deliveringCount,
+                          delivered: _deliveredCount,
+                          onWaiting: () => _openHistory(
+                            context,
+                            title: 'Đơn chờ lấy hàng',
+                            statuses: const {'CHO_LAY_HANG'},
+                          ),
+                          onDelivering: () => _openHistory(
+                            context,
+                            title: 'Đơn đang giao',
+                            statuses: const {
+                              'DA_LAY_HANG',
+                              'DANG_VAN_CHUYEN',
+                              'DEN_KHO_TRUNG_CHUYEN',
+                              'DEN_KHO_DICH',
+                              'GIAO_CHO_SHIPPER',
+                              'DANG_GIAO_HANG',
+                            },
+                          ),
+                          onDelivered: () => _openHistory(
+                            context,
+                            title: 'Đơn đã giao',
+                            statuses: const {'DA_GIAO_HANG'},
+                          ),
+                        ),
+                      const SizedBox(height: 30),
+                      CustomerSectionHeader(
+                        title: 'Đơn gần đây',
+                        actionLabel: _recentOrders.isEmpty
+                            ? null
+                            : 'Xem tất cả',
+                        onAction: () => _openHistory(context),
+                      ),
+                      const SizedBox(height: 12),
+                      if (_loadingSummary)
+                        const Column(
+                          children: [
+                            CustomerSkeleton(height: 118),
+                            SizedBox(height: 10),
+                            CustomerSkeleton(height: 118),
+                          ],
+                        )
+                      else if (_recentOrders.isEmpty)
+                        CustomerPanel(
+                          child: CustomerEmptyState(
+                            icon: Icons.inventory_2_outlined,
+                            image: AppIcons.createOrder,
+                            title: 'Chưa có đơn hàng',
+                            message: 'Tạo đơn đầu tiên để bắt đầu gửi hàng.',
+                            actionLabel: 'Tạo đơn',
+                            onAction: () => _openCreateOrder(context),
+                          ),
+                        )
+                      else
+                        _RecentOrders(orders: _recentOrders),
+                      const SizedBox(height: 24),
+                      const FlaticonCredit(),
+                    ],
+                  ),
                 ),
               ),
             ],
@@ -309,8 +335,15 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
           ],
         ),
         bottomNavigationBar: NavigationBar(
-          selectedIndex: _selectedTab,
-          onDestinationSelected: _selectTab,
+          // Vị trí 2 là nút "Tạo đơn" nổi ở giữa, không phải một tab.
+          selectedIndex: _selectedTab < 2 ? _selectedTab : _selectedTab + 1,
+          onDestinationSelected: (index) {
+            if (index == 2) {
+              _openCreateOrder(context);
+              return;
+            }
+            _selectTab(index < 2 ? index : index - 1);
+          },
           destinations: const [
             NavigationDestination(
               icon: Icon(Icons.home_outlined),
@@ -321,6 +354,10 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
               icon: Icon(Icons.receipt_long_outlined),
               selectedIcon: Icon(Icons.receipt_long_rounded),
               label: 'Đơn hàng',
+            ),
+            NavigationDestination(
+              icon: _CreateOrderNavButton(),
+              label: 'Tạo đơn',
             ),
             NavigationDestination(
               icon: Icon(Icons.account_balance_wallet_outlined),
@@ -394,146 +431,145 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
   void _openAccount(BuildContext context) {
     setState(() => _selectedTab = 3);
   }
+
+  Future<void> _openNotifications(BuildContext context) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => const CustomerNotificationsScreen(),
+      ),
+    );
+    final unread = await CustomerNotificationsScreen.countUnread();
+    if (mounted) setState(() => _unreadNotifications = unread);
+  }
 }
 
-class _BrandMark extends StatelessWidget {
-  const _BrandMark();
+class _HomeTopBar extends StatelessWidget {
+  const _HomeTopBar({
+    required this.name,
+    required this.unread,
+    required this.onNotifications,
+    required this.onAccount,
+  });
+
+  final String name;
+  final int unread;
+  final VoidCallback onNotifications;
+  final VoidCallback onAccount;
 
   @override
-  Widget build(BuildContext context) => Container(
-    width: 34,
-    height: 34,
-    decoration: BoxDecoration(
-      color: AppColors.primary,
-      borderRadius: BorderRadius.circular(11),
-    ),
-    child: const Icon(
-      Icons.local_shipping_rounded,
-      color: Colors.white,
-      size: 20,
-    ),
+  Widget build(BuildContext context) => Row(
+    children: [
+      InkWell(
+        onTap: onAccount,
+        customBorder: const CircleBorder(),
+        child: CircleAvatar(
+          radius: 20,
+          backgroundColor: Colors.white,
+          foregroundColor: AppColors.primary,
+          child: Text(
+            name.characters.first.toUpperCase(),
+            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
+          ),
+        ),
+      ),
+      const SizedBox(width: 12),
+      Expanded(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Xin chào,',
+              style: TextStyle(
+                color: Colors.white.withValues(alpha: 0.75),
+                fontSize: 13,
+              ),
+            ),
+            Text(
+              name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 16,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ],
+        ),
+      ),
+      const SupportChatButton(),
+      IconButton(
+        tooltip: 'Thông báo',
+        onPressed: onNotifications,
+        icon: Badge(
+          isLabelVisible: unread > 0,
+          backgroundColor: AppColors.accent,
+          smallSize: 9,
+          child: const Icon(Icons.notifications_none_rounded),
+        ),
+      ),
+    ],
   );
 }
 
-class _CustomerHero extends StatelessWidget {
-  const _CustomerHero({required this.name, required this.onCreateOrder});
+/// Thẻ trắng trong header: Lấy hàng → Giao đến + nút tạo đơn.
+class _ShipCard extends StatelessWidget {
+  const _ShipCard({required this.from, required this.onCreate});
 
-  final String name;
-  final VoidCallback onCreateOrder;
+  final String from;
+  final VoidCallback onCreate;
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, constraints) {
-      final compact = constraints.maxWidth < 560;
-      return Container(
-        height: compact ? 330 : 270,
-        clipBehavior: Clip.antiAlias,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(28),
-          boxShadow: [
-            BoxShadow(
-              color: AppColors.primary.withValues(alpha: 0.2),
-              blurRadius: 28,
-              offset: const Offset(0, 13),
-            ),
-          ],
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+      decoration: BoxDecoration(
+        color: colors.surface,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          RouteStops(
+            fromLabel: 'Lấy hàng tại',
+            fromValue: from,
+            toLabel: 'Giao đến',
+            toValue: 'Nhập địa chỉ người nhận',
+            onTap: onCreate,
+          ),
+          const SizedBox(height: 12),
+          FilledButton.icon(
+            onPressed: onCreate,
+            icon: const Icon(Icons.add_rounded),
+            label: const Text('Tạo đơn hàng'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Nút tròn nổi ở giữa thanh điều hướng.
+class _CreateOrderNavButton extends StatelessWidget {
+  const _CreateOrderNavButton();
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: 48,
+    height: 48,
+    decoration: BoxDecoration(
+      color: AppColors.primary,
+      shape: BoxShape.circle,
+      boxShadow: [
+        BoxShadow(
+          color: AppColors.primary.withValues(alpha: 0.35),
+          blurRadius: 12,
+          offset: const Offset(0, 4),
         ),
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            Image.asset(
-              'assets/customer/hero_courier.jpg',
-              fit: BoxFit.cover,
-              alignment: compact ? Alignment.centerRight : Alignment.center,
-            ),
-            const DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.centerLeft,
-                  end: Alignment.centerRight,
-                  colors: [Color(0xF5007669), Color(0xA300BFA5)],
-                  stops: [0.12, 1],
-                ),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 6,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.16),
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(
-                        color: Colors.white.withValues(alpha: 0.32),
-                      ),
-                    ),
-                    child: Text(
-                      'Xin chào, $name',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  const SizedBox(
-                    width: 280,
-                    child: Text(
-                      'Giao tận nơi,\ntrọn vẹn niềm tin.',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 30,
-                        height: 1.07,
-                        letterSpacing: -0.8,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  SizedBox(
-                    width: 264,
-                    child: Text(
-                      'Tạo đơn trong vài bước. Theo dõi hành trình mọi lúc.',
-                      style: TextStyle(
-                        color: Colors.white.withValues(alpha: 0.9),
-                        height: 1.35,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 20),
-                  FilledButton.icon(
-                    onPressed: onCreateOrder,
-                    style: FilledButton.styleFrom(
-                      backgroundColor: Colors.white,
-                      foregroundColor: const Color(0xFF007E70),
-                      minimumSize: const Size(156, 48),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                    ),
-                    icon: const Icon(Icons.add_rounded),
-                    label: const Text(
-                      'Tạo đơn mới',
-                      style: TextStyle(fontWeight: FontWeight.w800),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      );
-    },
+      ],
+    ),
+    child: const Icon(Icons.add_rounded, color: Colors.white, size: 28),
   );
 }
 
@@ -569,18 +605,31 @@ class _TrackingPanelState extends State<_TrackingPanel> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            'Tra cứu vận đơn',
-            style: theme.textTheme.titleMedium?.copyWith(
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            'Xem hành trình đơn hàng của bạn',
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
+          Row(
+            children: [
+              Image.asset(AppIcons.tracking, width: 40, height: 40),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Tra cứu vận đơn',
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Xem hành trình đơn hàng của bạn',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
           const SizedBox(height: 14),
           TextField(
@@ -630,24 +679,24 @@ class _OrderOverview extends StatelessWidget {
       final compact = constraints.maxWidth < 330;
       final tiles = [
         _StatusTile(
-          icon: Icons.inventory_2_outlined,
+          image: AppIcons.waitingPickup,
           title: 'Chờ lấy hàng',
           value: waiting,
-          color: const Color(0xFFFF9500),
+          color: AppColors.accent,
           onTap: onWaiting,
         ),
         _StatusTile(
-          icon: Icons.local_shipping_outlined,
+          image: AppIcons.inTransit,
           title: 'Đang vận chuyển',
           value: delivering,
           color: AppColors.primary,
           onTap: onDelivering,
         ),
         _StatusTile(
-          icon: Icons.check_circle_outline_rounded,
+          image: AppIcons.delivered,
           title: 'Đã giao',
           value: delivered,
-          color: const Color(0xFF34C759),
+          color: AppColors.success,
           onTap: onDelivered,
         ),
       ];
@@ -677,14 +726,14 @@ class _OrderOverview extends StatelessWidget {
 
 class _StatusTile extends StatelessWidget {
   const _StatusTile({
-    required this.icon,
+    required this.image,
     required this.title,
     required this.value,
     required this.onTap,
     required this.color,
   });
 
-  final IconData icon;
+  final String image;
   final String title;
   final int value;
   final VoidCallback onTap;
@@ -693,60 +742,71 @@ class _StatusTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    return Material(
-      color: colors.surfaceContainerLow,
-      borderRadius: BorderRadius.circular(16),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(16),
-        child: Container(
-          constraints: const BoxConstraints.tightFor(height: 128),
-          padding: const EdgeInsets.all(13),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: color.withValues(alpha: .22)),
-          ),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Container(
-                      width: 34,
-                      height: 34,
-                      decoration: BoxDecoration(
-                        color: color.withValues(alpha: .12),
-                        borderRadius: BorderRadius.circular(11),
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(18),
+        boxShadow: dark ? null : AppColors.softShadow(strength: 0.8),
+      ),
+      child: Material(
+        color: colors.surface,
+        borderRadius: BorderRadius.circular(18),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(18),
+          child: Container(
+            constraints: const BoxConstraints.tightFor(height: 128),
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: colors.outlineVariant),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        width: 44,
+                        height: 44,
+                        padding: const EdgeInsets.all(8),
+                        decoration: BoxDecoration(
+                          color: color.withValues(alpha: .13),
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        child: Image.asset(
+                          image,
+                          filterQuality: FilterQuality.medium,
+                        ),
                       ),
-                      child: Icon(icon, color: color, size: 19),
-                    ),
-                    const Spacer(),
-                    Text(
-                      '$value',
-                      style: TextStyle(
-                        color: colors.onSurface,
-                        fontSize: 25,
-                        height: 1,
-                        fontWeight: FontWeight.w800,
+                      const Spacer(),
+                      Text(
+                        '$value',
+                        style: TextStyle(
+                          color: colors.onSurface,
+                          fontSize: 25,
+                          height: 1,
+                          fontWeight: FontWeight.w800,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 7),
-                    Text(
-                      title,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: colors.onSurfaceVariant,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
+                      const SizedBox(height: 7),
+                      Text(
+                        title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: colors.onSurfaceVariant,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -772,12 +832,15 @@ class _RecentOrders extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
     return Container(
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF1C1C1E) : Colors.white,
-        borderRadius: BorderRadius.circular(18),
+        color: theme.colorScheme.surface,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: theme.colorScheme.outlineVariant),
+        boxShadow: isDark ? null : AppColors.softShadow(strength: 0.8),
       ),
       child: Column(
         children: [

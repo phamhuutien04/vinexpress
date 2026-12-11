@@ -532,7 +532,7 @@ class _FloatingChartTooltip extends StatelessWidget {
           width: tooltipWidth,
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
           decoration: BoxDecoration(
-            color: const Color(0xFF0A1F22).withValues(alpha: 0.94),
+            color: const Color(0xFF1A1640).withValues(alpha: 0.94),
             borderRadius: BorderRadius.circular(14),
             border: Border.all(
               color: AppColors.primary.withValues(alpha: 0.45),

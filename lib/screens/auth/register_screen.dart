@@ -365,7 +365,7 @@ class _CompactAccountButton extends StatelessWidget {
     style: TextButton.styleFrom(
       backgroundColor: selected ? AppColors.primary : Colors.transparent,
       foregroundColor: selected
-          ? const Color(0xFF082F2B)
+          ? const Color(0xFF1A1544)
           : Theme.of(context).colorScheme.onSurfaceVariant,
       padding: const EdgeInsets.symmetric(horizontal: 6),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
