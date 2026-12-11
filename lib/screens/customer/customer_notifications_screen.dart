@@ -793,16 +793,6 @@ class _CustomerNotificationsScreenState
                               ),
                             ),
                           ),
-                        const SizedBox(width: 6),
-                        if (isUnread)
-                          const Text(
-                            '• Chưa đọc',
-                            style: TextStyle(
-                              fontSize: 11,
-                              color: AppColors.error,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
                         const Spacer(),
                         Text(
                           _formatTime(item.timestamp),

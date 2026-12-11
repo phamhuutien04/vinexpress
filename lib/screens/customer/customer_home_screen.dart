@@ -6,6 +6,7 @@ import '../../services/order_service.dart';
 import '../shared/support_chat_screen.dart';
 import 'create_order_screen.dart';
 import 'customer_account_screen.dart';
+import 'customer_ai_assistant_screen.dart';
 import 'customer_notifications_screen.dart';
 import 'customer_wallet_screen.dart';
 import 'order_history_screen.dart';
@@ -129,6 +130,7 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
           ],
         ),
         actions: [
+          const CustomerAiAssistantButton(),
           const SupportChatButton(),
           IconButton(
             tooltip: 'Thông báo',
