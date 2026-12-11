@@ -4,6 +4,33 @@ import '../core/constants/app_colors.dart';
 
 /// Các thành phần giao diện dùng chung theo docs/DESIGN_PROMPT.md.
 
+/// Icon minh hoạ màu từ bộ "Logistics | Flat" của Magnific trên Flaticon.
+/// Giấy phép Flaticon miễn phí – BẮT BUỘC ghi nguồn (xem [FlaticonCredit]
+/// và docs/CREDITS.md).
+abstract final class AppIcons {
+  static const String _dir = 'assets/icons/flaticon';
+  static const String createOrder = '$_dir/create_order.png';
+  static const String orders = '$_dir/orders.png';
+  static const String wallet = '$_dir/wallet.png';
+  static const String support = '$_dir/support.png';
+  static const String waitingPickup = '$_dir/waiting_pickup.png';
+  static const String inTransit = '$_dir/in_transit.png';
+  static const String delivered = '$_dir/delivered.png';
+  static const String tracking = '$_dir/tracking.png';
+}
+
+/// Dòng ghi nguồn icon theo yêu cầu giấy phép Flaticon.
+class FlaticonCredit extends StatelessWidget {
+  const FlaticonCredit({super.key});
+
+  @override
+  Widget build(BuildContext context) => Text(
+    'Icon minh hoạ: Magnific – Flaticon (flaticon.com)',
+    textAlign: TextAlign.center,
+    style: Theme.of(context).textTheme.labelSmall,
+  );
+}
+
 /// Khối header màu tím bo tròn đáy, tự chừa khoảng status bar.
 class BrandHeader extends StatelessWidget {
   const BrandHeader({
@@ -174,13 +201,17 @@ class _ParcelPainter extends CustomPainter {
 class QuickAction extends StatelessWidget {
   const QuickAction({
     super.key,
-    required this.icon,
+    this.icon,
+    this.image,
     required this.label,
     required this.onTap,
     this.color,
-  });
+  }) : assert(icon != null || image != null);
 
-  final IconData icon;
+  final IconData? icon;
+
+  /// Đường dẫn asset ảnh (ưu tiên hơn [icon] nếu có).
+  final String? image;
   final String label;
   final VoidCallback onTap;
   final Color? color;
@@ -204,7 +235,10 @@ class QuickAction extends StatelessWidget {
                 color: tint.withValues(alpha: 0.12),
                 shape: BoxShape.circle,
               ),
-              child: Icon(icon, color: tint, size: 24),
+              padding: EdgeInsets.all(image != null ? 12 : 0),
+              child: image != null
+                  ? Image.asset(image!, filterQuality: FilterQuality.medium)
+                  : Icon(icon, color: tint, size: 24),
             ),
             const SizedBox(height: 8),
             Text(

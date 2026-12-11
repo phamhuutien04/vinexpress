@@ -183,14 +183,14 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
                           children: [
                             Expanded(
                               child: QuickAction(
-                                icon: Icons.add_box_rounded,
+                                image: AppIcons.createOrder,
                                 label: 'Tạo đơn',
                                 onTap: () => _openCreateOrder(context),
                               ),
                             ),
                             Expanded(
                               child: QuickAction(
-                                icon: Icons.receipt_long_rounded,
+                                image: AppIcons.orders,
                                 label: 'Đơn hàng',
                                 color: AppColors.secondary,
                                 onTap: () => _openHistory(context),
@@ -198,7 +198,7 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
                             ),
                             Expanded(
                               child: QuickAction(
-                                icon: Icons.account_balance_wallet_rounded,
+                                image: AppIcons.wallet,
                                 label: 'Ví',
                                 color: const Color(0xFFE88E0C),
                                 onTap: () => _selectTab(2),
@@ -206,10 +206,14 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
                             ),
                             Expanded(
                               child: QuickAction(
-                                icon: Icons.notifications_rounded,
-                                label: 'Thông báo',
+                                image: AppIcons.support,
+                                label: 'Hỗ trợ',
                                 color: AppColors.success,
-                                onTap: () => _openNotifications(context),
+                                onTap: () => Navigator.of(context).push(
+                                  MaterialPageRoute<void>(
+                                    builder: (_) => const SupportChatScreen(),
+                                  ),
+                                ),
                               ),
                             ),
                           ],
@@ -288,6 +292,7 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
                         CustomerPanel(
                           child: CustomerEmptyState(
                             icon: Icons.inventory_2_outlined,
+                            image: AppIcons.createOrder,
                             title: 'Chưa có đơn hàng',
                             message: 'Tạo đơn đầu tiên để bắt đầu gửi hàng.',
                             actionLabel: 'Tạo đơn',
@@ -296,6 +301,8 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
                         )
                       else
                         _RecentOrders(orders: _recentOrders),
+                      const SizedBox(height: 24),
+                      const FlaticonCredit(),
                     ],
                   ),
                 ),
@@ -598,18 +605,31 @@ class _TrackingPanelState extends State<_TrackingPanel> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            'Tra cứu vận đơn',
-            style: theme.textTheme.titleMedium?.copyWith(
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            'Xem hành trình đơn hàng của bạn',
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
+          Row(
+            children: [
+              Image.asset(AppIcons.tracking, width: 40, height: 40),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Tra cứu vận đơn',
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Xem hành trình đơn hàng của bạn',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
           const SizedBox(height: 14),
           TextField(
@@ -659,21 +679,21 @@ class _OrderOverview extends StatelessWidget {
       final compact = constraints.maxWidth < 330;
       final tiles = [
         _StatusTile(
-          icon: Icons.inventory_2_outlined,
+          image: AppIcons.waitingPickup,
           title: 'Chờ lấy hàng',
           value: waiting,
           color: AppColors.accent,
           onTap: onWaiting,
         ),
         _StatusTile(
-          icon: Icons.local_shipping_outlined,
+          image: AppIcons.inTransit,
           title: 'Đang vận chuyển',
           value: delivering,
           color: AppColors.primary,
           onTap: onDelivering,
         ),
         _StatusTile(
-          icon: Icons.check_circle_outline_rounded,
+          image: AppIcons.delivered,
           title: 'Đã giao',
           value: delivered,
           color: AppColors.success,
@@ -706,14 +726,14 @@ class _OrderOverview extends StatelessWidget {
 
 class _StatusTile extends StatelessWidget {
   const _StatusTile({
-    required this.icon,
+    required this.image,
     required this.title,
     required this.value,
     required this.onTap,
     required this.color,
   });
 
-  final IconData icon;
+  final String image;
   final String title;
   final int value;
   final VoidCallback onTap;
@@ -749,13 +769,17 @@ class _StatusTile extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Container(
-                        width: 38,
-                        height: 38,
+                        width: 44,
+                        height: 44,
+                        padding: const EdgeInsets.all(8),
                         decoration: BoxDecoration(
                           color: color.withValues(alpha: .13),
-                          borderRadius: BorderRadius.circular(12),
+                          borderRadius: BorderRadius.circular(14),
                         ),
-                        child: Icon(icon, color: color, size: 20),
+                        child: Image.asset(
+                          image,
+                          filterQuality: FilterQuality.medium,
+                        ),
                       ),
                       const Spacer(),
                       Text(

@@ -135,9 +135,13 @@ class CustomerEmptyState extends StatelessWidget {
     required this.message,
     this.actionLabel,
     this.onAction,
+    this.image,
   });
 
   final IconData icon;
+
+  /// Ảnh minh hoạ thay cho [icon] (asset).
+  final String? image;
   final String title;
   final String message;
   final String? actionLabel;
@@ -158,7 +162,10 @@ class CustomerEmptyState extends StatelessWidget {
               color: colors.primaryContainer,
               shape: BoxShape.circle,
             ),
-            child: Icon(icon, size: 26, color: colors.primary),
+            padding: EdgeInsets.all(image != null ? 12 : 0),
+            child: image != null
+                ? Image.asset(image!, filterQuality: FilterQuality.medium)
+                : Icon(icon, size: 26, color: colors.primary),
           ),
           const SizedBox(height: 16),
           Text(
