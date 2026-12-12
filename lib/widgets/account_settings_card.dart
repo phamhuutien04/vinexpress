@@ -37,12 +37,16 @@ class AccountThemeSettingTile extends StatelessWidget {
               width: 40,
               height: 40,
               decoration: BoxDecoration(
-                color: AppColors.primary.withValues(alpha: .12),
-                borderRadius: BorderRadius.circular(12),
+                color: isDark
+                    ? const Color(0xFF00796B).withValues(alpha: .22)
+                    : const Color(0xFFE0F7F4),
+                borderRadius: BorderRadius.circular(14),
               ),
               child: Icon(
                 isDark ? Icons.dark_mode_rounded : Icons.light_mode_rounded,
-                color: AppColors.primary,
+                color: isDark
+                    ? const Color(0xFF00BFA5)
+                    : const Color(0xFF005B4F),
                 size: 20,
               ),
             ),
@@ -68,7 +72,13 @@ class AccountThemeSettingTile extends StatelessWidget {
             ),
             Switch(
               value: isDark,
-              activeThumbColor: AppColors.primary,
+              activeThumbColor: Colors.white,
+              activeTrackColor: const Color(0xFF00796B),
+              inactiveThumbColor: const Color(0xFF005B4F),
+              inactiveTrackColor: const Color(0xFFE0F7F4),
+              trackOutlineColor: WidgetStatePropertyAll(
+                isDark ? const Color(0xFF00796B) : const Color(0xFFCBEAE5),
+              ),
               onChanged: (value) => themeProvider.setThemeMode(
                 value ? ThemeMode.dark : ThemeMode.light,
               ),
@@ -245,7 +255,9 @@ class AccountSettingsCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final border = isDark ? const Color(0xFF1F3834) : const Color(0xFFCBEAE5);
+    final cardBg = isDark ? const Color(0xFF111F1D) : Colors.white;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -262,11 +274,16 @@ class AccountSettingsCard extends StatelessWidget {
         ],
         Container(
           decoration: BoxDecoration(
-            color: colors.surface,
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(
-              color: colors.outlineVariant.withValues(alpha: .7),
-            ),
+            color: cardBg,
+            borderRadius: BorderRadius.circular(22),
+            border: Border.all(color: border),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: isDark ? 0.16 : 0.04),
+                blurRadius: 10,
+                offset: const Offset(0, 3),
+              ),
+            ],
           ),
           child: Column(
             children: [
@@ -275,7 +292,7 @@ class AccountSettingsCard extends StatelessWidget {
                 Divider(
                   height: 1,
                   indent: 70,
-                  color: colors.outlineVariant.withValues(alpha: .6),
+                  color: border.withValues(alpha: 0.7),
                 ),
               if (showGoogleLink) const AccountGoogleLinkTile(),
             ],

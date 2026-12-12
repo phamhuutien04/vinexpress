@@ -3722,7 +3722,19 @@ class _Account extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colors = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+    const jadePrimary = Color(0xFF00796B);
+    const jadeDeep = Color(0xFF005B4F);
+    const jadeBright = Color(0xFF00BFA5);
+    const jadeTint = Color(0xFFE0F7F4);
+    const jadeBorder = Color(0xFFCBEAE5);
+    const surfaceSubtle = Color(0xFFF5F9F9);
+    final border = isDark ? const Color(0xFF1F3834) : jadeBorder;
+    final cardBg = isDark ? const Color(0xFF111F1D) : Colors.white;
+    final subtleBg = isDark ? const Color(0xFF172926) : surfaceSubtle;
+    final tintBg = isDark ? jadePrimary.withValues(alpha: 0.22) : jadeTint;
+    final accentText = isDark ? jadeBright : jadeDeep;
+
     final fullName = '${data['ho_ten'] ?? 'Nhân viên kho'}'.trim();
     final staffId = data['nhan_vien_id'];
     final warehouseName = '${data['ten_kho'] ?? 'Chưa cập nhật kho'}'.trim();
@@ -3732,7 +3744,38 @@ class _Account extends StatelessWidget {
     final phone = '${data['so_dien_thoai'] ?? ''}'.trim();
     final email = '${data['email'] ?? ''}'.trim();
 
+    Widget copyBoxButton({
+      required String tooltip,
+      required VoidCallback onTap,
+    }) {
+      return Tooltip(
+        message: tooltip,
+        child: Material(
+          color: subtleBg,
+          borderRadius: BorderRadius.circular(11),
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(11),
+            child: Container(
+              width: 36,
+              height: 36,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(11),
+                border: Border.all(color: border),
+              ),
+              child: Icon(
+                Icons.content_copy_rounded,
+                size: 17,
+                color: accentText,
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
     return RefreshIndicator(
+      color: jadePrimary,
       onRefresh: onRefresh,
       child: LayoutBuilder(
         builder: (context, constraints) {
@@ -3741,7 +3784,7 @@ class _Account extends StatelessWidget {
             physics: const AlwaysScrollableScrollPhysics(),
             padding: EdgeInsets.fromLTRB(
               horizontalPadding,
-              18,
+              16,
               horizontalPadding,
               32,
             ),
@@ -3755,13 +3798,17 @@ class _Account extends StatelessWidget {
                       // Hero Profile Card
                       Container(
                         decoration: BoxDecoration(
-                          gradient: AppColors.primaryGradient,
+                          gradient: const LinearGradient(
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                            colors: [jadePrimary, jadeDeep],
+                          ),
                           borderRadius: BorderRadius.circular(24),
                           boxShadow: [
                             BoxShadow(
-                              color: AppColors.primaryShadow,
-                              blurRadius: 22,
-                              offset: const Offset(0, 10),
+                              color: jadePrimary.withValues(alpha: 0.24),
+                              blurRadius: 20,
+                              offset: const Offset(0, 8),
                             ),
                           ],
                         ),
@@ -3770,123 +3817,116 @@ class _Account extends StatelessWidget {
                           child: Stack(
                             children: [
                               Positioned(
-                                right: -36,
-                                top: -36,
+                                right: -32,
+                                top: -32,
                                 child: Container(
-                                  width: 148,
-                                  height: 148,
+                                  width: 144,
+                                  height: 144,
                                   decoration: BoxDecoration(
                                     shape: BoxShape.circle,
-                                    color: Colors.white.withValues(alpha: 0.12),
+                                    color: Colors.white.withValues(alpha: 0.1),
                                   ),
                                 ),
                               ),
                               Positioned(
-                                left: -28,
-                                bottom: -44,
+                                left: -24,
+                                bottom: -40,
                                 child: Container(
-                                  width: 120,
-                                  height: 120,
+                                  width: 112,
+                                  height: 112,
                                   decoration: BoxDecoration(
                                     shape: BoxShape.circle,
-                                    color: Colors.white.withValues(alpha: 0.08),
+                                    color: jadeBright.withValues(alpha: 0.15),
                                   ),
                                 ),
                               ),
                               Padding(
-                                padding: const EdgeInsets.all(22),
-                                child: Column(
+                                padding: const EdgeInsets.all(20),
+                                child: Row(
                                   children: [
-                                    Row(
+                                    Stack(
+                                      clipBehavior: Clip.none,
                                       children: [
-                                        Stack(
-                                          clipBehavior: Clip.none,
-                                          children: [
-                                            Container(
-                                              width: 68,
-                                              height: 68,
-                                              decoration: BoxDecoration(
-                                                shape: BoxShape.circle,
-                                                color: Colors.white.withValues(
-                                                  alpha: 0.22,
-                                                ),
-                                                border: Border.all(
-                                                  color: Colors.white
-                                                      .withValues(alpha: 0.85),
-                                                  width: 2.5,
-                                                ),
-                                              ),
-                                              alignment: Alignment.center,
-                                              child: Text(
-                                                _initials(fullName),
-                                                style: const TextStyle(
-                                                  color: Colors.white,
-                                                  fontSize: 24,
-                                                  fontWeight: FontWeight.w800,
-                                                  letterSpacing: 0.5,
-                                                ),
-                                              ),
+                                        Container(
+                                          width: 64,
+                                          height: 64,
+                                          decoration: BoxDecoration(
+                                            shape: BoxShape.circle,
+                                            color: jadeDeep.withValues(
+                                              alpha: 0.85,
                                             ),
-                                            Positioned(
-                                              right: 2,
-                                              bottom: 2,
-                                              child: Container(
-                                                width: 16,
-                                                height: 16,
-                                                decoration: BoxDecoration(
-                                                  color: const Color(
-                                                    0xFF69F0AE,
-                                                  ),
-                                                  shape: BoxShape.circle,
-                                                  border: Border.all(
-                                                    color: AppColors.primary,
-                                                    width: 2.5,
-                                                  ),
-                                                ),
+                                            border: Border.all(
+                                              color: Colors.white.withValues(
+                                                alpha: 0.8,
                                               ),
+                                              width: 2,
                                             ),
-                                          ],
+                                          ),
+                                          alignment: Alignment.center,
+                                          child: Text(
+                                            _initials(fullName),
+                                            style: const TextStyle(
+                                              color: Colors.white,
+                                              fontSize: 21,
+                                              fontWeight: FontWeight.w800,
+                                              letterSpacing: 0.5,
+                                            ),
+                                          ),
                                         ),
-                                        const SizedBox(width: 16),
-                                        Expanded(
-                                          child: Column(
-                                            crossAxisAlignment:
-                                                CrossAxisAlignment.start,
-                                            children: [
-                                              Text(
-                                                fullName.isEmpty
-                                                    ? 'Nhân viên kho'
-                                                    : fullName,
-                                                style: theme
-                                                    .textTheme
-                                                    .titleLarge
-                                                    ?.copyWith(
-                                                      color: Colors.white,
-                                                      fontWeight:
-                                                          FontWeight.w800,
-                                                      height: 1.2,
-                                                    ),
+                                        Positioned(
+                                          right: 1,
+                                          bottom: 1,
+                                          child: Container(
+                                            width: 15,
+                                            height: 15,
+                                            decoration: BoxDecoration(
+                                              color: jadeBright,
+                                              shape: BoxShape.circle,
+                                              border: Border.all(
+                                                color: jadeDeep,
+                                                width: 2.5,
                                               ),
-                                              const SizedBox(height: 8),
-                                              Wrap(
-                                                spacing: 8,
-                                                runSpacing: 6,
-                                                children: [
-                                                  _AccountHeroChip(
-                                                    icon: Icons.badge_outlined,
-                                                    label: 'Nhân viên kho',
-                                                  ),
-                                                  if (staffId != null)
-                                                    _AccountHeroChip(
-                                                      icon: Icons.tag_rounded,
-                                                      label: 'NV-$staffId',
-                                                    ),
-                                                ],
-                                              ),
-                                            ],
+                                            ),
                                           ),
                                         ),
                                       ],
+                                    ),
+                                    const SizedBox(width: 16),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            fullName.isEmpty
+                                                ? 'Nhân viên kho'
+                                                : fullName,
+                                            style: theme.textTheme.titleLarge
+                                                ?.copyWith(
+                                                  color: Colors.white,
+                                                  fontSize: 19,
+                                                  fontWeight: FontWeight.w800,
+                                                  height: 1.25,
+                                                ),
+                                          ),
+                                          const SizedBox(height: 8),
+                                          Wrap(
+                                            spacing: 8,
+                                            runSpacing: 6,
+                                            children: [
+                                              const _AccountHeroChip(
+                                                icon: Icons.work_outline_rounded,
+                                                label: 'Nhân viên kho',
+                                              ),
+                                              if (staffId != null)
+                                                _AccountHeroChip(
+                                                  icon: Icons.tag_rounded,
+                                                  label: 'NV-$staffId',
+                                                ),
+                                            ],
+                                          ),
+                                        ],
+                                      ),
                                     ),
                                   ],
                                 ),
@@ -3908,16 +3948,17 @@ class _Account extends StatelessWidget {
                                   vertical: 4,
                                 ),
                                 decoration: BoxDecoration(
-                                  color: AppColors.primary10,
+                                  color: tintBg,
                                   borderRadius: BorderRadius.circular(999),
+                                  border: Border.all(color: border),
                                 ),
                                 child: Text(
                                   warehouseLevel == null
                                       ? warehouseCode
                                       : '$warehouseCode • Cấp $warehouseLevel',
-                                  style: const TextStyle(
-                                    color: AppColors.primary,
-                                    fontSize: 12,
+                                  style: TextStyle(
+                                    color: accentText,
+                                    fontSize: 11.5,
                                     fontWeight: FontWeight.w700,
                                   ),
                                 ),
@@ -3926,32 +3967,43 @@ class _Account extends StatelessWidget {
                       const SizedBox(height: 10),
                       Container(
                         decoration: BoxDecoration(
-                          color: colors.surfaceContainerLow,
-                          borderRadius: BorderRadius.circular(20),
-                          border: Border.all(color: colors.outlineVariant),
+                          color: cardBg,
+                          borderRadius: BorderRadius.circular(22),
+                          border: Border.all(color: border),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withValues(
+                                alpha: isDark ? 0.16 : 0.04,
+                              ),
+                              blurRadius: 10,
+                              offset: const Offset(0, 3),
+                            ),
+                          ],
                         ),
                         child: Column(
                           children: [
                             _AccountInfoTile(
                               icon: Icons.warehouse_rounded,
-                              iconColor: AppColors.primary,
-                              iconBackground: AppColors.primary10,
+                              iconColor: accentText,
+                              iconBackground: tintBg,
                               label: 'Tên kho',
                               value: warehouseName,
                             ),
                             Divider(
                               height: 1,
                               indent: 68,
-                              color: colors.outlineVariant.withValues(
-                                alpha: 0.7,
-                              ),
+                              color: border.withValues(alpha: 0.7),
                             ),
                             _AccountInfoTile(
-                              icon: Icons.location_on_outlined,
-                              iconColor: AppColors.info,
-                              iconBackground: AppColors.info.withValues(
-                                alpha: 0.12,
-                              ),
+                              icon: Icons.location_on_rounded,
+                              iconColor: isDark
+                                  ? const Color(0xFF93C5FD)
+                                  : const Color(0xFF1E40AF),
+                              iconBackground: isDark
+                                  ? const Color(0xFF1E3A8A).withValues(
+                                      alpha: 0.35,
+                                    )
+                                  : const Color(0xFFDBEAFE),
                               label: 'Địa chỉ kho',
                               value: address,
                             ),
@@ -3965,77 +4017,78 @@ class _Account extends StatelessWidget {
                       const SizedBox(height: 10),
                       Container(
                         decoration: BoxDecoration(
-                          color: colors.surfaceContainerLow,
-                          borderRadius: BorderRadius.circular(20),
-                          border: Border.all(color: colors.outlineVariant),
+                          color: cardBg,
+                          borderRadius: BorderRadius.circular(22),
+                          border: Border.all(color: border),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withValues(
+                                alpha: isDark ? 0.16 : 0.04,
+                              ),
+                              blurRadius: 10,
+                              offset: const Offset(0, 3),
+                            ),
+                          ],
                         ),
                         child: Column(
                           children: [
                             _AccountInfoTile(
                               icon: Icons.phone_outlined,
-                              iconColor: AppColors.success,
-                              iconBackground: AppColors.success.withValues(
-                                alpha: 0.12,
-                              ),
+                              iconColor: isDark
+                                  ? const Color(0xFF86EFAC)
+                                  : const Color(0xFF166534),
+                              iconBackground: isDark
+                                  ? const Color(0xFF14532D).withValues(
+                                      alpha: 0.4,
+                                    )
+                                  : const Color(0xFFDCFCE7),
                               label: 'Số điện thoại',
                               value: phone.isEmpty ? 'Chưa cập nhật' : phone,
                               trailing: phone.isEmpty
                                   ? null
-                                  : IconButton(
+                                  : copyBoxButton(
                                       tooltip: 'Sao chép số điện thoại',
-                                      onPressed: () => _copyText(
+                                      onTap: () => _copyText(
                                         context,
                                         'số điện thoại',
                                         phone,
                                       ),
-                                      icon: Icon(
-                                        Icons.copy_rounded,
-                                        size: 18,
-                                        color: colors.onSurfaceVariant,
-                                      ),
                                     ),
                             ),
                             Divider(
                               height: 1,
                               indent: 68,
-                              color: colors.outlineVariant.withValues(
-                                alpha: 0.7,
-                              ),
+                              color: border.withValues(alpha: 0.7),
                             ),
                             _AccountInfoTile(
                               icon: Icons.email_outlined,
-                              iconColor: AppColors.secondary,
-                              iconBackground: AppColors.secondary.withValues(
-                                alpha: 0.14,
-                              ),
+                              iconColor: isDark
+                                  ? const Color(0xFF93C5FD)
+                                  : const Color(0xFF1E40AF),
+                              iconBackground: isDark
+                                  ? const Color(0xFF1E3A8A).withValues(
+                                      alpha: 0.35,
+                                    )
+                                  : const Color(0xFFDBEAFE),
                               label: 'Email công việc',
                               value: email.isEmpty ? 'Chưa cập nhật' : email,
                               trailing: email.isEmpty
                                   ? null
-                                  : IconButton(
+                                  : copyBoxButton(
                                       tooltip: 'Sao chép email',
-                                      onPressed: () =>
+                                      onTap: () =>
                                           _copyText(context, 'email', email),
-                                      icon: Icon(
-                                        Icons.copy_rounded,
-                                        size: 18,
-                                        color: colors.onSurfaceVariant,
-                                      ),
                                     ),
                             ),
                             Divider(
                               height: 1,
                               indent: 68,
-                              color: colors.outlineVariant.withValues(
-                                alpha: 0.7,
-                              ),
+                              color: border.withValues(alpha: 0.7),
                             ),
                             _AccountInfoTile(
                               icon: Icons.verified_user_outlined,
-                              iconColor: AppColors.success,
-                              iconBackground: AppColors.success.withValues(
-                                alpha: 0.12,
-                              ),
+                              iconColor: accentText,
+                              iconBackground: tintBg,
                               label: 'Trạng thái tài khoản',
                               value: 'Đang hoạt động',
                               trailing: Container(
@@ -4044,16 +4097,25 @@ class _Account extends StatelessWidget {
                                   vertical: 5,
                                 ),
                                 decoration: BoxDecoration(
-                                  color: AppColors.success.withValues(
-                                    alpha: 0.12,
-                                  ),
+                                  color: isDark
+                                      ? const Color(0xFF14532D).withValues(
+                                          alpha: 0.45,
+                                        )
+                                      : const Color(0xFFDCFCE7),
                                   borderRadius: BorderRadius.circular(999),
+                                  border: Border.all(
+                                    color: isDark
+                                        ? const Color(0xFF166534)
+                                        : const Color(0xFFBBF7D0),
+                                  ),
                                 ),
-                                child: const Text(
+                                child: Text(
                                   'Đã duyệt',
                                   style: TextStyle(
-                                    color: AppColors.success,
-                                    fontSize: 12,
+                                    color: isDark
+                                        ? const Color(0xFF86EFAC)
+                                        : const Color(0xFF166534),
+                                    fontSize: 11.5,
                                     fontWeight: FontWeight.w700,
                                   ),
                                 ),
@@ -4064,7 +4126,7 @@ class _Account extends StatelessWidget {
                       ),
                       const SizedBox(height: 18),
                       const AccountSettingsCard(),
-                      const SizedBox(height: 24),
+                      const SizedBox(height: 22),
 
                       // Đăng xuất
                       SizedBox(
@@ -4072,23 +4134,29 @@ class _Account extends StatelessWidget {
                         child: OutlinedButton.icon(
                           onPressed: () => _confirmLogout(context),
                           style: OutlinedButton.styleFrom(
-                            foregroundColor: AppColors.error,
-                            backgroundColor: AppColors.error.withValues(
-                              alpha: 0.06,
-                            ),
+                            foregroundColor: const Color(0xFFB91C1C),
+                            backgroundColor: isDark
+                                ? const Color(0xFF7F1D1D).withValues(
+                                    alpha: 0.25,
+                                  )
+                                : const Color(0xFFFEE2E2).withValues(
+                                    alpha: 0.72,
+                                  ),
                             side: BorderSide(
-                              color: AppColors.error.withValues(alpha: 0.35),
+                              color: isDark
+                                  ? const Color(0xFF991B1B)
+                                  : const Color(0xFFFECACA),
                             ),
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(16),
                             ),
                           ),
-                          icon: const Icon(Icons.logout_rounded),
+                          icon: const Icon(Icons.logout_rounded, size: 19),
                           label: const Text(
                             'Đăng xuất',
                             style: TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w700,
+                              fontSize: 14.5,
+                              fontWeight: FontWeight.w800,
                             ),
                           ),
                         ),
@@ -4115,19 +4183,20 @@ class _AccountHeroChip extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
     decoration: BoxDecoration(
-      color: Colors.white.withValues(alpha: 0.2),
+      color: const Color(0xFF005B4F).withValues(alpha: 0.9),
       borderRadius: BorderRadius.circular(999),
+      border: Border.all(color: Colors.white.withValues(alpha: 0.25)),
     ),
     child: Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(icon, size: 14, color: Colors.white),
+        Icon(icon, size: 13.5, color: Colors.white),
         const SizedBox(width: 5),
         Text(
           label,
           style: const TextStyle(
             color: Colors.white,
-            fontSize: 12,
+            fontSize: 11.5,
             fontWeight: FontWeight.w700,
           ),
         ),
