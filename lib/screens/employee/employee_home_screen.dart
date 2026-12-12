@@ -152,42 +152,15 @@ class _EmployeeHomeScreenState extends State<EmployeeHomeScreen> {
                 ),
               ],
             ),
-      bottomNavigationBar: NavigationBar(
-        backgroundColor: isDark ? const Color(0xFF111F1D) : Colors.white,
-        surfaceTintColor: Colors.transparent,
-        indicatorColor: jadePrimary.withValues(alpha: isDark ? 0.25 : 0.14),
-        selectedIndex: _tab,
-        onDestinationSelected: (value) {
+      bottomNavigationBar: _WarehouseFloatingTabBar(
+        currentIndex: _tab,
+        onSelectTab: (value) {
           setState(() => _tab = value);
           if (value == 1) {
             _refreshSilent();
           }
         },
-        destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.grid_view_outlined),
-            selectedIcon: Icon(Icons.grid_view_rounded, color: jadePrimary),
-            label: 'Tổng quan',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.history_outlined),
-            selectedIcon: Icon(Icons.history_rounded, color: jadePrimary),
-            label: 'Lịch sử',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.qr_code_scanner_rounded),
-            selectedIcon: Icon(
-              Icons.qr_code_scanner_rounded,
-              color: jadePrimary,
-            ),
-            label: 'Quét hàng',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.person_outline_rounded),
-            selectedIcon: Icon(Icons.person_rounded, color: jadePrimary),
-            label: 'Tài khoản',
-          ),
-        ],
+        onQuickScan: _loading || _quickSaving ? null : _quickScanReceive,
       ),
     );
   }
@@ -1563,90 +1536,581 @@ class _WarehouseQrScanner extends StatefulWidget {
   State<_WarehouseQrScanner> createState() => _WarehouseQrScannerState();
 }
 
-class _WarehouseQrScannerState extends State<_WarehouseQrScanner> {
+class _WarehouseQrScannerState extends State<_WarehouseQrScanner>
+    with SingleTickerProviderStateMixin {
+  static const _scannerBg = Color(0xFF0B1F1C);
+  static const _scannerPanel = Color(0xFF112C28);
+  static const _scannerBorder = Color(0xFF1E4640);
+  static const _jadePrimary = Color(0xFF00796B);
+  static const _jadeDeep = Color(0xFF005B4F);
+  static const _jadeBright = Color(0xFF00BFA5);
+  static const _jadeTintSoft = Color(0xFFF2FAFA);
+  static const _jadeBorder = Color(0xFFCBEAE5);
+  static const _inkMutedLight = Color(0xFFC7E8E3);
+
   bool _handled = false;
+  bool _flashOn = false;
+  bool _showManual = false;
+  String? _manualError;
+  final _manualController = TextEditingController();
+  late final AnimationController _laserController;
+
   final MobileScannerController _controller = MobileScannerController(
     formats: const [BarcodeFormat.qrCode, BarcodeFormat.code128],
   );
+
+  @override
+  void initState() {
+    super.initState();
+    _laserController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 2400),
+    )..repeat(reverse: true);
+  }
+
   @override
   void dispose() {
+    _laserController.dispose();
+    _manualController.dispose();
     _controller.dispose();
     super.dispose();
   }
 
-  Future<void> _enterManually() async {
-    final code = await showDialog<String>(
-      context: context,
-      builder: (_) => const _ManualParcelCodeDialog(
-        title: 'Nhập bằng mã',
-        helperText: 'Nhập mã vận đơn (ví dụ: VEX...) hoặc mã QR của kiện hàng.',
-      ),
-    );
-    if (code == null || !mounted || _handled) return;
+  Future<void> _toggleFlash() async {
+    try {
+      await _controller.toggleTorch();
+      if (mounted) setState(() => _flashOn = !_flashOn);
+    } catch (_) {
+      // Một số thiết bị web/desktop không có đèn flash.
+    }
+  }
+
+  Future<void> _switchCamera() async {
+    try {
+      await _controller.switchCamera();
+    } catch (_) {}
+  }
+
+  void _submitManualCode() {
+    final code = _manualController.text.trim().toUpperCase();
+    if (code.isEmpty) {
+      setState(() => _manualError = 'Vui lòng nhập mã kiện hàng hợp lệ.');
+      return;
+    }
+    if (_handled) return;
     _handled = true;
     Navigator.pop(context, code);
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Quét mã kiện hàng')),
-    body: Stack(
-      fit: StackFit.expand,
-      children: [
-        MobileScanner(
-          controller: _controller,
-          onDetect: (capture) {
-            if (_handled || capture.barcodes.isEmpty) return;
-            final value = capture.barcodes.first.rawValue;
-            if (value == null || value.trim().isEmpty) return;
-            _handled = true;
-            Navigator.pop(context, value.trim());
-          },
-        ),
-        Center(
-          child: Container(
-            width: 260,
-            height: 260,
-            decoration: BoxDecoration(
-              border: Border.all(color: AppColors.primary, width: 4),
-              borderRadius: BorderRadius.circular(22),
-            ),
+  Widget build(BuildContext context) {
+    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+
+    return Scaffold(
+      backgroundColor: _scannerBg,
+      resizeToAvoidBottomInset: false,
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          // Live Camera Feed
+          MobileScanner(
+            controller: _controller,
+            onDetect: (capture) {
+              if (_handled || capture.barcodes.isEmpty) return;
+              final value = capture.barcodes.first.rawValue;
+              if (value == null || value.trim().isEmpty) return;
+              _handled = true;
+              Navigator.pop(context, value.trim());
+            },
           ),
-        ),
-        Positioned(
-          left: 24,
-          right: 24,
-          bottom: 32,
-          child: SafeArea(
-            child: Center(
-              child: FilledButton.icon(
-                onPressed: _enterManually,
-                style: FilledButton.styleFrom(
-                  backgroundColor: Colors.black.withValues(alpha: 0.78),
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 20,
-                    vertical: 14,
-                  ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                    side: BorderSide(
-                      color: Colors.white.withValues(alpha: 0.25),
-                    ),
-                  ),
-                ),
-                icon: const Icon(Icons.keyboard_alt_outlined),
-                label: const Text(
-                  'Nhập bằng mã',
-                  style: TextStyle(fontWeight: FontWeight.w700),
+
+          // Subtle dark-jade vignette for contrast
+          IgnorePointer(
+            child: Container(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    _scannerBg.withValues(alpha: 0.72),
+                    _scannerBg.withValues(alpha: 0.18),
+                    _scannerBg.withValues(alpha: 0.18),
+                    _scannerBg.withValues(alpha: 0.82),
+                  ],
+                  stops: const [0.0, 0.22, 0.68, 1.0],
                 ),
               ),
             ),
           ),
-        ),
-      ],
-    ),
-  );
+
+          // Contextual Task Header
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            child: Container(
+              decoration: BoxDecoration(
+                color: _scannerBg.withValues(alpha: 0.92),
+                border: const Border(bottom: BorderSide(color: _scannerBorder)),
+              ),
+              child: SafeArea(
+                bottom: false,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 10,
+                  ),
+                  child: Row(
+                    children: [
+                      Material(
+                        color: _scannerPanel,
+                        borderRadius: BorderRadius.circular(12),
+                        child: InkWell(
+                          onTap: () => Navigator.of(context).maybePop(),
+                          borderRadius: BorderRadius.circular(12),
+                          child: Container(
+                            width: 40,
+                            height: 40,
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(color: _scannerBorder),
+                            ),
+                            child: const Icon(
+                              Icons.arrow_back_rounded,
+                              color: Colors.white,
+                              size: 20,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      const Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              'Quét mã kiện hàng',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 16,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            SizedBox(height: 1),
+                            Text(
+                              'Hỗ trợ QR vận đơn & mã vạch',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: _inkMutedLight,
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Material(
+                        color: _flashOn ? _jadePrimary : _scannerPanel,
+                        borderRadius: BorderRadius.circular(12),
+                        child: InkWell(
+                          onTap: _toggleFlash,
+                          borderRadius: BorderRadius.circular(12),
+                          child: Container(
+                            height: 40,
+                            padding: const EdgeInsets.symmetric(horizontal: 12),
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                color: _flashOn ? _jadeBright : _scannerBorder,
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  _flashOn
+                                      ? Icons.flashlight_on_rounded
+                                      : Icons.flashlight_off_rounded,
+                                  size: 18,
+                                  color: _flashOn ? Colors.white : _jadeBright,
+                                ),
+                                const SizedBox(width: 6),
+                                Text(
+                                  _flashOn ? 'Đang bật' : 'Đèn',
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+
+          // Center Viewfinder & Instruction Pill
+          IgnorePointer(
+            child: Center(
+              child: Padding(
+                padding: const EdgeInsets.only(bottom: 70),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 7,
+                      ),
+                      decoration: BoxDecoration(
+                        color: _scannerPanel.withValues(alpha: 0.92),
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(color: _scannerBorder),
+                      ),
+                      child: const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.center_focus_strong_rounded,
+                            size: 16,
+                            color: _jadeBright,
+                          ),
+                          SizedBox(width: 7),
+                          Text(
+                            'Đưa mã QR hoặc mã vạch vào giữa khung',
+                            style: TextStyle(
+                              color: _inkMutedLight,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 22),
+                    SizedBox(
+                      width: 256,
+                      height: 256,
+                      child: Stack(
+                        children: [
+                          Positioned.fill(
+                            child: CustomPaint(
+                              painter: _ScannerCornersPainter(
+                                color: _jadeBright,
+                              ),
+                            ),
+                          ),
+                          AnimatedBuilder(
+                            animation: _laserController,
+                            builder: (_, _) {
+                              final top = 22 + (_laserController.value * 210);
+                              return Positioned(
+                                left: 18,
+                                right: 18,
+                                top: top,
+                                child: Container(
+                                  height: 2.5,
+                                  decoration: BoxDecoration(
+                                    gradient: LinearGradient(
+                                      colors: [
+                                        Colors.transparent,
+                                        _jadeBright.withValues(alpha: 0.95),
+                                        Colors.transparent,
+                                      ],
+                                    ),
+                                    boxShadow: [
+                                      BoxShadow(
+                                        color: _jadeBright.withValues(
+                                          alpha: 0.65,
+                                        ),
+                                        blurRadius: 8,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+
+          // Bottom Action Dock
+          Positioned(
+            left: 16,
+            right: 16,
+            bottom: 16 + bottomInset,
+            child: SafeArea(
+              top: false,
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 460),
+                  child: Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(24),
+                      border: Border.all(color: _jadeBorder),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.32),
+                          blurRadius: 24,
+                          offset: const Offset(0, 8),
+                        ),
+                      ],
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: FilledButton.icon(
+                                onPressed: () => setState(() {
+                                  _showManual = !_showManual;
+                                  _manualError = null;
+                                }),
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: _jadePrimary,
+                                  foregroundColor: Colors.white,
+                                  elevation: 0,
+                                  minimumSize: const Size(0, 46),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(16),
+                                  ),
+                                ),
+                                icon: const Icon(
+                                  Icons.keyboard_alt_outlined,
+                                  size: 18,
+                                ),
+                                label: const Text(
+                                  'Nhập bằng mã',
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: OutlinedButton.icon(
+                                onPressed: _switchCamera,
+                                style: OutlinedButton.styleFrom(
+                                  backgroundColor: _jadeTintSoft,
+                                  foregroundColor: _jadeDeep,
+                                  side: const BorderSide(color: _jadeBorder),
+                                  minimumSize: const Size(0, 46),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(16),
+                                  ),
+                                ),
+                                icon: const Icon(
+                                  Icons.cameraswitch_outlined,
+                                  size: 18,
+                                ),
+                                label: const Text(
+                                  'Đổi camera',
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        if (_showManual) ...[
+                          const SizedBox(height: 12),
+                          const Divider(height: 1, color: _jadeBorder),
+                          const SizedBox(height: 10),
+                          const Text(
+                            'Nhập mã kiện hàng hoặc mã vận đơn',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: Color(0xFF4A6360),
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: TextField(
+                                  controller: _manualController,
+                                  autofocus: true,
+                                  textCapitalization:
+                                      TextCapitalization.characters,
+                                  textInputAction: TextInputAction.done,
+                                  onSubmitted: (_) => _submitManualCode(),
+                                  onChanged: (_) {
+                                    if (_manualError != null) {
+                                      setState(() => _manualError = null);
+                                    }
+                                  },
+                                  style: const TextStyle(
+                                    fontFamily: 'monospace',
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w700,
+                                    color: Color(0xFF0F2421),
+                                  ),
+                                  decoration: InputDecoration(
+                                    hintText: 'VD: VEX...',
+                                    isDense: true,
+                                    filled: true,
+                                    fillColor: const Color(0xFFF5F9F9),
+                                    contentPadding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                      vertical: 11,
+                                    ),
+                                    border: OutlineInputBorder(
+                                      borderRadius: BorderRadius.circular(12),
+                                      borderSide: const BorderSide(
+                                        color: _jadeBorder,
+                                      ),
+                                    ),
+                                    enabledBorder: OutlineInputBorder(
+                                      borderRadius: BorderRadius.circular(12),
+                                      borderSide: const BorderSide(
+                                        color: _jadeBorder,
+                                      ),
+                                    ),
+                                    focusedBorder: OutlineInputBorder(
+                                      borderRadius: BorderRadius.circular(12),
+                                      borderSide: const BorderSide(
+                                        color: _jadePrimary,
+                                        width: 1.5,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              FilledButton(
+                                onPressed: _submitManualCode,
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: _jadeDeep,
+                                  foregroundColor: Colors.white,
+                                  elevation: 0,
+                                  minimumSize: const Size(0, 44),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 14,
+                                  ),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                ),
+                                child: const Text(
+                                  'Xác nhận',
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          if (_manualError != null) ...[
+                            const SizedBox(height: 6),
+                            Text(
+                              _manualError!,
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: Color(0xFFDC2626),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ScannerCornersPainter extends CustomPainter {
+  const _ScannerCornersPainter({required this.color});
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..strokeWidth = 4.2
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round;
+
+    const len = 28.0;
+    const r = 14.0;
+    final w = size.width;
+    final h = size.height;
+
+    // Top-left
+    canvas.drawPath(
+      Path()
+        ..moveTo(0, len)
+        ..lineTo(0, r)
+        ..quadraticBezierTo(0, 0, r, 0)
+        ..lineTo(len, 0),
+      paint,
+    );
+    // Top-right
+    canvas.drawPath(
+      Path()
+        ..moveTo(w - len, 0)
+        ..lineTo(w - r, 0)
+        ..quadraticBezierTo(w, 0, w, r)
+        ..lineTo(w, len),
+      paint,
+    );
+    // Bottom-left
+    canvas.drawPath(
+      Path()
+        ..moveTo(0, h - len)
+        ..lineTo(0, h - r)
+        ..quadraticBezierTo(0, h, r, h)
+        ..lineTo(len, h),
+      paint,
+    );
+    // Bottom-right
+    canvas.drawPath(
+      Path()
+        ..moveTo(w - len, h)
+        ..lineTo(w - r, h)
+        ..quadraticBezierTo(w, h, w, h - r)
+        ..lineTo(w, h - len),
+      paint,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _ScannerCornersPainter oldDelegate) =>
+      oldDelegate.color != color;
 }
 
 class _ManualParcelCodeDialog extends StatefulWidget {
@@ -4402,4 +4866,179 @@ class _SealCodeDialogState extends State<_SealCodeDialog> {
       ),
     ],
   );
+}
+
+class _WarehouseFloatingTabBar extends StatelessWidget {
+  const _WarehouseFloatingTabBar({
+    required this.currentIndex,
+    required this.onSelectTab,
+    required this.onQuickScan,
+  });
+
+  final int currentIndex;
+  final ValueChanged<int> onSelectTab;
+  final VoidCallback? onQuickScan;
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final colors = Theme.of(context).colorScheme;
+    const jadePrimary = Color(0xFF00796B);
+    const jadeDeep = Color(0xFF005B4F);
+    const jadeBright = Color(0xFF00BFA5);
+    const jadeBorder = Color(0xFFCBEAE5);
+    const surfaceSubtle = Color(0xFFF5F9F9);
+    final pageBg = isDark ? const Color(0xFF0A1413) : surfaceSubtle;
+    final cardBg = isDark ? const Color(0xFF111F1D) : Colors.white;
+    final border = isDark ? const Color(0xFF1F3834) : jadeBorder;
+    final activeColor = isDark ? jadeBright : jadeDeep;
+
+    Widget navItem({
+      required int index,
+      required IconData icon,
+      required IconData activeIcon,
+      required String label,
+    }) {
+      final selected = currentIndex == index;
+      return Expanded(
+        child: InkWell(
+          onTap: () => onSelectTab(index),
+          borderRadius: BorderRadius.circular(18),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  selected ? activeIcon : icon,
+                  size: 21,
+                  color: selected ? activeColor : colors.onSurfaceVariant,
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: selected ? FontWeight.w800 : FontWeight.w500,
+                    color: selected ? activeColor : colors.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      color: pageBg,
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+          child: Center(
+            heightFactor: 1,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 520),
+              child: Stack(
+                clipBehavior: Clip.none,
+                alignment: Alignment.topCenter,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: cardBg,
+                      borderRadius: BorderRadius.circular(28),
+                      border: Border.all(color: border),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(
+                            alpha: isDark ? 0.34 : 0.08,
+                          ),
+                          blurRadius: 18,
+                          offset: const Offset(0, 6),
+                        ),
+                      ],
+                    ),
+                    child: Row(
+                      children: [
+                        navItem(
+                          index: 0,
+                          icon: Icons.grid_view_outlined,
+                          activeIcon: Icons.grid_view_rounded,
+                          label: 'Tổng quan',
+                        ),
+                        navItem(
+                          index: 1,
+                          icon: Icons.history_outlined,
+                          activeIcon: Icons.history_rounded,
+                          label: 'Lịch sử',
+                        ),
+                        const SizedBox(width: 64),
+                        navItem(
+                          index: 2,
+                          icon: Icons.local_shipping_outlined,
+                          activeIcon: Icons.local_shipping_rounded,
+                          label: 'Chuyến xe',
+                        ),
+                        navItem(
+                          index: 3,
+                          icon: Icons.person_outline_rounded,
+                          activeIcon: Icons.person_rounded,
+                          label: 'Tài khoản',
+                        ),
+                      ],
+                    ),
+                  ),
+                  Positioned(
+                    top: -14,
+                    child: Tooltip(
+                      message: 'Quét mã nhập kho nhanh',
+                      child: Material(
+                        color: Colors.transparent,
+                        child: InkWell(
+                          onTap: onQuickScan,
+                          borderRadius: BorderRadius.circular(18),
+                          child: Container(
+                            width: 54,
+                            height: 54,
+                            decoration: BoxDecoration(
+                              gradient: const LinearGradient(
+                                begin: Alignment.topLeft,
+                                end: Alignment.bottomRight,
+                                colors: [jadePrimary, jadeDeep],
+                              ),
+                              borderRadius: BorderRadius.circular(18),
+                              border: Border.all(color: pageBg, width: 4),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: jadePrimary.withValues(alpha: 0.32),
+                                  blurRadius: 14,
+                                  offset: const Offset(0, 6),
+                                ),
+                              ],
+                            ),
+                            child: const Icon(
+                              Icons.qr_code_scanner_rounded,
+                              color: Colors.white,
+                              size: 24,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
