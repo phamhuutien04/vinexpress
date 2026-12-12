@@ -4,6 +4,7 @@ import 'package:geocoding/geocoding.dart' as native_geocoding;
 import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../core/config/supabase_config.dart';
+import 'wallet_service.dart';
 
 class OrderServiceException implements Exception {
   const OrderServiceException(this.message);
@@ -31,6 +32,38 @@ class OrderService {
   static const double directPricePerKm = 5000;
   static const double truckDefaultFee = 30000;
   static const double truckDefaultPricePerKg = 3000;
+
+  static String? _cachedOrdersUid;
+  static List<Map<String, dynamic>>? _cachedOrders;
+  static DateTime? _cachedOrdersAt;
+  static Future<List<Map<String, dynamic>>>? _inFlightOrders;
+
+  static Map<String, dynamic>? _cachedFeeConfig;
+  static DateTime? _cachedFeeConfigAt;
+  static final Map<String, _Coordinates> _geocodeCache = {};
+  static final Map<String, double> _routeDistanceCache = {};
+
+  static const _ordersCacheTtl = Duration(seconds: 25);
+  static const _feeConfigCacheTtl = Duration(minutes: 5);
+
+  static List<Map<String, dynamic>>? get cachedCustomerOrders {
+    final uid = SupabaseConfig.client.auth.currentUser?.id;
+    if (uid == null || uid != _cachedOrdersUid) return null;
+    return _cachedOrders;
+  }
+
+  static void invalidateOrdersCache() {
+    _cachedOrders = null;
+    _cachedOrdersAt = null;
+    _inFlightOrders = null;
+  }
+
+  static void clearCache() {
+    _cachedOrdersUid = null;
+    invalidateOrdersCache();
+    _cachedFeeConfig = null;
+    _cachedFeeConfigAt = null;
+  }
 
   Future<List<Map<String, dynamic>>> getAvailableVouchers() async {
     try {
@@ -73,19 +106,54 @@ class OrderService {
           'p_ma_voucher': code.trim().toUpperCase(),
         },
       );
+      invalidateOrdersCache();
       return Map<String, dynamic>.from(data as Map);
     } on PostgrestException catch (error) {
       throw OrderServiceException(error.message);
     }
   }
 
-  Future<List<Map<String, dynamic>>> getCustomerOrders() async {
-    try {
-      final data = await _client.rpc('don_hang_cua_khach_hang');
-      return List<Map<String, dynamic>>.from(data as List);
-    } on PostgrestException catch (error) {
-      throw OrderServiceException(error.message);
+  Future<List<Map<String, dynamic>>> getCustomerOrders({
+    bool forceRefresh = false,
+  }) async {
+    final uid = _client.auth.currentUser?.id;
+    if (_clientOverride == null && !forceRefresh && uid != null) {
+      if (_cachedOrdersUid == uid &&
+          _cachedOrders != null &&
+          _cachedOrdersAt != null &&
+          DateTime.now().difference(_cachedOrdersAt!) < _ordersCacheTtl) {
+        return _cachedOrders!;
+      }
+      if (_inFlightOrders != null && _cachedOrdersUid == uid) {
+        return _inFlightOrders!;
+      }
     }
+
+    Future<List<Map<String, dynamic>>> run() async {
+      try {
+        final data = await _client.rpc('don_hang_cua_khach_hang');
+        final list = List<Map<String, dynamic>>.from(data as List);
+        if (_clientOverride == null && uid != null) {
+          _cachedOrdersUid = uid;
+          _cachedOrders = list;
+          _cachedOrdersAt = DateTime.now();
+        }
+        return list;
+      } on PostgrestException catch (error) {
+        throw OrderServiceException(error.message);
+      } finally {
+        if (_clientOverride == null) {
+          _inFlightOrders = null;
+        }
+      }
+    }
+
+    final future = run();
+    if (_clientOverride == null && uid != null) {
+      _cachedOrdersUid = uid;
+      _inFlightOrders = future;
+    }
+    return future;
   }
 
   Future<Map<String, dynamic>> getCustomerOrderTracking(int orderId) async {
@@ -174,6 +242,8 @@ class OrderService {
         'huy_don_hang_khach_hang',
         params: {'p_don_hang_id': orderId, 'p_ly_do': reason?.trim()},
       );
+      invalidateOrdersCache();
+      WalletService.invalidateCache();
     } on PostgrestException catch (error) {
       throw OrderServiceException(error.message);
     }
@@ -193,6 +263,7 @@ class OrderService {
           'p_binh_luan': comment?.trim(),
         },
       );
+      invalidateOrdersCache();
     } on PostgrestException catch (error) {
       throw OrderServiceException(error.message);
     }
@@ -273,6 +344,8 @@ class OrderService {
             },
           )
           .single();
+      invalidateOrdersCache();
+      WalletService.invalidateCache();
       final order = Map<String, dynamic>.from(data);
       order.addAll({
         'nguoi_gui_ten': senderName.trim(),
@@ -305,29 +378,45 @@ class OrderService {
   String _normalizePhone(String phone) =>
       phone.replaceAll(RegExp(r'[^0-9+]'), '');
 
-  Future<double> _directShippingFee(double distanceKm) async {
-    var pricePerKm = directPricePerKm;
+  Future<Map<String, dynamic>> _getShippingFeeConfigCached() async {
+    if (_cachedFeeConfig != null &&
+        _cachedFeeConfigAt != null &&
+        DateTime.now().difference(_cachedFeeConfigAt!) < _feeConfigCacheTtl) {
+      return _cachedFeeConfig!;
+    }
     try {
-      final data = await _client.rpc('lay_phi_van_chuyen_xe_may').single();
-      pricePerKm = (data['phi_van_chuyen'] as num).toDouble();
+      final data = await _client.rpc('lay_cau_hinh_phi_van_chuyen');
+      final config = Map<String, dynamic>.from(data as Map);
+      _cachedFeeConfig = config;
+      _cachedFeeConfigAt = DateTime.now();
+      return config;
     } on PostgrestException {
-      // Dùng mức mặc định trong lúc database chưa chạy migration cấu hình phí.
+      return const {};
+    }
+  }
+
+  Future<double> _directShippingFee(double distanceKm) async {
+    final config = await _getShippingFeeConfigCached();
+    var pricePerKm =
+        (config['phi_xe_may_moi_km'] as num?)?.toDouble() ?? directPricePerKm;
+    if (config.isEmpty) {
+      try {
+        final data = await _client.rpc('lay_phi_van_chuyen_xe_may').single();
+        pricePerKm = (data['phi_van_chuyen'] as num).toDouble();
+      } on PostgrestException {
+        // Dùng mức mặc định trong lúc database chưa chạy migration cấu hình phí.
+      }
     }
     return (distanceKm * pricePerKm).roundToDouble();
   }
 
   Future<double> _shippingFee(double distanceKm, {double weight = 0}) async {
     if (distanceKm > 50) {
-      var baseFee = truckDefaultFee;
-      var pricePerKg = truckDefaultPricePerKg;
-      try {
-        final data = await _client.rpc('lay_cau_hinh_phi_van_chuyen');
-        final config = Map<String, dynamic>.from(data as Map);
-        baseFee = (config['phi_xe_tai'] as num?)?.toDouble() ?? baseFee;
-        pricePerKg = (config['phi_moi_kg'] as num?)?.toDouble() ?? pricePerKg;
-      } on PostgrestException {
-        // Dùng biểu phí mặc định nếu Supabase chưa chạy bản cập nhật mới.
-      }
+      final config = await _getShippingFeeConfigCached();
+      final baseFee =
+          (config['phi_xe_tai'] as num?)?.toDouble() ?? truckDefaultFee;
+      final pricePerKg =
+          (config['phi_moi_kg'] as num?)?.toDouble() ?? truckDefaultPricePerKg;
       final chargedKilograms = weight < 1 ? 0 : weight.floor();
       return baseFee + chargedKilograms * pricePerKg;
     }
@@ -339,9 +428,14 @@ class OrderService {
     String receiverAddress, {
     _Coordinates? senderCoordinates,
   }) async {
-    final sender =
-        senderCoordinates ?? await _coordinatesForAddress(senderAddress);
-    final receiver = await _coordinatesForAddress(receiverAddress);
+    final results = await Future.wait([
+      senderCoordinates != null
+          ? Future.value(senderCoordinates)
+          : _coordinatesForAddress(senderAddress),
+      _coordinatesForAddress(receiverAddress),
+    ]);
+    final sender = results[0];
+    final receiver = results[1];
     final meters = await _roadDistanceMeters(sender, receiver);
     final distanceKm = double.parse((meters / 1000).toStringAsFixed(2));
     return _DeliveryRoute(
@@ -355,6 +449,12 @@ class OrderService {
     _Coordinates sender,
     _Coordinates receiver,
   ) async {
+    final cacheKey =
+        '${sender.latitude.toStringAsFixed(4)},${sender.longitude.toStringAsFixed(4)}>'
+        '${receiver.latitude.toStringAsFixed(4)},${receiver.longitude.toStringAsFixed(4)}';
+    final cached = _routeDistanceCache[cacheKey];
+    if (cached != null) return cached;
+
     final path =
         '/route/v1/driving/${sender.longitude},${sender.latitude};'
         '${receiver.longitude},${receiver.latitude}';
@@ -375,10 +475,23 @@ class OrderService {
         'Không tìm thấy tuyến đường giữa hai địa chỉ.',
       );
     }
-    return (routes.first['distance'] as num).toDouble();
+    final meters = (routes.first['distance'] as num).toDouble();
+    if (_routeDistanceCache.length > 60) _routeDistanceCache.clear();
+    _routeDistanceCache[cacheKey] = meters;
+    return meters;
   }
 
   Future<_Coordinates> _coordinatesForAddress(String address) async {
+    final normalizedKey = address.trim().toLowerCase();
+    final cached = _geocodeCache[normalizedKey];
+    if (cached != null) return cached;
+    final resolved = await _resolveCoordinatesForAddress(address);
+    if (_geocodeCache.length > 80) _geocodeCache.clear();
+    _geocodeCache[normalizedKey] = resolved;
+    return resolved;
+  }
+
+  Future<_Coordinates> _resolveCoordinatesForAddress(String address) async {
     // Photon dùng dữ liệu OpenStreetMap và cho phép Flutter Web truy cập.
     // Không gọi Nominatim trực tiếp vì endpoint đó thường bị CORS
     // chặn trên trình duyệt, làm toàn bộ quá trình tính phí bị dừng.

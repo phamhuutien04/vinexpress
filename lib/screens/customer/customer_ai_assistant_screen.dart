@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../../core/constants/app_colors.dart';
 import '../../services/ai_assistant_service.dart';
 
 /// Nút mở Trợ lý AI VinExpress cho Khách hàng trên thanh tiêu đề.
@@ -28,7 +27,7 @@ class CustomerAiAssistantButton extends StatelessWidget {
         height: 34,
         decoration: BoxDecoration(
           gradient: const LinearGradient(
-            colors: [Color(0xFF0D9488), Color(0xFF0EA5E9)],
+            colors: [Color(0xFF00796B), Color(0xFF00BFA5)],
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
           ),
@@ -44,7 +43,7 @@ class CustomerAiAssistantButton extends StatelessWidget {
   }
 }
 
-/// Màn hình Trợ lý AI dành cho Khách hàng (đọc dữ liệu đơn hàng, ví, voucher & cước phí thật).
+/// Màn hình Trợ lý AI dành cho Khách hàng (phong cách Xanh SM xanh ngọc).
 class CustomerAiAssistantScreen extends StatefulWidget {
   const CustomerAiAssistantScreen({super.key});
 
@@ -54,6 +53,15 @@ class CustomerAiAssistantScreen extends StatefulWidget {
 }
 
 class _CustomerAiAssistantScreenState extends State<CustomerAiAssistantScreen> {
+  static const _jadePrimary = Color(0xFF00796B);
+  static const _jadeDeep = Color(0xFF005B4F);
+  static const _jadeBright = Color(0xFF00BFA5);
+  static const _jadeTint = Color(0xFFE0F7F4);
+  static const _jadeBorder = Color(0xFFCBEAE5);
+  static const _surfaceSubtle = Color(0xFFF5F9F9);
+  static const _inkPrimary = Color(0xFF0F2421);
+  static const _inkSecondary = Color(0xFF4A6360);
+
   final _service = AiAssistantService();
   final _inputCtrl = TextEditingController();
   final _scrollCtrl = ScrollController();
@@ -158,157 +166,466 @@ class _CustomerAiAssistantScreenState extends State<CustomerAiAssistantScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final isDark = theme.brightness == Brightness.dark;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final pageBg = isDark ? const Color(0xFF0A1413) : _surfaceSubtle;
+    final cardBg = isDark ? const Color(0xFF111F1D) : Colors.white;
+    final cardBorder = isDark ? const Color(0xFF1F3834) : _jadeBorder;
+    final inkPrimary = isDark ? const Color(0xFFF1FAF9) : _inkPrimary;
+    final inkSecondary = isDark ? const Color(0xFF93B3AE) : _inkSecondary;
+    final topPad = MediaQuery.paddingOf(context).top;
 
     return Scaffold(
-      appBar: AppBar(
-        titleSpacing: 0,
-        title: Row(
-          children: [
-            Container(
-              width: 38,
-              height: 38,
-              decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                  colors: [Color(0xFF0D9488), Color(0xFF0EA5E9)],
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
+      backgroundColor: pageBg,
+      body: Column(
+        children: [
+          // Top Jade Gradient Header
+          Container(
+            width: double.infinity,
+            decoration: const BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [_jadeDeep, _jadePrimary, _jadeDeep],
+              ),
+              borderRadius: BorderRadius.vertical(bottom: Radius.circular(28)),
+              boxShadow: [
+                BoxShadow(
+                  color: Color(0x22005B4F),
+                  blurRadius: 14,
+                  offset: Offset(0, 6),
                 ),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: const Icon(
-                Icons.auto_awesome_rounded,
-                color: Colors.white,
-                size: 20,
-              ),
+              ],
             ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+            child: ClipRRect(
+              borderRadius: const BorderRadius.vertical(
+                bottom: Radius.circular(28),
+              ),
+              child: Stack(
                 children: [
-                  const Text(
-                    'Trợ lý AI VinExpress',
-                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+                  Positioned(
+                    right: -32,
+                    top: -40,
+                    child: IgnorePointer(
+                      child: Container(
+                        width: 144,
+                        height: 144,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: _jadeBright.withValues(alpha: .15),
+                        ),
+                      ),
+                    ),
                   ),
-                  Text(
-                    'Tra đơn, cước phí, voucher & ví 24/7',
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      color: colors.onSurfaceVariant,
-                      fontWeight: FontWeight.w500,
+                  Positioned(
+                    left: 110,
+                    bottom: -48,
+                    child: IgnorePointer(
+                      child: Container(
+                        width: 112,
+                        height: 112,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: Colors.white.withValues(alpha: .06),
+                        ),
+                      ),
+                    ),
+                  ),
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(14, topPad + 12, 14, 18),
+                    child: Row(
+                      children: [
+                        Material(
+                          color: _jadeDeep.withValues(alpha: .9),
+                          shape: CircleBorder(
+                            side: BorderSide(
+                              color: Colors.white.withValues(alpha: .25),
+                            ),
+                          ),
+                          child: InkWell(
+                            onTap: () => Navigator.of(context).maybePop(),
+                            customBorder: const CircleBorder(),
+                            child: const SizedBox(
+                              width: 40,
+                              height: 40,
+                              child: Icon(
+                                Icons.arrow_back_rounded,
+                                size: 20,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Container(
+                          width: 40,
+                          height: 40,
+                          decoration: BoxDecoration(
+                            color: _jadeDeep.withValues(alpha: .9),
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(
+                              color: Colors.white.withValues(alpha: .25),
+                            ),
+                          ),
+                          child: const Icon(
+                            Icons.auto_awesome_rounded,
+                            color: _jadeBright,
+                            size: 20,
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        const Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Trợ lý AI VinExpress',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: -0.2,
+                                ),
+                              ),
+                              SizedBox(height: 1),
+                              Text(
+                                'Tra đơn, cước phí, voucher & ví 24/7',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 5,
+                          ),
+                          decoration: BoxDecoration(
+                            color: _jadeDeep.withValues(alpha: .9),
+                            borderRadius: BorderRadius.circular(999),
+                            border: Border.all(
+                              color: Colors.white.withValues(alpha: .25),
+                            ),
+                          ),
+                          child: const Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              SizedBox(
+                                width: 6.5,
+                                height: 6.5,
+                                child: DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    color: _jadeBright,
+                                    shape: BoxShape.circle,
+                                  ),
+                                ),
+                              ),
+                              SizedBox(width: 5),
+                              Text(
+                                'Trực tuyến',
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ],
               ),
             ),
-          ],
-        ),
-        actions: [
-          if (_messages.isNotEmpty)
-            IconButton(
-              tooltip: 'Cuộc trò chuyện mới',
-              onPressed: _thinking ? null : _resetConversation,
-              icon: const Icon(Icons.delete_sweep_outlined),
-            ),
-          const SizedBox(width: 4),
-        ],
-      ),
-      body: Column(
-        children: [
+          ),
+
+          // Main Content
           Expanded(
             child: _loadingHistory
-                ? const Center(child: CircularProgressIndicator())
+                ? const Center(
+                    child: CircularProgressIndicator(color: _jadePrimary),
+                  )
                 : _messages.isEmpty
-                ? _buildEmptyState(context)
-                : ListView.builder(
-                    controller: _scrollCtrl,
-                    reverse: true,
-                    padding: const EdgeInsets.fromLTRB(14, 14, 14, 16),
-                    itemCount: _messages.length + (_thinking ? 1 : 0),
-                    itemBuilder: (context, index) {
-                      if (_thinking && index == 0) {
-                        return _buildTypingBubble(colors, isDark);
-                      }
-                      final msgIndex =
-                          _messages.length - 1 - (index - (_thinking ? 1 : 0));
-                      return _buildBubble(_messages[msgIndex], colors, isDark);
-                    },
+                ? _buildEmptyState(
+                    cardBg: cardBg,
+                    cardBorder: cardBorder,
+                    inkPrimary: inkPrimary,
+                    inkSecondary: inkSecondary,
+                    pageBg: pageBg,
+                    isDark: isDark,
+                  )
+                : Column(
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(
+                              'Hôm nay',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w500,
+                                color: inkSecondary,
+                              ),
+                            ),
+                            InkWell(
+                              onTap: _thinking ? null : _resetConversation,
+                              borderRadius: BorderRadius.circular(8),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                  vertical: 3,
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      Icons.refresh_rounded,
+                                      size: 16,
+                                      color: isDark ? _jadeBright : _jadeDeep,
+                                    ),
+                                    const SizedBox(width: 4),
+                                    Text(
+                                      'Cuộc trò chuyện mới',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w700,
+                                        color: isDark ? _jadeBright : _jadeDeep,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Expanded(
+                        child: ListView.builder(
+                          controller: _scrollCtrl,
+                          reverse: true,
+                          padding: const EdgeInsets.fromLTRB(14, 10, 14, 14),
+                          itemCount: _messages.length + (_thinking ? 1 : 0),
+                          itemBuilder: (context, index) {
+                            if (_thinking && index == 0) {
+                              return _buildTypingBubble(
+                                cardBg: cardBg,
+                                cardBorder: cardBorder,
+                                inkSecondary: inkSecondary,
+                                isDark: isDark,
+                              );
+                            }
+                            final msgIndex =
+                                _messages.length -
+                                1 -
+                                (index - (_thinking ? 1 : 0));
+                            return _buildBubble(
+                              _messages[msgIndex],
+                              cardBg: cardBg,
+                              cardBorder: cardBorder,
+                              inkPrimary: inkPrimary,
+                              inkSecondary: inkSecondary,
+                              isDark: isDark,
+                            );
+                          },
+                        ),
+                      ),
+                    ],
                   ),
           ),
-          _buildInputBar(colors, isDark),
+
+          // Bottom Input Bar
+          _buildInputBar(
+            cardBg: cardBg,
+            cardBorder: cardBorder,
+            inkPrimary: inkPrimary,
+            inkSecondary: inkSecondary,
+            isDark: isDark,
+          ),
         ],
       ),
     );
   }
 
-  Widget _buildEmptyState(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+  Widget _buildEmptyState({
+    required Color cardBg,
+    required Color cardBorder,
+    required Color inkPrimary,
+    required Color inkSecondary,
+    required Color pageBg,
+    required bool isDark,
+  }) {
+    final jadeAccent = isDark ? _jadeBright : _jadeDeep;
+    final iconTileBg = isDark ? _jadePrimary.withValues(alpha: .2) : _jadeTint;
+
     return Center(
       child: SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
+        padding: const EdgeInsets.fromLTRB(16, 20, 16, 24),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 460),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Container(
-                width: 68,
-                height: 68,
-                decoration: BoxDecoration(
-                  gradient: const LinearGradient(
-                    colors: [Color(0xFF0D9488), Color(0xFF0EA5E9)],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                  ),
-                  borderRadius: BorderRadius.circular(22),
-                  boxShadow: [
-                    BoxShadow(
-                      color: AppColors.primary.withValues(alpha: .28),
-                      blurRadius: 18,
-                      offset: const Offset(0, 8),
+              // 64x64 Jade AI Icon + Bolt badge
+              Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Container(
+                    width: 64,
+                    height: 64,
+                    decoration: BoxDecoration(
+                      gradient: const LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [_jadePrimary, _jadeDeep],
+                      ),
+                      borderRadius: BorderRadius.circular(18),
+                      boxShadow: [
+                        BoxShadow(
+                          color: _jadePrimary.withValues(alpha: .24),
+                          blurRadius: 18,
+                          offset: const Offset(0, 8),
+                        ),
+                      ],
                     ),
-                  ],
-                ),
-                child: const Icon(
-                  Icons.auto_awesome_rounded,
-                  size: 34,
-                  color: Colors.white,
-                ),
+                    child: const Icon(
+                      Icons.auto_awesome_rounded,
+                      size: 32,
+                      color: Colors.white,
+                    ),
+                  ),
+                  Positioned(
+                    bottom: -4,
+                    right: -4,
+                    child: Container(
+                      width: 24,
+                      height: 24,
+                      decoration: BoxDecoration(
+                        color: _jadeTint,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: pageBg, width: 2),
+                      ),
+                      child: const Icon(
+                        Icons.bolt_rounded,
+                        size: 14,
+                        color: _jadeDeep,
+                      ),
+                    ),
+                  ),
+                ],
               ),
               const SizedBox(height: 16),
-              const Text(
+              Text(
                 'Xin chào! Mình là Trợ lý AI VinExpress',
                 textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w800,
+                  color: inkPrimary,
+                  height: 1.3,
+                ),
               ),
               const SizedBox(height: 8),
               Text(
                 'Mình có thể kiểm tra trực tiếp đơn hàng, số dư ví, mã voucher đang mở và ước tính cước vận chuyển giúp bạn.',
                 textAlign: TextAlign.center,
-                style: TextStyle(color: colors.onSurfaceVariant, height: 1.45),
+                style: TextStyle(
+                  fontSize: 13.5,
+                  color: inkSecondary,
+                  height: 1.48,
+                ),
               ),
-              const SizedBox(height: 20),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                alignment: WrapAlignment.center,
-                children: _suggestions
-                    .map(
-                      (q) => ActionChip(
-                        avatar: const Icon(
-                          Icons.bolt_rounded,
-                          size: 16,
-                          color: AppColors.primary,
-                        ),
-                        label: Text(q),
-                        onPressed: () => _send(q),
+              const SizedBox(height: 24),
+
+              // Quick Prompts Header
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      'GỢI Ý HỎI NHANH',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0.6,
+                        color: jadeAccent,
                       ),
-                    )
-                    .toList(),
+                    ),
+                    Text(
+                      'Chạm để hỏi ngay',
+                      style: TextStyle(fontSize: 12, color: inkSecondary),
+                    ),
+                  ],
+                ),
               ),
+              const SizedBox(height: 10),
+
+              // Full-width Quick Prompt Cards
+              for (final q in _suggestions) ...[
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: Material(
+                    color: cardBg,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(18),
+                      side: BorderSide(color: cardBorder),
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: InkWell(
+                      onTap: () => _send(q),
+                      child: Padding(
+                        padding: const EdgeInsets.all(13),
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 36,
+                              height: 36,
+                              decoration: BoxDecoration(
+                                color: iconTileBg,
+                                borderRadius: BorderRadius.circular(11),
+                              ),
+                              child: Icon(
+                                Icons.bolt_rounded,
+                                size: 18,
+                                color: jadeAccent,
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Text(
+                                q,
+                                style: TextStyle(
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: inkPrimary,
+                                  height: 1.32,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            const Icon(
+                              Icons.chevron_right_rounded,
+                              size: 19,
+                              color: _jadePrimary,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ],
           ),
         ),
@@ -317,15 +634,16 @@ class _CustomerAiAssistantScreenState extends State<CustomerAiAssistantScreen> {
   }
 
   Widget _buildBubble(
-    AiChatMessage msg,
-    ColorScheme colors,
-    bool isDark,
-  ) {
+    AiChatMessage msg, {
+    required Color cardBg,
+    required Color cardBorder,
+    required Color inkPrimary,
+    required Color inkSecondary,
+    required bool isDark,
+  }) {
     final isUser = msg.isUser;
-    final bubbleColor = isUser
-        ? AppColors.primary
-        : (isDark ? const Color(0xFF1E293B) : const Color(0xFFF1F5F9));
-    final textColor = isUser ? Colors.white : colors.onSurface;
+    final bubbleColor = isUser ? _jadePrimary : cardBg;
+    final textColor = isUser ? Colors.white : inkPrimary;
     final timeStr =
         '${msg.timestamp.hour.toString().padLeft(2, '0')}:'
         '${msg.timestamp.minute.toString().padLeft(2, '0')}';
@@ -333,24 +651,24 @@ class _CustomerAiAssistantScreenState extends State<CustomerAiAssistantScreen> {
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: Row(
-        mainAxisAlignment:
-            isUser ? MainAxisAlignment.end : MainAxisAlignment.start,
-        crossAxisAlignment: CrossAxisAlignment.end,
+        mainAxisAlignment: isUser
+            ? MainAxisAlignment.end
+            : MainAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (!isUser) ...[
             Container(
-              width: 30,
-              height: 30,
-              margin: const EdgeInsets.only(right: 8, bottom: 2),
+              width: 32,
+              height: 32,
+              margin: const EdgeInsets.only(right: 8, top: 2),
               decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                  colors: [Color(0xFF0D9488), Color(0xFF0EA5E9)],
-                ),
-                borderRadius: BorderRadius.circular(10),
+                color: isDark ? _jadePrimary.withValues(alpha: .2) : _jadeTint,
+                borderRadius: BorderRadius.circular(11),
+                border: Border.all(color: cardBorder),
               ),
-              child: const Icon(
+              child: Icon(
                 Icons.auto_awesome_rounded,
-                color: Colors.white,
+                color: isDark ? _jadeBright : _jadeDeep,
                 size: 16,
               ),
             ),
@@ -361,25 +679,29 @@ class _CustomerAiAssistantScreenState extends State<CustomerAiAssistantScreen> {
               padding: const EdgeInsets.fromLTRB(14, 11, 14, 9),
               decoration: BoxDecoration(
                 color: bubbleColor,
+                border: isUser ? null : Border.all(color: cardBorder),
                 borderRadius: BorderRadius.only(
-                  topLeft: const Radius.circular(18),
+                  topLeft: Radius.circular(isUser ? 18 : 6),
                   topRight: const Radius.circular(18),
-                  bottomLeft: Radius.circular(isUser ? 18 : 5),
-                  bottomRight: Radius.circular(isUser ? 5 : 18),
+                  bottomLeft: const Radius.circular(18),
+                  bottomRight: Radius.circular(isUser ? 6 : 18),
                 ),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.04),
+                    blurRadius: 8,
+                    offset: const Offset(0, 2),
+                  ),
+                ],
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   _buildFormattedText(
                     msg.content,
-                    TextStyle(
-                      color: textColor,
-                      fontSize: 14,
-                      height: 1.42,
-                    ),
+                    TextStyle(color: textColor, fontSize: 14, height: 1.44),
                     isUser: isUser,
-                    colors: colors,
+                    isDark: isDark,
                   ),
                   const SizedBox(height: 5),
                   Row(
@@ -391,7 +713,7 @@ class _CustomerAiAssistantScreenState extends State<CustomerAiAssistantScreen> {
                           fontSize: 10.5,
                           color: isUser
                               ? Colors.white.withValues(alpha: .78)
-                              : colors.onSurfaceVariant,
+                              : inkSecondary,
                         ),
                       ),
                       if (!isUser) ...[
@@ -412,7 +734,7 @@ class _CustomerAiAssistantScreenState extends State<CustomerAiAssistantScreen> {
                             child: Icon(
                               Icons.copy_rounded,
                               size: 13,
-                              color: colors.onSurfaceVariant,
+                              color: inkSecondary,
                             ),
                           ),
                         ),
@@ -432,13 +754,12 @@ class _CustomerAiAssistantScreenState extends State<CustomerAiAssistantScreen> {
     String raw,
     TextStyle baseStyle, {
     required bool isUser,
-    required ColorScheme colors,
+    required bool isDark,
   }) {
     if (isUser) {
       return SelectableText(raw, style: baseStyle);
     }
 
-    // Chuẩn hóa đầu dòng markdown (# heading, * bullet) cho gọn trên mobile
     final normalizedLines = raw.split('\n').map((line) {
       final trimmed = line.trimLeft();
       if (trimmed.startsWith('### ')) return '**${trimmed.substring(4)}**';
@@ -483,7 +804,7 @@ class _CustomerAiAssistantScreenState extends State<CustomerAiAssistantScreen> {
             style: baseStyle.copyWith(
               fontFamily: 'monospace',
               fontWeight: FontWeight.w700,
-              color: AppColors.primary,
+              color: isDark ? _jadeBright : _jadeDeep,
             ),
           ),
         );
@@ -510,36 +831,41 @@ class _CustomerAiAssistantScreenState extends State<CustomerAiAssistantScreen> {
     return SelectableText.rich(TextSpan(children: spans));
   }
 
-  Widget _buildTypingBubble(ColorScheme colors, bool isDark) {
+  Widget _buildTypingBubble({
+    required Color cardBg,
+    required Color cardBorder,
+    required Color inkSecondary,
+    required bool isDark,
+  }) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.end,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Container(
-            width: 30,
-            height: 30,
-            margin: const EdgeInsets.only(right: 8, bottom: 2),
+            width: 32,
+            height: 32,
+            margin: const EdgeInsets.only(right: 8, top: 2),
             decoration: BoxDecoration(
-              gradient: const LinearGradient(
-                colors: [Color(0xFF0D9488), Color(0xFF0EA5E9)],
-              ),
-              borderRadius: BorderRadius.circular(10),
+              color: isDark ? _jadePrimary.withValues(alpha: .2) : _jadeTint,
+              borderRadius: BorderRadius.circular(11),
+              border: Border.all(color: cardBorder),
             ),
-            child: const Icon(
+            child: Icon(
               Icons.auto_awesome_rounded,
-              color: Colors.white,
+              color: isDark ? _jadeBright : _jadeDeep,
               size: 16,
             ),
           ),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
             decoration: BoxDecoration(
-              color: isDark ? const Color(0xFF1E293B) : const Color(0xFFF1F5F9),
+              color: cardBg,
+              border: Border.all(color: cardBorder),
               borderRadius: const BorderRadius.only(
-                topLeft: Radius.circular(18),
+                topLeft: Radius.circular(6),
                 topRight: Radius.circular(18),
-                bottomLeft: Radius.circular(5),
+                bottomLeft: Radius.circular(18),
                 bottomRight: Radius.circular(18),
               ),
             ),
@@ -549,14 +875,17 @@ class _CustomerAiAssistantScreenState extends State<CustomerAiAssistantScreen> {
                 const SizedBox(
                   width: 14,
                   height: 14,
-                  child: CircularProgressIndicator(strokeWidth: 2),
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: _jadePrimary,
+                  ),
                 ),
                 const SizedBox(width: 9),
                 Text(
                   'Trợ lý AI đang kiểm tra dữ liệu...',
                   style: TextStyle(
                     fontSize: 13,
-                    color: colors.onSurfaceVariant,
+                    color: inkSecondary,
                     fontWeight: FontWeight.w500,
                   ),
                 ),
@@ -568,53 +897,72 @@ class _CustomerAiAssistantScreenState extends State<CustomerAiAssistantScreen> {
     );
   }
 
-  Widget _buildInputBar(ColorScheme colors, bool isDark) {
-    return SafeArea(
-      top: false,
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
-        decoration: BoxDecoration(
-          color: colors.surface,
-          border: Border(
-            top: BorderSide(color: colors.outlineVariant.withValues(alpha: .6)),
-          ),
-        ),
-        child: Row(
-          children: [
-            Expanded(
-              child: TextField(
-                controller: _inputCtrl,
-                textInputAction: TextInputAction.send,
-                minLines: 1,
-                maxLines: 4,
-                onSubmitted: (_) => _send(),
-                decoration: InputDecoration(
-                  hintText: 'Hỏi về đơn hàng, voucher, cước phí...',
-                  filled: true,
-                  fillColor: isDark
-                      ? const Color(0xFF1E293B)
-                      : const Color(0xFFF1F5F9),
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 11,
+  Widget _buildInputBar({
+    required Color cardBg,
+    required Color cardBorder,
+    required Color inkPrimary,
+    required Color inkSecondary,
+    required bool isDark,
+  }) {
+    final subtleBg = isDark ? const Color(0xFF172926) : _surfaceSubtle;
+    return Container(
+      decoration: BoxDecoration(
+        color: cardBg,
+        border: Border(top: BorderSide(color: cardBorder)),
+      ),
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+          child: Row(
+            children: [
+              Expanded(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  decoration: BoxDecoration(
+                    color: subtleBg,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: cardBorder),
                   ),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(22),
-                    borderSide: BorderSide.none,
+                  child: TextField(
+                    controller: _inputCtrl,
+                    textInputAction: TextInputAction.send,
+                    minLines: 1,
+                    maxLines: 4,
+                    onSubmitted: (_) => _send(),
+                    style: TextStyle(fontSize: 14, color: inkPrimary),
+                    decoration: InputDecoration(
+                      hintText: 'Hỏi về đơn hàng, voucher, cước phí...',
+                      hintStyle: TextStyle(fontSize: 13.5, color: inkSecondary),
+                      border: InputBorder.none,
+                      enabledBorder: InputBorder.none,
+                      focusedBorder: InputBorder.none,
+                      filled: false,
+                      contentPadding: const EdgeInsets.symmetric(vertical: 11),
+                    ),
                   ),
                 ),
               ),
-            ),
-            const SizedBox(width: 8),
-            FilledButton(
-              onPressed: _thinking ? null : () => _send(),
-              style: FilledButton.styleFrom(
-                shape: const CircleBorder(),
-                padding: const EdgeInsets.all(13),
+              const SizedBox(width: 10),
+              SizedBox(
+                width: 44,
+                height: 44,
+                child: FilledButton(
+                  onPressed: _thinking ? null : () => _send(),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: _jadePrimary,
+                    foregroundColor: Colors.white,
+                    padding: EdgeInsets.zero,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(15),
+                    ),
+                    elevation: 0,
+                  ),
+                  child: const Icon(Icons.send_rounded, size: 20),
+                ),
               ),
-              child: const Icon(Icons.send_rounded, size: 20),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

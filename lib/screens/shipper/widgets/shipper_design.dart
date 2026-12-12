@@ -4,12 +4,19 @@ import '../../../core/constants/app_colors.dart';
 
 abstract final class ShipperUi {
   static const double maxContentWidth = 860;
-  static const double cardRadius = 22;
-  static const double controlRadius = 14;
+  static const double cardRadius = 24;
+  static const double controlRadius = 16;
+
+  static const Color jadePrimary = Color(0xFF00796B);
+  static const Color jadeDeep = Color(0xFF005B4F);
+  static const Color jadeBright = Color(0xFF00BFA5);
+  static const Color jadeTint = Color(0xFFE0F7F4);
+  static const Color jadeBorder = Color(0xFFCBEAE5);
+  static const Color surfaceSubtle = Color(0xFFF5F9F9);
 
   static const LinearGradient heroGradient = LinearGradient(
-    colors: [Color(0xFF00796B), AppColors.primary, AppColors.secondary],
-    stops: [0.0, 0.58, 1.0],
+    colors: [jadeDeep, jadePrimary, jadeDeep],
+    stops: [0.0, 0.52, 1.0],
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
   );
@@ -75,7 +82,6 @@ class ShipperSurfaceCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colors = theme.colorScheme;
     final isDark = theme.brightness == Brightness.dark;
 
     return Container(
@@ -83,12 +89,12 @@ class ShipperSurfaceCard extends StatelessWidget {
       decoration: BoxDecoration(
         color:
             backgroundColor ??
-            (isDark ? colors.surfaceContainerLow : colors.surface),
+            (isDark ? const Color(0xFF111F1D) : Colors.white),
         borderRadius: BorderRadius.circular(radius),
         border: Border.all(
           color:
               borderColor ??
-              colors.outlineVariant.withValues(alpha: isDark ? 0.55 : 0.7),
+              (isDark ? const Color(0xFF1F3834) : ShipperUi.jadeBorder),
         ),
         boxShadow: [
           BoxShadow(
@@ -530,7 +536,9 @@ class ShipperHeroBackdrop extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 220),
+      curve: Curves.easeOut,
       decoration: BoxDecoration(
         gradient: gradient,
         borderRadius: BorderRadius.circular(borderRadius),

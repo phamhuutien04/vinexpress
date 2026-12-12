@@ -226,29 +226,156 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
     return [from, ...middle, to];
   }
 
+  static const _jadePrimary = Color(0xFF00796B);
+  static const _jadeDeep = Color(0xFF005B4F);
+  static const _jadeBright = Color(0xFF00BFA5);
+
   @override
   Widget build(BuildContext context) {
     final data = _tracking;
+    final topPad = MediaQuery.paddingOf(context).top;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final pageBg = isDark ? const Color(0xFF0A1413) : const Color(0xFFF5F9F9);
+
     return Scaffold(
-      appBar: AppBar(
-        title: Text(
-          data == null ? 'Theo dõi đơn hàng' : '${data['ma_van_don']}',
-        ),
-      ),
-      body: _loading
-          ? const _TrackingSkeleton()
-          : _error != null && data == null
-          ? _ErrorView(message: _error!, retry: _refresh)
-          : _TrackingBody(
-              data: data!,
-              current: _currentPoint,
-              destination: _destinationPoint,
-              route: _route,
-              mapController: _mapController,
-              distanceKm: _distanceKm,
-              etaMinutes: _etaMinutes,
-              error: _error,
+      backgroundColor: pageBg,
+      body: Column(
+        children: [
+          // Top Jade Gradient Header
+          Container(
+            width: double.infinity,
+            decoration: const BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [_jadeDeep, _jadePrimary, _jadeDeep],
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: Color(0x22005B4F),
+                  blurRadius: 12,
+                  offset: Offset(0, 4),
+                ),
+              ],
             ),
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(14, topPad + 12, 14, 14),
+              child: Row(
+                children: [
+                  Material(
+                    color: _jadeDeep.withValues(alpha: .9),
+                    shape: CircleBorder(
+                      side: BorderSide(
+                        color: Colors.white.withValues(alpha: .25),
+                      ),
+                    ),
+                    child: InkWell(
+                      onTap: () => Navigator.of(context).maybePop(),
+                      customBorder: const CircleBorder(),
+                      child: const SizedBox(
+                        width: 40,
+                        height: 40,
+                        child: Icon(
+                          Icons.arrow_back_rounded,
+                          size: 20,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Theo dõi hành trình',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                        const SizedBox(height: 1),
+                        Text(
+                          data == null
+                              ? 'Đang tải vận đơn...'
+                              : '${data['ma_van_don']}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontFamily: 'monospace',
+                            color: Colors.white,
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 0.4,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: _jadeDeep.withValues(alpha: .9),
+                      borderRadius: BorderRadius.circular(999),
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: .25),
+                      ),
+                    ),
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        SizedBox(
+                          width: 6.5,
+                          height: 6.5,
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: _jadeBright,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                        ),
+                        SizedBox(width: 5),
+                        Text(
+                          'Trực tiếp',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+
+          // Map + Bottom Details Sheet
+          Expanded(
+            child: _loading
+                ? const _TrackingSkeleton()
+                : _error != null && data == null
+                ? _ErrorView(message: _error!, retry: _refresh)
+                : _TrackingBody(
+                    data: data!,
+                    current: _currentPoint,
+                    destination: _destinationPoint,
+                    route: _route,
+                    mapController: _mapController,
+                    distanceKm: _distanceKm,
+                    etaMinutes: _etaMinutes,
+                    error: _error,
+                  ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -274,73 +401,187 @@ class _TrackingBody extends StatelessWidget {
   final int? etaMinutes;
   final String? error;
 
+  static const _jadePrimary = Color(0xFF00796B);
+  static const _jadeDeep = Color(0xFF005B4F);
+  static const _jadeBright = Color(0xFF00BFA5);
+  static const _jadeBorder = Color(0xFFCBEAE5);
+
+  void _zoomBy(double delta) {
+    try {
+      final cam = mapController.camera;
+      final nextZoom = (cam.zoom + delta).clamp(4.0, 18.5);
+      mapController.move(cam.center, nextZoom);
+    } catch (_) {}
+  }
+
+  void _recenter() {
+    if (current == null) return;
+    try {
+      mapController.move(current!, 14);
+    } catch (_) {}
+  }
+
   @override
-  Widget build(BuildContext context) => Column(
-    children: [
-      Expanded(
-        child: current == null
-            ? _WaitingForPosition(data: data)
-            : FlutterMap(
-                mapController: mapController,
-                options: MapOptions(initialCenter: current!, initialZoom: 13),
-                children: [
-                  TileLayer(
-                    urlTemplate:
-                        'https://a.tile.openstreetmap.fr/hot/{z}/{x}/{y}.png',
-                    userAgentPackageName: 'com.vinexpress.app',
-                    maxZoom: 19,
-                  ),
-                  if (route.isNotEmpty)
-                    PolylineLayer(
-                      polylines: [
-                        Polyline(
-                          points: route,
-                          strokeWidth: 7,
-                          color: AppColors.primary,
-                          borderStrokeWidth: 3,
-                          borderColor: Colors.white,
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final ctrlBg = isDark ? const Color(0xFF111F1D) : Colors.white;
+    final ctrlBorder = isDark ? const Color(0xFF1F3834) : _jadeBorder;
+    final ctrlIcon = isDark ? _jadeBright : _jadeDeep;
+
+    return Column(
+      children: [
+        Expanded(
+          child: current == null
+              ? _WaitingForPosition(data: data)
+              : Stack(
+                  children: [
+                    FlutterMap(
+                      mapController: mapController,
+                      options: MapOptions(
+                        initialCenter: current!,
+                        initialZoom: 13,
+                      ),
+                      children: [
+                        TileLayer(
+                          urlTemplate:
+                              'https://a.tile.openstreetmap.fr/hot/{z}/{x}/{y}.png',
+                          userAgentPackageName: 'com.vinexpress.app',
+                          maxZoom: 19,
+                        ),
+                        if (route.isNotEmpty)
+                          PolylineLayer(
+                            polylines: [
+                              Polyline(
+                                points: route,
+                                strokeWidth: 6.5,
+                                color: _jadeBright,
+                                borderStrokeWidth: 2.5,
+                                borderColor: _jadeDeep.withValues(alpha: .3),
+                              ),
+                            ],
+                          ),
+                        MarkerLayer(
+                          markers: [
+                            ...vietnamIslandMarkers,
+                            Marker(
+                              point: current!,
+                              width: 52,
+                              height: 52,
+                              child: _MapPin(
+                                icon: data['tracking_mode'] == 'XE_TAI'
+                                    ? Icons.local_shipping
+                                    : data['tracking_mode'] == 'KHO'
+                                    ? Icons.warehouse
+                                    : Icons.two_wheeler_rounded,
+                                color: _jadePrimary,
+                              ),
+                            ),
+                            if (destination != null)
+                              Marker(
+                                point: destination!,
+                                width: 52,
+                                height: 52,
+                                child: const _MapPin(
+                                  icon: Icons.location_on,
+                                  color: Color(0xFFDC2626),
+                                ),
+                              ),
+                          ],
                         ),
                       ],
                     ),
-                  MarkerLayer(
-                    markers: [
-                      ...vietnamIslandMarkers,
-                      Marker(
-                        point: current!,
-                        width: 54,
-                        height: 54,
-                        child: _MapPin(
-                          icon: data['tracking_mode'] == 'XE_TAI'
-                              ? Icons.local_shipping
-                              : data['tracking_mode'] == 'KHO'
-                              ? Icons.warehouse
-                              : Icons.delivery_dining,
-                          color: AppColors.primary,
-                        ),
-                      ),
-                      if (destination != null)
-                        Marker(
-                          point: destination!,
-                          width: 54,
-                          height: 54,
-                          child: const _MapPin(
-                            icon: Icons.location_on,
-                            color: Colors.red,
+
+                    // Floating Map Controls (Recenter + Zoom In/Out)
+                    Positioned(
+                      right: 14,
+                      bottom: 18,
+                      child: Column(
+                        children: [
+                          Material(
+                            color: ctrlBg,
+                            elevation: 3,
+                            shadowColor: Colors.black26,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                              side: BorderSide(color: ctrlBorder),
+                            ),
+                            clipBehavior: Clip.antiAlias,
+                            child: InkWell(
+                              onTap: _recenter,
+                              child: SizedBox(
+                                width: 40,
+                                height: 40,
+                                child: Icon(
+                                  Icons.my_location_rounded,
+                                  size: 20,
+                                  color: ctrlIcon,
+                                ),
+                              ),
+                            ),
                           ),
-                        ),
-                    ],
-                  ),
-                ],
-              ),
-      ),
-      _TrackingSummary(
-        data: data,
-        distanceKm: distanceKm,
-        etaMinutes: etaMinutes,
-        error: error,
-      ),
-    ],
-  );
+                          const SizedBox(height: 8),
+                          Material(
+                            color: ctrlBg,
+                            elevation: 3,
+                            shadowColor: Colors.black26,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                              side: BorderSide(color: ctrlBorder),
+                            ),
+                            clipBehavior: Clip.antiAlias,
+                            child: Column(
+                              children: [
+                                InkWell(
+                                  onTap: () => _zoomBy(1.2),
+                                  child: SizedBox(
+                                    width: 40,
+                                    height: 36,
+                                    child: Icon(
+                                      Icons.add_rounded,
+                                      size: 19,
+                                      color: isDark
+                                          ? Colors.white
+                                          : const Color(0xFF0F2421),
+                                    ),
+                                  ),
+                                ),
+                                Container(
+                                  width: 40,
+                                  height: 1,
+                                  color: ctrlBorder,
+                                ),
+                                InkWell(
+                                  onTap: () => _zoomBy(-1.2),
+                                  child: SizedBox(
+                                    width: 40,
+                                    height: 36,
+                                    child: Icon(
+                                      Icons.remove_rounded,
+                                      size: 19,
+                                      color: isDark
+                                          ? Colors.white
+                                          : const Color(0xFF0F2421),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+        ),
+        _TrackingSummary(
+          data: data,
+          distanceKm: distanceKm,
+          etaMinutes: etaMinutes,
+          error: error,
+        ),
+      ],
+    );
+  }
 }
 
 class _TrackingSummary extends StatelessWidget {
@@ -356,8 +597,28 @@ class _TrackingSummary extends StatelessWidget {
   final int? etaMinutes;
   final String? error;
 
+  static const _jadePrimary = Color(0xFF00796B);
+  static const _jadeDeep = Color(0xFF005B4F);
+  static const _jadeBright = Color(0xFF00BFA5);
+  static const _jadeTint = Color(0xFFE0F7F4);
+  static const _jadeTintSoft = Color(0xFFF2FAFA);
+  static const _jadeBorder = Color(0xFFCBEAE5);
+  static const _inkPrimary = Color(0xFF0F2421);
+  static const _inkSecondary = Color(0xFF4A6360);
+
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final cardBg = isDark ? const Color(0xFF111F1D) : Colors.white;
+    final cardBorder = isDark ? const Color(0xFF1F3834) : _jadeBorder;
+    final subtleBg = isDark
+        ? _jadePrimary.withValues(alpha: .16)
+        : _jadeTintSoft;
+    final iconBg = isDark ? _jadePrimary.withValues(alpha: .2) : _jadeTint;
+    final jadeText = isDark ? _jadeBright : _jadeDeep;
+    final inkPrimary = isDark ? const Color(0xFFF1FAF9) : _inkPrimary;
+    final inkSecondary = isDark ? const Color(0xFF93B3AE) : _inkSecondary;
+
     final mode = '${data['tracking_mode'] ?? 'SHIPPER'}';
     final updated = DateTime.tryParse(
       '${data['vi_tri_cap_nhat_luc']}',
@@ -367,31 +628,69 @@ class _TrackingSummary extends StatelessWidget {
       'KHO' => 'Đang ở ${data['vi_tri_ten'] ?? 'kho trung chuyển'}',
       _ => '${data['vi_tri_ten'] ?? 'Đang chờ nhân viên cập nhật'}',
     };
+    final subtitle = mode == 'KHO'
+        ? 'Kiện hàng đang được xử lý tại kho'
+        : mode == 'XE_TAI'
+        ? 'Vị trí xe được cập nhật tự động'
+        : 'Vị trí nhân viên đang giữ kiện';
     final history = (data['lich_su'] as List?) ?? const [];
-    return SafeArea(
-      top: false,
-      child: Container(
-        width: double.infinity,
-        constraints: const BoxConstraints(maxHeight: 330),
-        padding: const EdgeInsets.fromLTRB(20, 16, 20, 18),
-        decoration: BoxDecoration(
-          color: Theme.of(context).colorScheme.surface,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-          boxShadow: [
-            BoxShadow(
-              color: AppColors.primary.withValues(alpha: .12),
-              blurRadius: 18,
-              offset: const Offset(0, -5),
-            ),
-          ],
-        ),
+
+    return Container(
+      width: double.infinity,
+      constraints: const BoxConstraints(maxHeight: 350),
+      decoration: BoxDecoration(
+        color: cardBg,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+        border: Border(top: BorderSide(color: cardBorder)),
+        boxShadow: [
+          BoxShadow(
+            color: _jadeDeep.withValues(alpha: isDark ? 0.3 : 0.08),
+            blurRadius: 22,
+            offset: const Offset(0, -6),
+          ),
+        ],
+      ),
+      child: SafeArea(
+        top: false,
         child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              // Drag Pill Indicator
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  margin: const EdgeInsets.only(bottom: 14),
+                  decoration: BoxDecoration(
+                    color: cardBorder,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                ),
+              ),
+
+              // Driver / Warehouse Info Row
               Row(
                 children: [
-                  _ModeIcon(mode: mode),
+                  Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      color: iconBg,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: cardBorder),
+                    ),
+                    child: Icon(
+                      mode == 'XE_TAI'
+                          ? Icons.local_shipping_rounded
+                          : mode == 'KHO'
+                          ? Icons.warehouse_rounded
+                          : Icons.two_wheeler_rounded,
+                      color: jadeText,
+                      size: 22,
+                    ),
+                  ),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(
@@ -399,68 +698,126 @@ class _TrackingSummary extends StatelessWidget {
                       children: [
                         Text(
                           title,
-                          style: Theme.of(context).textTheme.titleMedium
-                              ?.copyWith(fontWeight: FontWeight.w800),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w800,
+                            color: inkPrimary,
+                          ),
                         ),
+                        const SizedBox(height: 2),
                         Text(
-                          mode == 'KHO'
-                              ? 'Kiện hàng đang được xử lý tại kho'
-                              : mode == 'XE_TAI'
-                              ? 'Vị trí xe được cập nhật tự động'
-                              : 'Vị trí nhân viên đang giữ kiện',
-                          style: Theme.of(context).textTheme.bodySmall,
+                          subtitle,
+                          style: TextStyle(fontSize: 12, color: inkSecondary),
                         ),
                       ],
                     ),
                   ),
+                  const SizedBox(width: 8),
                   _StatusBadge(status: '${data['trang_thai'] ?? ''}'),
                 ],
               ),
-              if (mode == 'XE_TAI') ...[
-                const SizedBox(height: 12),
-                Text(
-                  'Chuyến ${data['ma_chuyen'] ?? ''}'
-                  '${data['tai_xe_ten'] == null ? '' : ' • ${data['tai_xe_ten']}'}',
-                ),
-              ],
-              if (distanceKm != null) ...[
-                const SizedBox(height: 10),
-                Text(
-                  'Còn ${distanceKm!.toStringAsFixed(1)} km'
-                  '${etaMinutes == null ? '' : ' • dự kiến $etaMinutes phút'}',
-                  style: const TextStyle(
-                    color: AppColors.primary,
-                    fontWeight: FontWeight.w800,
+
+              // ETA & Updated Card (KHÔNG có nút gọi điện & nhắn tin)
+              if (distanceKm != null ||
+                  updated != null ||
+                  mode == 'XE_TAI') ...[
+                const SizedBox(height: 14),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(13),
+                  decoration: BoxDecoration(
+                    color: subtleBg,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: cardBorder),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (mode == 'XE_TAI') ...[
+                        Text(
+                          'Chuyến ${data['ma_chuyen'] ?? ''}'
+                          '${data['tai_xe_ten'] == null ? '' : ' • ${data['tai_xe_ten']}'}',
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                            color: inkPrimary,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                      ],
+                      if (distanceKm != null)
+                        Text(
+                          'Còn ${distanceKm!.toStringAsFixed(1)} km'
+                          '${etaMinutes == null ? '' : ' • dự kiến $etaMinutes phút'}',
+                          style: TextStyle(
+                            color: jadeText,
+                            fontSize: 14,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      if (updated != null) ...[
+                        if (distanceKm != null) const SizedBox(height: 3),
+                        Text(
+                          'Cập nhật lúc ${_time(updated)}',
+                          style: TextStyle(fontSize: 12, color: inkSecondary),
+                        ),
+                      ],
+                    ],
                   ),
                 ),
               ],
-              if (updated != null) ...[
-                const SizedBox(height: 7),
-                Text(
-                  'Cập nhật lúc ${_time(updated)}',
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
-              ],
-              const Divider(height: 24),
+
+              const SizedBox(height: 14),
+              Divider(height: 1, color: cardBorder),
+              const SizedBox(height: 12),
+
+              // Shipment Journey Timeline Header
               Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Expanded(
-                    child: Text(
-                      'Hành trình hàng hóa',
-                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w800,
+                  Text(
+                    'Hành trình hàng hóa',
+                    style: TextStyle(
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w800,
+                      color: inkPrimary,
+                    ),
+                  ),
+                  InkWell(
+                    onTap: () => _showJourney(context, data),
+                    borderRadius: BorderRadius.circular(8),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 4,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.route_rounded, size: 16, color: jadeText),
+                          const SizedBox(width: 4),
+                          Text(
+                            'Xem toàn bộ',
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                              color: jadeText,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ),
-                  TextButton.icon(
-                    onPressed: () => _showJourney(context, data),
-                    icon: const Icon(Icons.route, size: 19),
-                    label: const Text('Xem toàn bộ'),
-                  ),
                 ],
               ),
+              const SizedBox(height: 8),
               if (history.isEmpty)
-                const Text('Bấm “Xem toàn bộ” để xem tuyến qua các kho.')
+                Text(
+                  'Bấm “Xem toàn bộ” để xem tuyến qua các kho.',
+                  style: TextStyle(fontSize: 13, color: inkSecondary),
+                )
               else
                 _HistoryItem(
                   data: Map<String, dynamic>.from(history.first as Map),
@@ -761,29 +1118,6 @@ class _JourneyMilestone extends StatelessWidget {
       ),
     );
   }
-}
-
-class _ModeIcon extends StatelessWidget {
-  const _ModeIcon({required this.mode});
-  final String mode;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    width: 44,
-    height: 44,
-    decoration: BoxDecoration(
-      color: AppColors.primary.withValues(alpha: .12),
-      borderRadius: BorderRadius.circular(14),
-    ),
-    child: Icon(
-      mode == 'XE_TAI'
-          ? Icons.local_shipping
-          : mode == 'KHO'
-          ? Icons.warehouse
-          : Icons.delivery_dining,
-      color: AppColors.primary,
-    ),
-  );
 }
 
 class _StatusBadge extends StatelessWidget {

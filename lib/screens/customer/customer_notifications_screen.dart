@@ -428,122 +428,341 @@ class _CustomerNotificationsScreenState
         .length;
     final visible = _filteredItems;
     final unread = _unreadCount;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    const jadePrimary = Color(0xFF00796B);
+    const jadeDeep = Color(0xFF005B4F);
+    const jadeBright = Color(0xFF00BFA5);
+    const jadeTintSoft = Color(0xFFF2FAFA);
+    const jadeBorder = Color(0xFFCBEAE5);
+    const inkPrimary = Color(0xFF0F2421);
+    const inkSecondary = Color(0xFF4A6360);
+
+    final pageBg = isDark ? const Color(0xFF0A1413) : jadeTintSoft;
+    final cardBg = isDark ? const Color(0xFF111F1D) : Colors.white;
+    final cardBorder = isDark
+        ? const Color(0xFF1F3834)
+        : jadeBorder.withValues(alpha: .8);
+    final textPrimary = isDark ? const Color(0xFFF1FAF9) : inkPrimary;
+    final textSecondary = isDark ? const Color(0xFF93B3AE) : inkSecondary;
+    final topPad = MediaQuery.paddingOf(context).top;
 
     return Scaffold(
-      appBar: AppBar(
-        title: Row(
-          children: [
-            const Text('Thông báo'),
-            if (unread > 0) ...[
-              const SizedBox(width: 8),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                decoration: BoxDecoration(
-                  color: AppColors.error,
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Text(
-                  '$unread mới',
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-            ],
-          ],
-        ),
-        actions: [
-          if (unread > 0)
-            TextButton.icon(
-              onPressed: _markAllAsRead,
-              icon: const Icon(Icons.done_all_rounded, size: 18),
-              label: const Text('Đọc tất cả'),
-            ),
-          const SizedBox(width: 6),
-        ],
-      ),
-      body: LayoutBuilder(
-        builder: (context, constraints) => RefreshIndicator(
-          onRefresh: _load,
-          child: ListView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: CustomerUi.pagePadding(constraints.maxWidth),
-            children: [
-              CustomerConstrained(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    // Bộ lọc ngày gọn đẹp: 7 ngày • Khoảng ngày • Chọn ngày
-                    _buildDateFilterBar(context),
-                    const SizedBox(height: 10),
-                    SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: Row(
-                        children: [
-                          _filterChip(
-                            label: 'Tất cả (${byDate.length})',
-                            value: _NotificationFilter.all,
+      backgroundColor: pageBg,
+      body: RefreshIndicator(
+        color: jadePrimary,
+        onRefresh: _load,
+        child: SingleChildScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.only(bottom: 32),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 680),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      // Jade Contextual Header
+                      Container(
+                        width: double.infinity,
+                        decoration: const BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                            colors: [jadeDeep, jadePrimary, jadeDeep],
                           ),
-                          const SizedBox(width: 8),
-                          _filterChip(
-                            label: 'Biến động ví ($walletCount)',
-                            value: _NotificationFilter.wallet,
+                          borderRadius: BorderRadius.vertical(
+                            bottom: Radius.circular(28),
                           ),
-                          const SizedBox(width: 8),
-                          _filterChip(
-                            label: 'Đơn hàng ($orderCount)',
-                            value: _NotificationFilter.order,
+                        ),
+                        child: ClipRRect(
+                          borderRadius: const BorderRadius.vertical(
+                            bottom: Radius.circular(28),
                           ),
-                        ],
+                          child: Stack(
+                            children: [
+                              Positioned(
+                                top: -40,
+                                right: -40,
+                                child: IgnorePointer(
+                                  child: Container(
+                                    width: 160,
+                                    height: 160,
+                                    decoration: BoxDecoration(
+                                      shape: BoxShape.circle,
+                                      color: jadeBright.withValues(alpha: .15),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              Padding(
+                                padding: EdgeInsets.fromLTRB(
+                                  16,
+                                  topPad + 14,
+                                  16,
+                                  58,
+                                ),
+                                child: Row(
+                                  children: [
+                                    Material(
+                                      color: Colors.white.withValues(
+                                        alpha: .15,
+                                      ),
+                                      shape: const CircleBorder(),
+                                      child: InkWell(
+                                        onTap: () =>
+                                            Navigator.of(context).maybePop(),
+                                        customBorder: const CircleBorder(),
+                                        child: const SizedBox(
+                                          width: 38,
+                                          height: 38,
+                                          child: Icon(
+                                            Icons.arrow_back_rounded,
+                                            size: 20,
+                                            color: Colors.white,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: Row(
+                                        children: [
+                                          const Flexible(
+                                            child: Text(
+                                              'Thông báo',
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                color: Colors.white,
+                                                fontSize: 20,
+                                                fontWeight: FontWeight.w800,
+                                                letterSpacing: -0.25,
+                                              ),
+                                            ),
+                                          ),
+                                          if (unread > 0) ...[
+                                            const SizedBox(width: 8),
+                                            Container(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                    horizontal: 9,
+                                                    vertical: 3,
+                                                  ),
+                                              decoration: BoxDecoration(
+                                                color: const Color(0xFFB91C1C),
+                                                borderRadius:
+                                                    BorderRadius.circular(999),
+                                              ),
+                                              child: Text(
+                                                '$unread mới',
+                                                style: const TextStyle(
+                                                  color: Colors.white,
+                                                  fontSize: 11.5,
+                                                  fontWeight: FontWeight.w700,
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ],
+                                      ),
+                                    ),
+                                    if (unread > 0) ...[
+                                      const SizedBox(width: 8),
+                                      Material(
+                                        color: jadeDeep.withValues(alpha: .9),
+                                        shape: StadiumBorder(
+                                          side: BorderSide(
+                                            color: Colors.white.withValues(
+                                              alpha: .25,
+                                            ),
+                                          ),
+                                        ),
+                                        clipBehavior: Clip.antiAlias,
+                                        child: InkWell(
+                                          onTap: _markAllAsRead,
+                                          child: const Padding(
+                                            padding: EdgeInsets.symmetric(
+                                              horizontal: 12,
+                                              vertical: 7,
+                                            ),
+                                            child: Row(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                Icon(
+                                                  Icons.done_all_rounded,
+                                                  size: 16,
+                                                  color: Colors.white,
+                                                ),
+                                                SizedBox(width: 5),
+                                                Text(
+                                                  'Đọc tất cả',
+                                                  style: TextStyle(
+                                                    color: Colors.white,
+                                                    fontSize: 12,
+                                                    fontWeight: FontWeight.w600,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
                       ),
+
+                      // Floating Date & Category Filter Card
+                      Padding(
+                        padding: EdgeInsets.fromLTRB(16, topPad + 66, 16, 0),
+                        child: Container(
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            color: cardBg,
+                            borderRadius: BorderRadius.circular(24),
+                            border: Border.all(color: cardBorder),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withValues(
+                                  alpha: isDark ? 0.34 : 0.08,
+                                ),
+                                blurRadius: 20,
+                                offset: const Offset(0, 8),
+                              ),
+                            ],
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              _buildDateFilterBar(
+                                context,
+                                isDark: isDark,
+                                cardBorder: cardBorder,
+                                textPrimary: textPrimary,
+                              ),
+                              const SizedBox(height: 12),
+                              SingleChildScrollView(
+                                scrollDirection: Axis.horizontal,
+                                child: Row(
+                                  children: [
+                                    _filterChip(
+                                      label: 'Tất cả (${byDate.length})',
+                                      value: _NotificationFilter.all,
+                                      isDark: isDark,
+                                      cardBorder: cardBorder,
+                                      textPrimary: textPrimary,
+                                    ),
+                                    const SizedBox(width: 8),
+                                    _filterChip(
+                                      label: 'Biến động ví ($walletCount)',
+                                      value: _NotificationFilter.wallet,
+                                      isDark: isDark,
+                                      cardBorder: cardBorder,
+                                      textPrimary: textPrimary,
+                                    ),
+                                    const SizedBox(width: 8),
+                                    _filterChip(
+                                      label: 'Đơn hàng ($orderCount)',
+                                      value: _NotificationFilter.order,
+                                      isDark: isDark,
+                                      cardBorder: cardBorder,
+                                      textPrimary: textPrimary,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+
+                  // Notifications List
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (_loading)
+                          const Column(
+                            children: [
+                              CustomerSkeleton(height: 92),
+                              SizedBox(height: 10),
+                              CustomerSkeleton(height: 92),
+                              SizedBox(height: 10),
+                              CustomerSkeleton(height: 92),
+                            ],
+                          )
+                        else if (_error != null)
+                          Container(
+                            padding: const EdgeInsets.all(20),
+                            decoration: BoxDecoration(
+                              color: cardBg,
+                              borderRadius: BorderRadius.circular(20),
+                              border: Border.all(color: cardBorder),
+                            ),
+                            child: CustomerEmptyState(
+                              icon: Icons.cloud_off_outlined,
+                              title: 'Chưa tải được thông báo',
+                              message: _error!,
+                              actionLabel: 'Thử lại',
+                              onAction: _load,
+                            ),
+                          )
+                        else if (visible.isEmpty)
+                          Container(
+                            padding: const EdgeInsets.all(22),
+                            decoration: BoxDecoration(
+                              color: cardBg,
+                              borderRadius: BorderRadius.circular(20),
+                              border: Border.all(color: cardBorder),
+                            ),
+                            child: CustomerEmptyState(
+                              icon: Icons.notifications_off_outlined,
+                              title: 'Không có thông báo trong thời gian này',
+                              message:
+                                  'Các giao dịch nạp tiền, rút tiền, cộng COD và trạng thái quan trọng của đơn hàng sẽ hiển thị tại đây.',
+                            ),
+                          )
+                        else
+                          ...visible.map(
+                            (item) => _buildCard(
+                              item,
+                              cardBg: cardBg,
+                              cardBorder: cardBorder,
+                              textPrimary: textPrimary,
+                              textSecondary: textSecondary,
+                              isDark: isDark,
+                            ),
+                          ),
+                      ],
                     ),
-                    const SizedBox(height: 14),
-                    if (_loading)
-                      const Column(
-                        children: [
-                          CustomerSkeleton(height: 88),
-                          SizedBox(height: 10),
-                          CustomerSkeleton(height: 88),
-                          SizedBox(height: 10),
-                          CustomerSkeleton(height: 88),
-                        ],
-                      )
-                    else if (_error != null)
-                      CustomerPanel(
-                        child: CustomerEmptyState(
-                          icon: Icons.cloud_off_outlined,
-                          title: 'Chưa tải được thông báo',
-                          message: _error!,
-                          actionLabel: 'Thử lại',
-                          onAction: _load,
-                        ),
-                      )
-                    else if (visible.isEmpty)
-                      const CustomerPanel(
-                        child: CustomerEmptyState(
-                          icon: Icons.notifications_off_outlined,
-                          title: 'Không có thông báo trong thời gian này',
-                          message:
-                              'Các giao dịch nạp tiền, rút tiền, cộng COD và trạng thái quan trọng của đơn hàng sẽ hiển thị tại đây.',
-                        ),
-                      )
-                    else
-                      ...visible.map(_buildCard),
-                  ],
-                ),
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
         ),
       ),
     );
   }
 
-  Widget _buildDateFilterBar(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
+  Widget _buildDateFilterBar(
+    BuildContext context, {
+    required bool isDark,
+    required Color cardBorder,
+    required Color textPrimary,
+  }) {
+    const jadePrimary = Color(0xFF00796B);
+    final subtleBg = isDark ? const Color(0xFF172926) : const Color(0xFFF5F9F9);
 
     String rangeLabel() {
       if (_dateMode == _DateFilterMode.dateRange && _selectedRange != null) {
@@ -566,43 +785,37 @@ class _CustomerNotificationsScreenState
       required VoidCallback onTap,
     }) {
       return Expanded(
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(10),
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 180),
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 9),
-            decoration: BoxDecoration(
-              color: active
-                  ? AppColors.primary.withValues(alpha: .14)
-                  : Colors.transparent,
-              borderRadius: BorderRadius.circular(10),
-              border: active
-                  ? Border.all(color: AppColors.primary.withValues(alpha: .45))
-                  : null,
-            ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(
-                  icon,
-                  size: 15,
-                  color: active ? AppColors.primary : colors.onSurfaceVariant,
-                ),
-                const SizedBox(width: 5),
-                Flexible(
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: active ? FontWeight.w800 : FontWeight.w600,
-                      color: active ? AppColors.primary : colors.onSurface,
+        child: Material(
+          color: active ? jadePrimary : Colors.transparent,
+          shape: const StadiumBorder(),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(
+                    icon,
+                    size: 14.5,
+                    color: active ? Colors.white : textPrimary,
+                  ),
+                  const SizedBox(width: 4),
+                  Flexible(
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                        color: active ? Colors.white : textPrimary,
+                      ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -612,9 +825,9 @@ class _CustomerNotificationsScreenState
     return Container(
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
-        color: colors.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: colors.outlineVariant.withValues(alpha: .6)),
+        color: subtleBg,
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: cardBorder),
       ),
       child: Row(
         children: [
@@ -632,31 +845,32 @@ class _CustomerNotificationsScreenState
               }
             }),
           ),
-          const SizedBox(width: 4),
+          const SizedBox(width: 3),
           segment(
             label: rangeLabel(),
             icon: Icons.date_range_rounded,
             active: _dateMode == _DateFilterMode.dateRange,
             onTap: _pickDateRange,
           ),
-          const SizedBox(width: 4),
+          const SizedBox(width: 3),
           segment(
             label: dayLabel(),
-            icon: Icons.event_rounded,
+            icon: Icons.calendar_today_outlined,
             active: _dateMode == _DateFilterMode.singleDay,
             onTap: _pickSingleDay,
           ),
           if (_dateMode != _DateFilterMode.all) ...[
             const SizedBox(width: 2),
-            IconButton(
-              tooltip: 'Bỏ lọc ngày',
-              visualDensity: VisualDensity.compact,
-              onPressed: () => setState(() {
+            GestureDetector(
+              onTap: () => setState(() {
                 _dateMode = _DateFilterMode.all;
                 _selectedRange = null;
                 _selectedDay = null;
               }),
-              icon: const Icon(Icons.close_rounded, size: 17),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                child: Icon(Icons.close_rounded, size: 16, color: textPrimary),
+              ),
             ),
           ],
         ],
@@ -667,30 +881,61 @@ class _CustomerNotificationsScreenState
   Widget _filterChip({
     required String label,
     required _NotificationFilter value,
+    required bool isDark,
+    required Color cardBorder,
+    required Color textPrimary,
   }) {
-    return ChoiceChip(
-      label: Text(label),
-      selected: _filter == value,
-      onSelected: (_) => setState(() => _filter = value),
+    const jadePrimary = Color(0xFF00796B);
+    final selected = _filter == value;
+    final subtleBg = isDark ? const Color(0xFF172926) : const Color(0xFFF5F9F9);
+    return Material(
+      color: selected ? jadePrimary : subtleBg,
+      shape: StadiumBorder(
+        side: selected ? BorderSide.none : BorderSide(color: cardBorder),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => setState(() => _filter = value),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (selected) ...[
+                const Icon(Icons.check_rounded, size: 15, color: Colors.white),
+                const SizedBox(width: 4),
+              ],
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                  color: selected ? Colors.white : textPrimary,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 
-  Widget _buildCard(_HighlightNotification item) {
-    final theme = Theme.of(context);
+  Widget _buildCard(
+    _HighlightNotification item, {
+    required Color cardBg,
+    required Color cardBorder,
+    required Color textPrimary,
+    required Color textSecondary,
+    required bool isDark,
+  }) {
     final isUnread = !_readIds.contains(item.id);
     return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.only(bottom: 12),
       child: Material(
-        color: isUnread
-            ? AppColors.primary.withValues(alpha: .05)
-            : theme.colorScheme.surface,
+        color: cardBg,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(18),
-          side: BorderSide(
-            color: isUnread
-                ? AppColors.primary.withValues(alpha: .35)
-                : theme.colorScheme.outlineVariant.withValues(alpha: .7),
-          ),
+          side: BorderSide(color: cardBorder),
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -699,117 +944,121 @@ class _CustomerNotificationsScreenState
           child: Padding(
             padding: const EdgeInsets.all(14),
             child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Stack(
-                clipBehavior: Clip.none,
-                children: [
-                  Container(
-                    width: 44,
-                    height: 44,
-                    decoration: BoxDecoration(
-                      color: item.color.withValues(alpha: .12),
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    child: Icon(item.icon, color: item.color, size: 22),
-                  ),
-                  if (isUnread)
-                    Positioned(
-                      right: -2,
-                      top: -2,
-                      child: Container(
-                        width: 11,
-                        height: 11,
-                        decoration: BoxDecoration(
-                          color: AppColors.error,
-                          shape: BoxShape.circle,
-                          border: Border.all(
-                            color: theme.colorScheme.surface,
-                            width: 1.8,
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Stack(
+                  clipBehavior: Clip.none,
                   children: [
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(
-                          child: Text(
-                            item.title,
-                            style: theme.textTheme.titleSmall?.copyWith(
-                              fontWeight: isUnread
-                                  ? FontWeight.w900
-                                  : FontWeight.w700,
-                            ),
+                    Container(
+                      width: 44,
+                      height: 44,
+                      decoration: BoxDecoration(
+                        color: item.color.withValues(alpha: isDark ? .2 : .13),
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: Icon(item.icon, color: item.color, size: 22),
+                    ),
+                    if (isUnread)
+                      Positioned(
+                        right: -2,
+                        top: -2,
+                        child: Container(
+                          width: 11,
+                          height: 11,
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFEF4444),
+                            shape: BoxShape.circle,
+                            border: Border.all(color: cardBg, width: 2),
                           ),
                         ),
-                        if (item.amountText != null) ...[
-                          const SizedBox(width: 8),
-                          Text(
-                            item.amountText!,
-                            style: TextStyle(
-                              color: item.color,
-                              fontWeight: FontWeight.w900,
-                              fontSize: 14,
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      item.subtitle,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                        height: 1.35,
                       ),
-                    ),
-                    const SizedBox(height: 8),
-                    Row(
-                      children: [
-                        if (item.badgeText != null)
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 3,
-                            ),
-                            decoration: BoxDecoration(
-                              color: item.color.withValues(alpha: .10),
-                              borderRadius: BorderRadius.circular(999),
-                            ),
+                  ],
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
                             child: Text(
-                              item.badgeText!,
+                              item.title,
                               style: TextStyle(
-                                color: item.color,
-                                fontSize: 11,
-                                fontWeight: FontWeight.w700,
+                                fontSize: 14.5,
+                                fontWeight: isUnread
+                                    ? FontWeight.w700
+                                    : FontWeight.w600,
+                                color: textPrimary,
                               ),
                             ),
                           ),
-                        const Spacer(),
-                        Text(
-                          _formatTime(item.timestamp),
-                          style: theme.textTheme.labelSmall?.copyWith(
-                            color: theme.colorScheme.onSurfaceVariant,
-                          ),
+                          if (item.amountText != null) ...[
+                            const SizedBox(width: 8),
+                            Text(
+                              item.amountText!,
+                              style: TextStyle(
+                                color: item.color,
+                                fontWeight: FontWeight.w700,
+                                fontSize: 14,
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        item.subtitle,
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: textSecondary,
+                          height: 1.38,
                         ),
-                      ],
-                    ),
-                  ],
+                      ),
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          if (item.badgeText != null)
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 3,
+                              ),
+                              decoration: BoxDecoration(
+                                color: item.color.withValues(
+                                  alpha: isDark ? .2 : .12,
+                                ),
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                              child: Text(
+                                item.badgeText!,
+                                style: TextStyle(
+                                  color: item.color,
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                          const Spacer(),
+                          Text(
+                            _formatTime(item.timestamp),
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w600,
+                              color: textSecondary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
-    ),
     );
   }
 

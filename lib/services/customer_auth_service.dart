@@ -1,5 +1,7 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../core/config/supabase_config.dart';
+import 'order_service.dart';
+import 'wallet_service.dart';
 
 class CustomerAuthException implements Exception {
   const CustomerAuthException(this.message, {this.isLocked = false});
@@ -324,6 +326,8 @@ class CustomerAuthService {
   Future<void> logout() async {
     currentCustomer = null;
     currentEmployee = null;
+    OrderService.clearCache();
+    WalletService.clearCache();
     await _client.auth.signOut();
   }
 

@@ -133,7 +133,7 @@ class _ShipperOrderHistoryScreenState extends State<ShipperOrderHistoryScreen> {
     if (_loading) return const Center(child: DotsLoadingIndicator());
 
     return RefreshIndicator(
-      color: AppColors.primary,
+      color: ShipperUi.jadePrimary,
       onRefresh: _load,
       child: LayoutBuilder(
         builder: (context, constraints) {
@@ -212,18 +212,25 @@ class _PeriodFilter extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final colors = Theme.of(context).colorScheme;
+    final subtleBg = isDark ? const Color(0xFF172926) : ShipperUi.surfaceSubtle;
+    final border = isDark ? const Color(0xFF1F3834) : ShipperUi.jadeBorder;
+    final tintSoft = isDark ? const Color(0xFF152926) : const Color(0xFFF2FAFA);
+    final accentText = isDark ? ShipperUi.jadeBright : ShipperUi.jadeDeep;
 
     return ShipperSurfaceCard(
       padding: const EdgeInsets.all(14),
+      radius: 24,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Container(
             padding: const EdgeInsets.all(4),
             decoration: BoxDecoration(
-              color: colors.surfaceContainerHighest.withValues(alpha: 0.55),
-              borderRadius: BorderRadius.circular(14),
+              color: subtleBg,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: border),
             ),
             child: Row(
               children: _HistoryPeriod.values.map((value) {
@@ -239,14 +246,14 @@ class _PeriodFilter extends StatelessWidget {
                       ),
                       decoration: BoxDecoration(
                         color: selected
-                            ? AppColors.primary
+                            ? ShipperUi.jadePrimary
                             : Colors.transparent,
-                        borderRadius: BorderRadius.circular(10),
+                        borderRadius: BorderRadius.circular(12),
                         boxShadow: selected
                             ? [
                                 BoxShadow(
-                                  color: AppColors.primary.withValues(
-                                    alpha: 0.22,
+                                  color: ShipperUi.jadePrimary.withValues(
+                                    alpha: 0.24,
                                   ),
                                   blurRadius: 8,
                                   offset: const Offset(0, 2),
@@ -275,23 +282,21 @@ class _PeriodFilter extends StatelessWidget {
               }).toList(),
             ),
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 11),
           Material(
-            color: AppColors.primary.withValues(alpha: 0.08),
-            borderRadius: BorderRadius.circular(12),
+            color: tintSoft,
+            borderRadius: BorderRadius.circular(16),
             child: InkWell(
               onTap: onSelectValue,
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(16),
               child: Container(
                 padding: const EdgeInsets.symmetric(
-                  horizontal: 13,
+                  horizontal: 14,
                   vertical: 11,
                 ),
                 decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                    color: AppColors.primary.withValues(alpha: 0.2),
-                  ),
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: border),
                 ),
                 child: Row(
                   children: [
@@ -300,7 +305,7 @@ class _PeriodFilter extends StatelessWidget {
                           ? Icons.date_range_rounded
                           : Icons.calendar_today_rounded,
                       size: 18,
-                      color: AppColors.primary,
+                      color: accentText,
                     ),
                     const SizedBox(width: 9),
                     Expanded(
@@ -315,19 +320,19 @@ class _PeriodFilter extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(width: 8),
-                    const Text(
+                    Text(
                       'Đổi ngày',
                       style: TextStyle(
-                        color: AppColors.primary,
+                        color: accentText,
                         fontWeight: FontWeight.w700,
                         fontSize: 12.5,
                       ),
                     ),
                     const SizedBox(width: 2),
-                    const Icon(
+                    Icon(
                       Icons.chevron_right_rounded,
                       size: 18,
-                      color: AppColors.primary,
+                      color: accentText,
                     ),
                   ],
                 ),
@@ -356,23 +361,25 @@ class _IncomeSummary extends StatelessWidget {
     final avgPerOrder = orderCount > 0 ? total / orderCount : 0.0;
 
     return ShipperHeroBackdrop(
+      borderRadius: 24,
+      padding: const EdgeInsets.all(20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
             decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.18),
+              color: ShipperUi.jadeDeep.withValues(alpha: 0.9),
               borderRadius: BorderRadius.circular(999),
-              border: Border.all(color: Colors.white.withValues(alpha: 0.24)),
+              border: Border.all(color: Colors.white.withValues(alpha: 0.25)),
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 const Icon(
                   Icons.calendar_month_rounded,
-                  size: 14,
-                  color: Colors.white,
+                  size: 14.5,
+                  color: ShipperUi.jadeBright,
                 ),
                 const SizedBox(width: 6),
                 Flexible(
@@ -390,12 +397,12 @@ class _IncomeSummary extends StatelessWidget {
               ],
             ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 14),
           const Text(
             'Tổng thu nhập đã ghi nhận',
             style: TextStyle(
-              color: Colors.white70,
-              fontSize: 13,
+              color: Colors.white,
+              fontSize: 12.5,
               fontWeight: FontWeight.w500,
             ),
           ),
@@ -420,7 +427,7 @@ class _IncomeSummary extends StatelessWidget {
             runSpacing: 8,
             children: [
               _HeroChip(
-                icon: Icons.check_circle_outline_rounded,
+                icon: Icons.check_circle_rounded,
                 label: '$orderCount đơn thành công',
               ),
               _HeroChip(
@@ -444,15 +451,16 @@ class _HeroChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
       decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.14),
-        borderRadius: BorderRadius.circular(10),
+        color: ShipperUi.jadeDeep.withValues(alpha: 0.85),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.2)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 15, color: Colors.white),
+          Icon(icon, size: 15, color: ShipperUi.jadeBright),
           const SizedBox(width: 6),
           Flexible(
             child: Text(
@@ -480,13 +488,17 @@ class _DeliveredOrderCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final colors = Theme.of(context).colorScheme;
     final deliveredDate = _parseDate(order['ngay_giao_hang']);
     final isPaid = order['trang_thai_thanh_toan'] == 'DA_THANH_TOAN';
+    final border = isDark ? const Color(0xFF1F3834) : ShipperUi.jadeBorder;
+    final subtleBg = isDark ? const Color(0xFF172926) : ShipperUi.surfaceSubtle;
 
     return ShipperSurfaceCard(
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(16),
+      radius: 24,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -500,9 +512,10 @@ class _DeliveredOrderCard extends StatelessWidget {
                     Text(
                       '${order['ma_van_don'] ?? ''}',
                       style: const TextStyle(
+                        fontFamily: 'monospace',
                         fontWeight: FontWeight.w800,
-                        fontSize: 15.5,
-                        letterSpacing: -0.2,
+                        fontSize: 14.5,
+                        letterSpacing: 0.3,
                       ),
                     ),
                     if (deliveredDate != null) ...[
@@ -523,6 +536,9 @@ class _DeliveredOrderCard extends StatelessWidget {
                               style: TextStyle(
                                 color: colors.onSurfaceVariant,
                                 fontSize: 12.5,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
                               ),
                             ),
                           ),
@@ -535,19 +551,16 @@ class _DeliveredOrderCard extends StatelessWidget {
               const SizedBox(width: 10),
               Text(
                 '+${ShipperUi.formatMoney(order['tien_shipper'])}',
-                style: const TextStyle(
-                  color: AppColors.primary,
+                style: TextStyle(
+                  color: isDark ? ShipperUi.jadeBright : ShipperUi.jadeDeep,
                   fontWeight: FontWeight.w800,
-                  fontSize: 17,
-                  fontFeatures: [FontFeature.tabularFigures()],
+                  fontSize: 16.5,
+                  fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),
             ],
           ),
-          Divider(
-            height: 22,
-            color: colors.outlineVariant.withValues(alpha: 0.55),
-          ),
+          Divider(height: 24, color: border),
           ShipperRouteTimeline(
             compact: true,
             pickupTitle: 'Điểm lấy hàng',
@@ -557,10 +570,11 @@ class _DeliveredOrderCard extends StatelessWidget {
           ),
           const SizedBox(height: 12),
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+            padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 10),
             decoration: BoxDecoration(
-              color: colors.surfaceContainerHighest.withValues(alpha: 0.45),
-              borderRadius: BorderRadius.circular(12),
+              color: subtleBg,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: border),
             ),
             child: Row(
               children: [
@@ -574,16 +588,60 @@ class _DeliveredOrderCard extends StatelessWidget {
                       color: colors.onSurfaceVariant,
                       fontSize: 12.5,
                       fontWeight: FontWeight.w500,
+                      fontFeatures: const [FontFeature.tabularFigures()],
                     ),
                   ),
                 ),
                 const SizedBox(width: 8),
-                ShipperStatusPill(
-                  label: isPaid ? 'Đã thanh toán' : 'Chưa thanh toán',
-                  color: isPaid ? AppColors.success : AppColors.warning,
-                  icon: isPaid
-                      ? Icons.check_circle_rounded
-                      : Icons.schedule_rounded,
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: isPaid
+                        ? (isDark
+                              ? const Color(0xFF14532D).withValues(alpha: 0.45)
+                              : const Color(0xFFDCFCE7))
+                        : AppColors.warning.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(
+                      color: isPaid
+                          ? (isDark
+                                ? const Color(0xFF166534)
+                                : const Color(0xFFBBF7D0))
+                          : AppColors.warning.withValues(alpha: 0.35),
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        isPaid
+                            ? Icons.check_circle_rounded
+                            : Icons.schedule_rounded,
+                        size: 13.5,
+                        color: isPaid
+                            ? (isDark
+                                  ? const Color(0xFF86EFAC)
+                                  : const Color(0xFF166534))
+                            : AppColors.warning,
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        isPaid ? 'Đã thanh toán' : 'Chưa thanh toán',
+                        style: TextStyle(
+                          color: isPaid
+                              ? (isDark
+                                    ? const Color(0xFF86EFAC)
+                                    : const Color(0xFF166534))
+                              : AppColors.warning,
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ],
             ),

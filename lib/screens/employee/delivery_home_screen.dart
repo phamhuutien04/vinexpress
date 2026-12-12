@@ -89,7 +89,6 @@ class _DeliveryHomeScreenState extends State<DeliveryHomeScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final receiving = _receivingOrders == true;
 
     return PopScope(
       canPop: _tab == 0,
@@ -100,13 +99,46 @@ class _DeliveryHomeScreenState extends State<DeliveryHomeScreen> {
       },
       child: Scaffold(
         key: _scaffoldKey,
-        backgroundColor: colors.surfaceContainerLowest,
+        backgroundColor: theme.brightness == Brightness.dark
+            ? const Color(0xFF0A1413)
+            : ShipperUi.surfaceSubtle,
         appBar: AppBar(
           toolbarHeight: 66,
-          backgroundColor: colors.surface,
+          backgroundColor: theme.brightness == Brightness.dark
+              ? const Color(0xFF111F1D)
+              : Colors.white,
           surfaceTintColor: Colors.transparent,
-          scrolledUnderElevation: 0.5,
-          titleSpacing: 6,
+          scrolledUnderElevation: 0,
+          elevation: 0,
+          leadingWidth: 58,
+          leading: Center(
+            child: Padding(
+              padding: const EdgeInsets.only(left: 12),
+              child: _AppBarBox(
+                child: IconButton(
+                  tooltip: 'Mở menu',
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints.tightFor(
+                    width: 38,
+                    height: 38,
+                  ),
+                  iconSize: 21,
+                  onPressed: () => _scaffoldKey.currentState?.openDrawer(),
+                  icon: const Icon(Icons.menu_rounded),
+                ),
+              ),
+            ),
+          ),
+          bottom: PreferredSize(
+            preferredSize: const Size.fromHeight(1),
+            child: Divider(
+              height: 1,
+              color: theme.brightness == Brightness.dark
+                  ? const Color(0xFF1F3834)
+                  : ShipperUi.jadeBorder,
+            ),
+          ),
+          titleSpacing: 8,
           title: _tab == 0
               ? Row(
                   mainAxisSize: MainAxisSize.min,
@@ -151,21 +183,11 @@ class _DeliveryHomeScreenState extends State<DeliveryHomeScreen> {
                     letterSpacing: -0.3,
                   ),
                 ),
-          actions: [
-            if (_tab != 4)
-              Padding(
-                padding: const EdgeInsets.only(right: 4),
-                child: _AppBarStatusPill(
-                  receiving: _receivingOrders,
-                  updating: _updatingAvailability,
-                  onTap: _receivingOrders == null || _updatingAvailability
-                      ? null
-                      : () => _setAvailability(!receiving),
-                ),
-              ),
-            const SupportChatButton(),
-            const EmployeeNotificationBellButton(),
-            const SizedBox(width: 4),
+          actions: const [
+            _AppBarBox(child: SupportChatButton()),
+            SizedBox(width: 8),
+            _AppBarBox(child: EmployeeNotificationBellButton()),
+            SizedBox(width: 12),
           ],
         ),
         drawer: Drawer(
@@ -477,87 +499,6 @@ class _DeliveryHomeScreenState extends State<DeliveryHomeScreen> {
     Navigator.of(context).pushAndRemoveUntil(
       MaterialPageRoute(builder: (_) => const LoginScreen()),
       (_) => false,
-    );
-  }
-}
-
-class _AppBarStatusPill extends StatelessWidget {
-  const _AppBarStatusPill({
-    required this.receiving,
-    required this.updating,
-    required this.onTap,
-  });
-
-  final bool? receiving;
-  final bool updating;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final isOnline = receiving == true;
-    final colors = Theme.of(context).colorScheme;
-    final accent = isOnline ? AppColors.primary : colors.onSurfaceVariant;
-
-    return Tooltip(
-      message: isOnline ? 'Bấm để tạm ngừng nhận đơn' : 'Bấm để bật nhận đơn',
-      child: Material(
-        color: isOnline
-            ? AppColors.primary.withValues(alpha: 0.12)
-            : colors.surfaceContainerHigh,
-        borderRadius: BorderRadius.circular(999),
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(999),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(999),
-              border: Border.all(
-                color: isOnline
-                    ? AppColors.primary.withValues(alpha: 0.35)
-                    : colors.outlineVariant,
-              ),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (updating)
-                  SizedBox.square(
-                    dimension: 11,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: accent,
-                    ),
-                  )
-                else
-                  Container(
-                    width: 8,
-                    height: 8,
-                    decoration: BoxDecoration(
-                      color: isOnline
-                          ? AppColors.success
-                          : colors.onSurfaceVariant.withValues(alpha: 0.55),
-                      shape: BoxShape.circle,
-                    ),
-                  ),
-                const SizedBox(width: 6),
-                Text(
-                  receiving == null
-                      ? 'Đang tải'
-                      : isOnline
-                      ? 'Trực tuyến'
-                      : 'Tạm nghỉ',
-                  style: TextStyle(
-                    color: accent,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
     );
   }
 }

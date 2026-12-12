@@ -1,8 +1,13 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:mobile_scanner/mobile_scanner.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/constants/app_colors.dart';
 import '../../services/customer_auth_service.dart';
 import '../../services/order_service.dart';
+import '../../services/support_chat_service.dart';
 import '../../widgets/vinexpress_logo.dart';
 import '../shared/support_chat_screen.dart';
 import 'create_order_screen.dart';
@@ -22,7 +27,17 @@ class CustomerHomeScreen extends StatefulWidget {
 }
 
 class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
+  static const _jadePrimary = Color(0xFF00796B);
+  static const _jadeDeep = Color(0xFF005B4F);
+  static const _jadeBright = Color(0xFF00BFA5);
+  static const _jadeTint = Color(0xFFE0F7F4);
+  static const _jadeTintSoft = Color(0xFFF2FAFA);
+  static const _jadeBorder = Color(0xFFCBEAE5);
+  static const _inkPrimary = Color(0xFF0F2421);
+  static const _inkSecondary = Color(0xFF4A6360);
+
   final _orderService = OrderService();
+  final _supportService = SupportChatService();
   int _waitingCount = 0;
   int _deliveringCount = 0;
   int _deliveredCount = 0;
@@ -30,61 +45,91 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
   String? _summaryError;
   List<Map<String, dynamic>> _orders = [];
   int _unreadNotifications = 0;
+  int _unreadSupport = 0;
   int _selectedTab = 0;
   String _historyTitle = 'Lịch sử đơn hàng';
   Set<String>? _historyStatuses;
+  RealtimeChannel? _supportChannel;
+  Timer? _supportTimer;
 
   Map<String, dynamic> get _customer =>
       CustomerAuthService.currentCustomer ?? const {};
 
   List<Map<String, dynamic>> get _recentOrders => _orders.take(3).toList();
 
-  String get _historyKey {
-    final statuses = _historyStatuses?.toList() ?? <String>[];
-    statuses.sort();
-    return '$_historyTitle:${statuses.join(',')}';
-  }
-
   @override
   void initState() {
     super.initState();
-    _loadOrderSummary();
+    final cached = OrderService.cachedCustomerOrders;
+    if (cached != null) {
+      _applyOrdersData(cached);
+      _loadingSummary = false;
+    }
+    _loadOrderSummary(silent: cached != null);
+    _refreshSupportUnread();
+    _supportChannel = _supportService.subscribeThread(
+      onChanged: _refreshSupportUnread,
+    );
+    _supportTimer = Timer.periodic(
+      const Duration(seconds: 12),
+      (_) => _refreshSupportUnread(),
+    );
   }
 
-  Future<void> _loadOrderSummary() async {
-    if (mounted) {
+  void _applyOrdersData(List<Map<String, dynamic>> orders) {
+    _orders = orders;
+    _waitingCount = orders
+        .where((order) => order['trang_thai'] == 'CHO_LAY_HANG')
+        .length;
+    _deliveredCount = orders
+        .where((order) => order['trang_thai'] == 'DA_GIAO_HANG')
+        .length;
+    _deliveringCount = orders.where((order) {
+      return const {
+        'DA_LAY_HANG',
+        'DANG_VAN_CHUYEN',
+        'DEN_KHO_TRUNG_CHUYEN',
+        'DEN_KHO_DICH',
+        'GIAO_CHO_SHIPPER',
+        'DANG_GIAO_HANG',
+      }.contains(order['trang_thai']);
+    }).length;
+  }
+
+  @override
+  void dispose() {
+    _supportTimer?.cancel();
+    if (_supportChannel != null) {
+      Supabase.instance.client.removeChannel(_supportChannel!);
+    }
+    super.dispose();
+  }
+
+  Future<void> _refreshSupportUnread() async {
+    final count = await _supportService.getUserUnreadCount();
+    if (!mounted || count == _unreadSupport) return;
+    setState(() => _unreadSupport = count);
+  }
+
+  Future<void> _loadOrderSummary({
+    bool forceRefresh = false,
+    bool silent = false,
+  }) async {
+    if (mounted && !silent) {
       setState(() {
         _loadingSummary = true;
         _summaryError = null;
       });
     }
     try {
-      final results = await Future.wait([
-        _orderService.getCustomerOrders(),
-        CustomerNotificationsScreen.countUnread(),
-      ]);
-      final orders = results[0] as List<Map<String, dynamic>>;
-      final unread = results[1] as int;
+      final orders = await _orderService.getCustomerOrders(
+        forceRefresh: forceRefresh,
+      );
+      final unread = await CustomerNotificationsScreen.countUnread();
       if (!mounted) return;
       setState(() {
-        _orders = orders;
+        _applyOrdersData(orders);
         _unreadNotifications = unread;
-        _waitingCount = orders
-            .where((order) => order['trang_thai'] == 'CHO_LAY_HANG')
-            .length;
-        _deliveredCount = orders
-            .where((order) => order['trang_thai'] == 'DA_GIAO_HANG')
-            .length;
-        _deliveringCount = orders.where((order) {
-          return const {
-            'DA_LAY_HANG',
-            'DANG_VAN_CHUYEN',
-            'DEN_KHO_TRUNG_CHUYEN',
-            'DEN_KHO_DICH',
-            'GIAO_CHO_SHIPPER',
-            'DANG_GIAO_HANG',
-          }.contains(order['trang_thai']);
-        }).length;
       });
     } on OrderServiceException catch (error) {
       if (mounted) setState(() => _summaryError = error.message);
@@ -93,198 +138,269 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
     }
   }
 
+  Route<void> _fadeRoute(Widget page) => PageRouteBuilder<void>(
+    transitionDuration: const Duration(milliseconds: 220),
+    reverseTransitionDuration: const Duration(milliseconds: 180),
+    pageBuilder: (_, _, _) => page,
+    transitionsBuilder: (_, animation, _, child) => FadeTransition(
+      opacity: CurvedAnimation(parent: animation, curve: Curves.easeOut),
+      child: child,
+    ),
+  );
+
+  Future<void> _openAiAssistant() async {
+    await Navigator.of(
+      context,
+    ).push(_fadeRoute(const CustomerAiAssistantScreen()));
+  }
+
+  Future<void> _openSupportChat() async {
+    await Navigator.of(context).push(_fadeRoute(const SupportChatScreen()));
+    if (mounted) _refreshSupportUnread();
+  }
+
+  Future<void> _openNotifications() async {
+    await Navigator.of(
+      context,
+    ).push(_fadeRoute(const CustomerNotificationsScreen()));
+    final unread = await CustomerNotificationsScreen.countUnread();
+    if (mounted) setState(() => _unreadNotifications = unread);
+  }
+
+  Future<void> _scanTrackingQr() async {
+    final code = await Navigator.of(context).push<String>(
+      MaterialPageRoute(builder: (_) => const _TrackingQrScannerScreen()),
+    );
+    if (code == null || code.trim().isEmpty || !mounted) return;
+    await _trackOrder(context, code);
+  }
+
   @override
   Widget build(BuildContext context) {
     final name = (_customer['ho_ten'] as String?)?.trim();
     final displayName = name == null || name.isEmpty ? 'Khách hàng' : name;
     final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final pageBg = isDark ? const Color(0xFF0A1413) : _jadeTintSoft;
+    final cardBg = isDark ? const Color(0xFF111F1D) : Colors.white;
+    final cardBorder = isDark
+        ? const Color(0xFF1F3834)
+        : _jadeBorder.withValues(alpha: .75);
+    final inkPrimary = isDark ? const Color(0xFFF1FAF9) : _inkPrimary;
+    final inkSecondary = isDark ? const Color(0xFF93B3AE) : _inkSecondary;
 
     final homeTab = Scaffold(
-      backgroundColor: theme.colorScheme.surface,
-      appBar: AppBar(
-        toolbarHeight: 68,
-        titleSpacing: 16,
-        title: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const _BrandMark(),
-            const SizedBox(width: 10),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Text(
-                  'VinExpress',
-                  style: TextStyle(
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: -0.4,
-                  ),
-                ),
-                Text(
-                  'Giao hàng mọi nơi',
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
-        actions: [
-          const CustomerAiAssistantButton(),
-          const SupportChatButton(),
-          IconButton(
-            tooltip: 'Thông báo',
-            onPressed: () async {
-              await Navigator.of(context).push(
-                PageRouteBuilder<void>(
-                  transitionDuration: const Duration(milliseconds: 220),
-                  reverseTransitionDuration: const Duration(milliseconds: 180),
-                  pageBuilder: (_, _, _) => const CustomerNotificationsScreen(),
-                  transitionsBuilder: (_, animation, _, child) =>
-                      FadeTransition(
-                        opacity: CurvedAnimation(
-                          parent: animation,
-                          curve: Curves.easeOut,
-                        ),
-                        child: child,
+      backgroundColor: pageBg,
+      body: RefreshIndicator(
+        color: _jadePrimary,
+        onRefresh: () => _loadOrderSummary(forceRefresh: true),
+        child: SingleChildScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.only(bottom: 32),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 680),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  // Vibrant Turquoise-Jade Header + Floating Command Card
+                  Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      _JadeHeroHeader(
+                        displayName: displayName,
+                        unreadNotifications: _unreadNotifications,
+                        unreadSupport: _unreadSupport,
+                        onAiTap: _openAiAssistant,
+                        onSupportTap: _openSupportChat,
+                        onNotificationsTap: _openNotifications,
                       ),
-                ),
-              );
-              final unread = await CustomerNotificationsScreen.countUnread();
-              if (mounted) setState(() => _unreadNotifications = unread);
-            },
-            icon: Stack(
-              clipBehavior: Clip.none,
-              children: [
-                const Icon(Icons.notifications_none_rounded),
-                if (_unreadNotifications > 0)
-                  Positioned(
-                    right: -2,
-                    top: -2,
-                    child: Container(
-                      width: 10,
-                      height: 10,
-                      decoration: BoxDecoration(
-                        color: AppColors.error,
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: theme.colorScheme.surface,
-                          width: 1.5,
+                      Padding(
+                        padding: EdgeInsets.fromLTRB(
+                          16,
+                          MediaQuery.paddingOf(context).top + 224,
+                          16,
+                          0,
+                        ),
+                        child: _FloatingCommandCard(
+                          cardBg: cardBg,
+                          cardBorder: cardBorder,
+                          inkPrimary: inkPrimary,
+                          inkSecondary: inkSecondary,
+                          isDark: isDark,
+                          onCreateOrder: () => _openCreateOrder(context),
+                          onScanQr: _scanTrackingQr,
+                          onTrack: (code) => _trackOrder(context, code),
                         ),
                       ),
+                    ],
+                  ),
+                  const SizedBox(height: 22),
+
+                  // Đơn hàng của bạn
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Đơn hàng của bạn',
+                                    style: TextStyle(
+                                      fontSize: 17,
+                                      fontWeight: FontWeight.w700,
+                                      letterSpacing: -0.15,
+                                      color: inkPrimary,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    'Theo dõi nhanh trạng thái các đơn gần đây',
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      color: inkSecondary,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            GestureDetector(
+                              onTap: () => _openHistory(context),
+                              child: const Padding(
+                                padding: EdgeInsets.symmetric(vertical: 2),
+                                child: Text(
+                                  'Xem tất cả',
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: _jadePrimary,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        if (_loadingSummary)
+                          const _SummarySkeleton()
+                        else if (_summaryError != null)
+                          CustomerPanel(
+                            child: CustomerEmptyState(
+                              icon: Icons.cloud_off_outlined,
+                              title: 'Chưa tải được đơn hàng',
+                              message: _summaryError!,
+                              actionLabel: 'Thử lại',
+                              onAction: _loadOrderSummary,
+                            ),
+                          )
+                        else
+                          _JadeOrderStatsRow(
+                            waiting: _waitingCount,
+                            delivering: _deliveringCount,
+                            delivered: _deliveredCount,
+                            cardBg: cardBg,
+                            cardBorder: cardBorder,
+                            inkPrimary: inkPrimary,
+                            inkSecondary: inkSecondary,
+                            isDark: isDark,
+                            onWaiting: () => _openHistory(
+                              context,
+                              title: 'Đơn chờ lấy hàng',
+                              statuses: const {'CHO_LAY_HANG'},
+                            ),
+                            onDelivering: () => _openHistory(
+                              context,
+                              title: 'Đơn đang giao',
+                              statuses: const {
+                                'DA_LAY_HANG',
+                                'DANG_VAN_CHUYEN',
+                                'DEN_KHO_TRUNG_CHUYEN',
+                                'DEN_KHO_DICH',
+                                'GIAO_CHO_SHIPPER',
+                                'DANG_GIAO_HANG',
+                              },
+                            ),
+                            onDelivered: () => _openHistory(
+                              context,
+                              title: 'Đơn đã giao',
+                              statuses: const {'DA_GIAO_HANG'},
+                            ),
+                          ),
+                        const SizedBox(height: 24),
+
+                        // Đơn gần đây
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(
+                              'Đơn gần đây',
+                              style: TextStyle(
+                                fontSize: 17,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: -0.15,
+                                color: inkPrimary,
+                              ),
+                            ),
+                            if (_recentOrders.isNotEmpty)
+                              GestureDetector(
+                                onTap: () => _openHistory(context),
+                                child: const Text(
+                                  'Xem tất cả',
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: _jadePrimary,
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        if (_loadingSummary)
+                          const Column(
+                            children: [
+                              CustomerSkeleton(height: 76),
+                              SizedBox(height: 10),
+                              CustomerSkeleton(height: 76),
+                            ],
+                          )
+                        else if (_recentOrders.isEmpty)
+                          Container(
+                            padding: const EdgeInsets.all(20),
+                            decoration: BoxDecoration(
+                              color: cardBg,
+                              borderRadius: BorderRadius.circular(20),
+                              border: Border.all(color: cardBorder),
+                            ),
+                            child: CustomerEmptyState(
+                              icon: Icons.inventory_2_outlined,
+                              title: 'Chưa có đơn hàng',
+                              message: 'Tạo đơn đầu tiên để bắt đầu gửi hàng.',
+                              actionLabel: 'Tạo đơn mới',
+                              onAction: () => _openCreateOrder(context),
+                            ),
+                          )
+                        else
+                          _JadeRecentOrdersList(
+                            orders: _recentOrders,
+                            cardBg: cardBg,
+                            cardBorder: cardBorder,
+                            inkPrimary: inkPrimary,
+                            inkSecondary: inkSecondary,
+                            isDark: isDark,
+                          ),
+                      ],
                     ),
                   ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 4),
-          IconButton(
-            tooltip: 'Tài khoản',
-            onPressed: () => _openAccount(context),
-            icon: const Icon(Icons.account_circle_outlined),
-          ),
-          const SizedBox(width: 8),
-        ],
-      ),
-      body: LayoutBuilder(
-        builder: (context, constraints) => RefreshIndicator(
-          onRefresh: _loadOrderSummary,
-          child: ListView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: CustomerUi.pagePadding(constraints.maxWidth, bottom: 110),
-            children: [
-              CustomerConstrained(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    _CustomerHero(
-                      name: displayName,
-                      onCreateOrder: () => _openCreateOrder(context),
-                    ),
-                    const SizedBox(height: 14),
-                    _TrackingPanel(
-                      onTrack: (code) => _trackOrder(context, code),
-                    ),
-                    const SizedBox(height: 30),
-                    CustomerSectionHeader(
-                      title: 'Đơn hàng của bạn',
-                      subtitle: 'Theo dõi nhanh trạng thái các đơn gần đây',
-                      actionLabel: 'Xem tất cả',
-                      onAction: () => _openHistory(context),
-                    ),
-                    const SizedBox(height: 14),
-                    if (_loadingSummary)
-                      const _SummarySkeleton()
-                    else if (_summaryError != null)
-                      CustomerPanel(
-                        child: CustomerEmptyState(
-                          icon: Icons.cloud_off_outlined,
-                          title: 'Chưa tải được đơn hàng',
-                          message: _summaryError!,
-                          actionLabel: 'Thử lại',
-                          onAction: _loadOrderSummary,
-                        ),
-                      )
-                    else
-                      _OrderOverview(
-                        waiting: _waitingCount,
-                        delivering: _deliveringCount,
-                        delivered: _deliveredCount,
-                        onWaiting: () => _openHistory(
-                          context,
-                          title: 'Đơn chờ lấy hàng',
-                          statuses: const {'CHO_LAY_HANG'},
-                        ),
-                        onDelivering: () => _openHistory(
-                          context,
-                          title: 'Đơn đang giao',
-                          statuses: const {
-                            'DA_LAY_HANG',
-                            'DANG_VAN_CHUYEN',
-                            'DEN_KHO_TRUNG_CHUYEN',
-                            'DEN_KHO_DICH',
-                            'GIAO_CHO_SHIPPER',
-                            'DANG_GIAO_HANG',
-                          },
-                        ),
-                        onDelivered: () => _openHistory(
-                          context,
-                          title: 'Đơn đã giao',
-                          statuses: const {'DA_GIAO_HANG'},
-                        ),
-                      ),
-                    const SizedBox(height: 30),
-                    CustomerSectionHeader(
-                      title: 'Đơn gần đây',
-                      actionLabel: _recentOrders.isEmpty ? null : 'Xem tất cả',
-                      onAction: () => _openHistory(context),
-                    ),
-                    const SizedBox(height: 12),
-                    if (_loadingSummary)
-                      const Column(
-                        children: [
-                          CustomerSkeleton(height: 118),
-                          SizedBox(height: 10),
-                          CustomerSkeleton(height: 118),
-                        ],
-                      )
-                    else if (_recentOrders.isEmpty)
-                      CustomerPanel(
-                        child: CustomerEmptyState(
-                          icon: Icons.inventory_2_outlined,
-                          title: 'Chưa có đơn hàng',
-                          message: 'Tạo đơn đầu tiên để bắt đầu gửi hàng.',
-                          actionLabel: 'Tạo đơn',
-                          onAction: () => _openCreateOrder(context),
-                        ),
-                      )
-                    else
-                      _RecentOrders(orders: _recentOrders),
-                  ],
-                ),
+                ],
               ),
-            ],
+            ),
           ),
         ),
       ),
@@ -303,7 +419,6 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
           children: [
             homeTab,
             OrderHistoryScreen(
-              key: ValueKey(_historyKey),
               title: _historyTitle,
               statuses: _historyStatuses,
             ),
@@ -311,31 +426,10 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
             const CustomerAccountScreen(),
           ],
         ),
-        bottomNavigationBar: NavigationBar(
+        bottomNavigationBar: _JadeBottomNav(
           selectedIndex: _selectedTab,
-          onDestinationSelected: _selectTab,
-          destinations: const [
-            NavigationDestination(
-              icon: Icon(Icons.home_outlined),
-              selectedIcon: Icon(Icons.home_rounded),
-              label: 'Trang chủ',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.receipt_long_outlined),
-              selectedIcon: Icon(Icons.receipt_long_rounded),
-              label: 'Đơn hàng',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.account_balance_wallet_outlined),
-              selectedIcon: Icon(Icons.account_balance_wallet_rounded),
-              label: 'Ví',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.account_circle_outlined),
-              selectedIcon: Icon(Icons.account_circle_rounded),
-              label: 'Tài khoản',
-            ),
-          ],
+          onSelected: _selectTab,
+          isDark: isDark,
         ),
       ),
     );
@@ -346,7 +440,7 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
       context,
       MaterialPageRoute(builder: (_) => const CreateOrderScreen()),
     );
-    await _loadOrderSummary();
+    await _loadOrderSummary(forceRefresh: true, silent: _orders.isNotEmpty);
   }
 
   Future<void> _trackOrder(BuildContext context, String code) async {
@@ -393,129 +487,208 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
       _selectedTab = 1;
     });
   }
-
-  void _openAccount(BuildContext context) {
-    setState(() => _selectedTab = 3);
-  }
 }
 
-class _BrandMark extends StatelessWidget {
-  const _BrandMark();
+class _JadeHeroHeader extends StatelessWidget {
+  const _JadeHeroHeader({
+    required this.displayName,
+    required this.unreadNotifications,
+    required this.unreadSupport,
+    required this.onAiTap,
+    required this.onSupportTap,
+    required this.onNotificationsTap,
+  });
+
+  final String displayName;
+  final int unreadNotifications;
+  final int unreadSupport;
+  final VoidCallback onAiTap;
+  final VoidCallback onSupportTap;
+  final VoidCallback onNotificationsTap;
 
   @override
-  Widget build(BuildContext context) => const VinExpressLogo(size: 36);
-}
-
-class _CustomerHero extends StatelessWidget {
-  const _CustomerHero({required this.name, required this.onCreateOrder});
-
-  final String name;
-  final VoidCallback onCreateOrder;
-
-  @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, constraints) {
-      final compact = constraints.maxWidth < 560;
-      return Container(
-        height: compact ? 330 : 270,
-        clipBehavior: Clip.antiAlias,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(28),
-          boxShadow: [
-            BoxShadow(
-              color: AppColors.primary.withValues(alpha: 0.2),
-              blurRadius: 28,
-              offset: const Offset(0, 13),
-            ),
-          ],
-        ),
+  Widget build(BuildContext context) {
+    final topPad = MediaQuery.paddingOf(context).top;
+    return Container(
+      width: double.infinity,
+      decoration: const BoxDecoration(
+        color: _CustomerHomeScreenState._jadeDeep,
+        borderRadius: BorderRadius.vertical(bottom: Radius.circular(28)),
+      ),
+      child: ClipRRect(
+        borderRadius: const BorderRadius.vertical(bottom: Radius.circular(28)),
         child: Stack(
-          fit: StackFit.expand,
           children: [
-            Image.asset(
-              'assets/customer/hero_courier.jpg',
-              fit: BoxFit.cover,
-              alignment: compact ? Alignment.centerRight : Alignment.center,
+            // Delivery photo background aligned right (opacity 45%)
+            Positioned.fill(
+              child: IgnorePointer(
+                child: Opacity(
+                  opacity: 0.45,
+                  child: Image.asset(
+                    'assets/customer/hero_courier.jpg',
+                    fit: BoxFit.cover,
+                    alignment: Alignment.centerRight,
+                  ),
+                ),
+              ),
             ),
-            const DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.centerLeft,
-                  end: Alignment.centerRight,
-                  colors: [Color(0xF5007669), Color(0xA300BFA5)],
-                  stops: [0.12, 1],
+            // Horizontal jade gradient overlay so left text is crisp & photo shines on right
+            Positioned.fill(
+              child: IgnorePointer(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.centerLeft,
+                      end: Alignment.centerRight,
+                      colors: [
+                        _CustomerHomeScreenState._jadeDeep.withValues(
+                          alpha: 0.95,
+                        ),
+                        _CustomerHomeScreenState._jadePrimary.withValues(
+                          alpha: 0.80,
+                        ),
+                        _CustomerHomeScreenState._jadePrimary.withValues(
+                          alpha: 0.55,
+                        ),
+                      ],
+                      stops: const [0.0, 0.55, 1.0],
+                    ),
+                  ),
                 ),
               ),
             ),
             Padding(
-              padding: const EdgeInsets.all(24),
+              padding: EdgeInsets.fromLTRB(16, topPad + 16, 16, 114),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisAlignment: MainAxisAlignment.center,
                 children: [
+                  // Top bar
+                  Row(
+                    children: [
+                      const VinExpressLogo(size: 40),
+                      const SizedBox(width: 10),
+                      const Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'VinExpress',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 16.5,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: -0.3,
+                                height: 1.15,
+                              ),
+                            ),
+                            Text(
+                              'Giao hàng mọi nơi',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      _HeaderCircleButton(
+                        tooltip: 'Trợ lý AI VinExpress',
+                        onTap: onAiTap,
+                        backgroundColor: Colors.white,
+                        iconColor: _CustomerHomeScreenState._jadePrimary,
+                        icon: Icons.auto_awesome_rounded,
+                        elevated: true,
+                      ),
+                      const SizedBox(width: 6),
+                      _HeaderCircleButton(
+                        tooltip: 'Hỗ trợ CSKH',
+                        onTap: onSupportTap,
+                        backgroundColor: Colors.white.withValues(alpha: 0.16),
+                        iconColor: Colors.white,
+                        icon: Icons.headset_mic_rounded,
+                        showDot: unreadSupport > 0,
+                      ),
+                      const SizedBox(width: 6),
+                      _HeaderCircleButton(
+                        tooltip: 'Thông báo',
+                        onTap: onNotificationsTap,
+                        backgroundColor: Colors.white.withValues(alpha: 0.16),
+                        iconColor: Colors.white,
+                        icon: Icons.notifications_none_rounded,
+                        showDot: unreadNotifications > 0,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 18),
+
+                  // Greeting Pill
                   Container(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 6,
+                      horizontal: 12,
+                      vertical: 5,
                     ),
                     decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.16),
-                      borderRadius: BorderRadius.circular(20),
+                      color: _CustomerHomeScreenState._jadeDeep.withValues(
+                        alpha: 0.88,
+                      ),
+                      borderRadius: BorderRadius.circular(999),
                       border: Border.all(
-                        color: Colors.white.withValues(alpha: 0.32),
+                        color: Colors.white.withValues(alpha: 0.25),
                       ),
                     ),
-                    child: Text(
-                      'Xin chào, $name',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  const SizedBox(
-                    width: 280,
-                    child: Text(
-                      'Giao tận nơi,\ntrọn vẹn niềm tin.',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 30,
-                        height: 1.07,
-                        letterSpacing: -0.8,
-                        fontWeight: FontWeight.w800,
-                      ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          width: 8,
+                          height: 8,
+                          decoration: const BoxDecoration(
+                            color: _CustomerHomeScreenState._jadeBright,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                        const SizedBox(width: 7),
+                        Flexible(
+                          child: Text(
+                            'Xin chào, $displayName',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                   const SizedBox(height: 10),
-                  SizedBox(
-                    width: 264,
-                    child: Text(
-                      'Tạo đơn trong vài bước. Theo dõi hành trình mọi lúc.',
-                      style: TextStyle(
-                        color: Colors.white.withValues(alpha: 0.9),
-                        height: 1.35,
-                      ),
+
+                  // Headline & subtitle
+                  const Text(
+                    'Giao tận nơi, trọn vẹn niềm tin.',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 23,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: -0.35,
+                      height: 1.25,
                     ),
                   ),
-                  const SizedBox(height: 20),
-                  FilledButton.icon(
-                    onPressed: onCreateOrder,
-                    style: FilledButton.styleFrom(
-                      backgroundColor: Colors.white,
-                      foregroundColor: const Color(0xFF007E70),
-                      minimumSize: const Size(156, 48),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                    ),
-                    icon: const Icon(Icons.add_rounded),
-                    label: const Text(
-                      'Tạo đơn mới',
-                      style: TextStyle(fontWeight: FontWeight.w800),
+                  const SizedBox(height: 6),
+                  Text(
+                    'Tạo đơn trong vài bước. Theo dõi hành trình mọi lúc.',
+                    style: TextStyle(
+                      color: Colors.white.withValues(alpha: 0.92),
+                      fontSize: 13.5,
+                      height: 1.35,
                     ),
                   ),
                 ],
@@ -523,73 +696,268 @@ class _CustomerHero extends StatelessWidget {
             ),
           ],
         ),
-      );
-    },
-  );
+      ),
+    );
+  }
 }
 
-class _TrackingPanel extends StatefulWidget {
-  const _TrackingPanel({required this.onTrack});
+class _HeaderCircleButton extends StatelessWidget {
+  const _HeaderCircleButton({
+    required this.tooltip,
+    required this.onTap,
+    required this.backgroundColor,
+    required this.iconColor,
+    required this.icon,
+    this.showDot = false,
+    this.elevated = false,
+  });
 
+  final String tooltip;
+  final VoidCallback onTap;
+  final Color backgroundColor;
+  final Color iconColor;
+  final IconData icon;
+  final bool showDot;
+  final bool elevated;
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: tooltip,
+      child: Material(
+        color: backgroundColor,
+        shape: const CircleBorder(),
+        elevation: elevated ? 2 : 0,
+        shadowColor: Colors.black26,
+        child: InkWell(
+          onTap: onTap,
+          customBorder: const CircleBorder(),
+          child: SizedBox(
+            width: 36,
+            height: 36,
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                Icon(icon, size: 19, color: iconColor),
+                if (showDot)
+                  Positioned(
+                    top: 6,
+                    right: 7,
+                    child: Container(
+                      width: 8.5,
+                      height: 8.5,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFEF4444),
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: _CustomerHomeScreenState._jadePrimary,
+                          width: 1.5,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _FloatingCommandCard extends StatefulWidget {
+  const _FloatingCommandCard({
+    required this.cardBg,
+    required this.cardBorder,
+    required this.inkPrimary,
+    required this.inkSecondary,
+    required this.isDark,
+    required this.onCreateOrder,
+    required this.onScanQr,
+    required this.onTrack,
+  });
+
+  final Color cardBg;
+  final Color cardBorder;
+  final Color inkPrimary;
+  final Color inkSecondary;
+  final bool isDark;
+  final VoidCallback onCreateOrder;
+  final VoidCallback onScanQr;
   final ValueChanged<String> onTrack;
 
   @override
-  State<_TrackingPanel> createState() => _TrackingPanelState();
+  State<_FloatingCommandCard> createState() => _FloatingCommandCardState();
 }
 
-class _TrackingPanelState extends State<_TrackingPanel> {
-  final _controller = TextEditingController();
+class _FloatingCommandCardState extends State<_FloatingCommandCard> {
+  final _codeCtrl = TextEditingController();
 
   @override
   void dispose() {
-    _controller.dispose();
+    _codeCtrl.dispose();
     super.dispose();
   }
 
   void _submit() {
-    final code = _controller.text.trim();
-    if (code.isEmpty) return;
+    final code = _codeCtrl.text.trim();
+    if (code.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Vui lòng nhập mã vận đơn.')),
+      );
+      return;
+    }
     widget.onTrack(code);
   }
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return CustomerPanel(
+    final inputBg = widget.isDark
+        ? const Color(0xFF172926)
+        : const Color(0xFFF5F9F9);
+    final qrBg = widget.isDark
+        ? _CustomerHomeScreenState._jadePrimary.withValues(alpha: 0.22)
+        : _CustomerHomeScreenState._jadeTint;
+
+    return Container(
       padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: widget.cardBg,
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: widget.cardBorder),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: widget.isDark ? 0.35 : 0.08),
+            blurRadius: 22,
+            offset: const Offset(0, 10),
+          ),
+        ],
+      ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            'Tra cứu vận đơn',
-            style: theme.textTheme.titleMedium?.copyWith(
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            'Xem hành trình đơn hàng của bạn',
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
-          ),
-          const SizedBox(height: 14),
-          TextField(
-            controller: _controller,
-            textCapitalization: TextCapitalization.characters,
-            textInputAction: TextInputAction.search,
-            onSubmitted: (_) => _submit(),
-            decoration: InputDecoration(
-              labelText: 'Mã vận đơn',
-              hintText: 'Ví dụ: VEX123456',
-              prefixIcon: const Icon(Icons.search_rounded),
-              suffixIcon: Padding(
-                padding: const EdgeInsets.all(6),
-                child: FilledButton(
-                  onPressed: _submit,
-                  child: const Text('Tra cứu'),
+          // Primary CTA Row: Tạo đơn mới + Quét QR
+          Row(
+            children: [
+              Expanded(
+                child: FilledButton.icon(
+                  onPressed: widget.onCreateOrder,
+                  style: FilledButton.styleFrom(
+                    backgroundColor: _CustomerHomeScreenState._jadePrimary,
+                    foregroundColor: Colors.white,
+                    minimumSize: const Size(0, 48),
+                    shape: const StadiumBorder(),
+                    elevation: 0,
+                  ),
+                  icon: const Icon(Icons.add_circle_outline_rounded, size: 20),
+                  label: const Text(
+                    'Tạo đơn mới',
+                    style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700),
+                  ),
                 ),
               ),
+              const SizedBox(width: 10),
+              Tooltip(
+                message: 'Quét mã vận đơn',
+                child: Material(
+                  color: qrBg,
+                  shape: const CircleBorder(),
+                  child: InkWell(
+                    onTap: widget.onScanQr,
+                    customBorder: const CircleBorder(),
+                    child: SizedBox(
+                      width: 46,
+                      height: 46,
+                      child: Icon(
+                        Icons.qr_code_scanner_rounded,
+                        size: 22,
+                        color: widget.isDark
+                            ? _CustomerHomeScreenState._jadeBright
+                            : _CustomerHomeScreenState._jadePrimary,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Divider(height: 1, color: widget.cardBorder),
+          const SizedBox(height: 12),
+
+          // Tra cứu vận đơn
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                'Tra cứu vận đơn',
+                style: TextStyle(
+                  fontSize: 15.5,
+                  fontWeight: FontWeight.w700,
+                  color: widget.inkPrimary,
+                ),
+              ),
+              Text(
+                'Xem hành trình đơn',
+                style: TextStyle(fontSize: 12.5, color: widget.inkSecondary),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Container(
+            padding: const EdgeInsets.fromLTRB(14, 5, 5, 5),
+            decoration: BoxDecoration(
+              color: inputBg,
+              borderRadius: BorderRadius.circular(999),
+              border: Border.all(color: widget.cardBorder),
+            ),
+            child: Row(
+              children: [
+                const Icon(
+                  Icons.search_rounded,
+                  size: 20,
+                  color: _CustomerHomeScreenState._jadePrimary,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: TextField(
+                    controller: _codeCtrl,
+                    textInputAction: TextInputAction.search,
+                    textCapitalization: TextCapitalization.characters,
+                    onSubmitted: (_) => _submit(),
+                    style: TextStyle(fontSize: 14, color: widget.inkPrimary),
+                    decoration: InputDecoration(
+                      hintText: 'Nhập mã vận đơn...',
+                      hintStyle: TextStyle(
+                        fontSize: 14,
+                        color: widget.inkSecondary,
+                      ),
+                      isDense: true,
+                      border: InputBorder.none,
+                      enabledBorder: InputBorder.none,
+                      focusedBorder: InputBorder.none,
+                      filled: false,
+                      contentPadding: const EdgeInsets.symmetric(vertical: 8),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                FilledButton(
+                  onPressed: _submit,
+                  style: FilledButton.styleFrom(
+                    backgroundColor: _CustomerHomeScreenState._jadePrimary,
+                    foregroundColor: Colors.white,
+                    minimumSize: const Size(0, 36),
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    shape: const StadiumBorder(),
+                    elevation: 0,
+                  ),
+                  child: const Text(
+                    'Tra cứu',
+                    style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+                  ),
+                ),
+              ],
             ),
           ),
         ],
@@ -598,11 +966,16 @@ class _TrackingPanelState extends State<_TrackingPanel> {
   }
 }
 
-class _OrderOverview extends StatelessWidget {
-  const _OrderOverview({
+class _JadeOrderStatsRow extends StatelessWidget {
+  const _JadeOrderStatsRow({
     required this.waiting,
     required this.delivering,
     required this.delivered,
+    required this.cardBg,
+    required this.cardBorder,
+    required this.inkPrimary,
+    required this.inkSecondary,
+    required this.isDark,
     required this.onWaiting,
     required this.onDelivering,
     required this.onDelivered,
@@ -611,130 +984,158 @@ class _OrderOverview extends StatelessWidget {
   final int waiting;
   final int delivering;
   final int delivered;
+  final Color cardBg;
+  final Color cardBorder;
+  final Color inkPrimary;
+  final Color inkSecondary;
+  final bool isDark;
   final VoidCallback onWaiting;
   final VoidCallback onDelivering;
   final VoidCallback onDelivered;
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, constraints) {
-      final compact = constraints.maxWidth < 330;
-      final tiles = [
-        _StatusTile(
-          icon: Icons.inventory_2_outlined,
-          title: 'Chờ lấy hàng',
-          value: waiting,
-          color: const Color(0xFFFF9500),
-          onTap: onWaiting,
+  Widget build(BuildContext context) {
+    final jadeHighlightBg = isDark
+        ? _CustomerHomeScreenState._jadePrimary.withValues(alpha: 0.22)
+        : _CustomerHomeScreenState._jadeTint;
+    final jadeHighlightBorder = _CustomerHomeScreenState._jadePrimary.withValues(
+      alpha: isDark ? 0.5 : 0.28,
+    );
+    final jadeText = isDark
+        ? _CustomerHomeScreenState._jadeBright
+        : _CustomerHomeScreenState._jadePrimary;
+
+    return Row(
+      children: [
+        Expanded(
+          child: _JadeStatTile(
+            count: waiting,
+            label: 'Chờ lấy',
+            icon: Icons.inventory_2_outlined,
+            bgColor: cardBg,
+            borderColor: cardBorder,
+            iconBg: isDark
+                ? const Color(0xFF3B2E12)
+                : const Color(0xFFFEF3C7),
+            iconColor: isDark
+                ? const Color(0xFFFBBF24)
+                : const Color(0xFF92400E),
+            countColor: inkPrimary,
+            labelColor: inkSecondary,
+            onTap: onWaiting,
+          ),
         ),
-        _StatusTile(
-          icon: Icons.local_shipping_outlined,
-          title: 'Đang vận chuyển',
-          value: delivering,
-          color: AppColors.primary,
-          onTap: onDelivering,
+        const SizedBox(width: 10),
+        Expanded(
+          child: _JadeStatTile(
+            count: delivering,
+            label: 'Đang giao',
+            icon: Icons.local_shipping_rounded,
+            bgColor: jadeHighlightBg,
+            borderColor: jadeHighlightBorder,
+            iconBg: _CustomerHomeScreenState._jadePrimary,
+            iconColor: Colors.white,
+            countColor: jadeText,
+            labelColor: jadeText,
+            onTap: onDelivering,
+          ),
         ),
-        _StatusTile(
-          icon: Icons.check_circle_outline_rounded,
-          title: 'Đã giao',
-          value: delivered,
-          color: const Color(0xFF34C759),
-          onTap: onDelivered,
+        const SizedBox(width: 10),
+        Expanded(
+          child: _JadeStatTile(
+            count: delivered,
+            label: 'Đã giao',
+            icon: Icons.check_circle_outline_rounded,
+            bgColor: cardBg,
+            borderColor: cardBorder,
+            iconBg: isDark
+                ? const Color(0xFF103322)
+                : const Color(0xFFDCFCE7),
+            iconColor: isDark
+                ? const Color(0xFF4ADE80)
+                : const Color(0xFF166534),
+            countColor: inkPrimary,
+            labelColor: inkSecondary,
+            onTap: onDelivered,
+          ),
         ),
-      ];
-      if (compact) {
-        return Column(
-          children: [
-            tiles[0],
-            const SizedBox(height: 10),
-            tiles[1],
-            const SizedBox(height: 10),
-            tiles[2],
-          ],
-        );
-      }
-      return Row(
-        children: [
-          Expanded(child: tiles[0]),
-          const SizedBox(width: 10),
-          Expanded(child: tiles[1]),
-          const SizedBox(width: 10),
-          Expanded(child: tiles[2]),
-        ],
-      );
-    },
-  );
+      ],
+    );
+  }
 }
 
-class _StatusTile extends StatelessWidget {
-  const _StatusTile({
+class _JadeStatTile extends StatelessWidget {
+  const _JadeStatTile({
+    required this.count,
+    required this.label,
     required this.icon,
-    required this.title,
-    required this.value,
+    required this.bgColor,
+    required this.borderColor,
+    required this.iconBg,
+    required this.iconColor,
+    required this.countColor,
+    required this.labelColor,
     required this.onTap,
-    required this.color,
   });
 
+  final int count;
+  final String label;
   final IconData icon;
-  final String title;
-  final int value;
+  final Color bgColor;
+  final Color borderColor;
+  final Color iconBg;
+  final Color iconColor;
+  final Color countColor;
+  final Color labelColor;
   final VoidCallback onTap;
-  final Color color;
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
     return Material(
-      color: colors.surfaceContainerLow,
-      borderRadius: BorderRadius.circular(16),
+      color: bgColor,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(18),
+        side: BorderSide(color: borderColor),
+      ),
+      clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(16),
-        child: Container(
-          constraints: const BoxConstraints.tightFor(height: 128),
-          padding: const EdgeInsets.all(13),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: color.withValues(alpha: .22)),
-          ),
-          child: Row(
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Container(
-                      width: 34,
-                      height: 34,
-                      decoration: BoxDecoration(
-                        color: color.withValues(alpha: .12),
-                        borderRadius: BorderRadius.circular(11),
-                      ),
-                      child: Icon(icon, color: color, size: 19),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Container(
+                    width: 32,
+                    height: 32,
+                    decoration: BoxDecoration(
+                      color: iconBg,
+                      borderRadius: BorderRadius.circular(10),
                     ),
-                    const Spacer(),
-                    Text(
-                      '$value',
-                      style: TextStyle(
-                        color: colors.onSurface,
-                        fontSize: 25,
-                        height: 1,
-                        fontWeight: FontWeight.w800,
-                      ),
+                    child: Icon(icon, size: 18, color: iconColor),
+                  ),
+                  Text(
+                    '$count',
+                    style: TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.w800,
+                      color: countColor,
                     ),
-                    const SizedBox(height: 7),
-                    Text(
-                      title,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: colors.onSurfaceVariant,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ],
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: labelColor,
                 ),
               ),
             ],
@@ -745,153 +1146,345 @@ class _StatusTile extends StatelessWidget {
   }
 }
 
-class _CustomerDivider extends StatelessWidget {
-  const _CustomerDivider();
-
-  @override
-  Widget build(BuildContext context) => Divider(
-    height: 1,
-    indent: 68,
-    color: Theme.of(context).colorScheme.outlineVariant.withValues(alpha: 0.6),
-  );
-}
-
-class _RecentOrders extends StatelessWidget {
-  const _RecentOrders({required this.orders});
+class _JadeRecentOrdersList extends StatelessWidget {
+  const _JadeRecentOrdersList({
+    required this.orders,
+    required this.cardBg,
+    required this.cardBorder,
+    required this.inkPrimary,
+    required this.inkSecondary,
+    required this.isDark,
+  });
 
   final List<Map<String, dynamic>> orders;
+  final Color cardBg;
+  final Color cardBorder;
+  final Color inkPrimary;
+  final Color inkSecondary;
+  final bool isDark;
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    return Container(
-      clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF1C1C1E) : Colors.white,
-        borderRadius: BorderRadius.circular(18),
-      ),
-      child: Column(
-        children: [
-          for (var index = 0; index < orders.length; index++) ...[
-            _RecentOrderRow(order: orders[index]),
-            if (index < orders.length - 1) const _CustomerDivider(),
-          ],
+    return Column(
+      children: [
+        for (var i = 0; i < orders.length; i++) ...[
+          _JadeRecentOrderCard(
+            order: orders[i],
+            cardBg: cardBg,
+            cardBorder: cardBorder,
+            inkPrimary: inkPrimary,
+            inkSecondary: inkSecondary,
+            isDark: isDark,
+          ),
+          if (i < orders.length - 1) const SizedBox(height: 10),
         ],
-      ),
+      ],
     );
   }
 }
 
-class _RecentOrderRow extends StatelessWidget {
-  const _RecentOrderRow({required this.order});
+class _JadeRecentOrderCard extends StatelessWidget {
+  const _JadeRecentOrderCard({
+    required this.order,
+    required this.cardBg,
+    required this.cardBorder,
+    required this.inkPrimary,
+    required this.inkSecondary,
+    required this.isDark,
+  });
 
   final Map<String, dynamic> order;
+  final Color cardBg;
+  final Color cardBorder;
+  final Color inkPrimary;
+  final Color inkSecondary;
+  final bool isDark;
 
   @override
   Widget build(BuildContext context) {
-    final statusValue = '${order['trang_thai']}';
-    final status = _status(order);
-    final canTrack = const {
-      'CHO_LAY_HANG',
-      'DA_LAY_HANG',
-      'DANG_VAN_CHUYEN',
-      'DEN_KHO_TRUNG_CHUYEN',
-      'DEN_KHO_DICH',
-      'GIAO_CHO_SHIPPER',
-      'DANG_GIAO_HANG',
-    }.contains(statusValue);
-    final colors = Theme.of(context).colorScheme;
-    return InkWell(
-      borderRadius: BorderRadius.circular(18),
-      onTap: canTrack
-          ? () => Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) =>
-                    OrderTrackingScreen(orderId: (order['id'] as num).toInt()),
-              ),
-            )
-          : null,
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Row(
-          children: [
-            Container(
-              width: 44,
-              height: 44,
-              decoration: BoxDecoration(
-                color: status.color.withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Icon(Icons.inventory_2_outlined, color: status.color),
+    final status = '${order['trang_thai'] ?? ''}';
+    final code = '${order['ma_van_don'] ?? '#${order['id'] ?? ''}'}';
+    final receiver = '${order['ten_nguoi_nhan'] ?? ''}'.trim();
+    final address = '${order['dia_chi_giao'] ?? ''}'.trim();
+    final routeText = address.isNotEmpty
+        ? (receiver.isNotEmpty ? '$receiver · $address' : address)
+        : (receiver.isNotEmpty ? 'Người nhận: $receiver' : 'Đơn giao hàng VinExpress');
+    final visual = _statusVisual(status, isDark);
+
+    return Material(
+      color: cardBg,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(18),
+        side: BorderSide(color: cardBorder),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () {
+          final id = (order['id'] as num?)?.toInt();
+          if (id == null) return;
+          Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => OrderTrackingScreen(orderId: id),
             ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          '${order['ma_van_don']}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontWeight: FontWeight.w800),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Text(
-                        status.label,
-                        style: TextStyle(
-                          color: status.color,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 5),
-                  Text(
-                    '${order['nguoi_nhan_dia_chi']}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(color: colors.onSurfaceVariant),
-                  ),
-                ],
+          );
+        },
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+          child: Row(
+            children: [
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: visual.bg,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(visual.icon, size: 20, color: visual.fg),
               ),
-            ),
-            if (canTrack) ...[
-              const SizedBox(width: 8),
-              const Icon(Icons.chevron_right_rounded),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            code,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontFamily: 'monospace',
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                              color: inkPrimary,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: visual.bg,
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Text(
+                            visual.label,
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color: visual.fg,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      routeText,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 12.5, color: inkSecondary),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 6),
+              Icon(Icons.chevron_right_rounded, size: 20, color: inkSecondary),
             ],
-          ],
+          ),
         ),
       ),
     );
   }
 
-  static _HomeStatus _status(Map<String, dynamic> order) {
-    final value = '${order['trang_thai']}';
-    if (value == 'CHO_LAY_HANG') {
-      return const _HomeStatus('Chờ lấy', Color(0xFFB26A00));
+  _OrderStatusVisual _statusVisual(String status, bool isDark) {
+    switch (status) {
+      case 'CHO_LAY_HANG':
+        return _OrderStatusVisual(
+          label: 'Chờ lấy',
+          icon: Icons.inventory_2_outlined,
+          bg: isDark ? const Color(0xFF3B2E12) : const Color(0xFFFEF3C7),
+          fg: isDark ? const Color(0xFFFBBF24) : const Color(0xFF92400E),
+        );
+      case 'DA_GIAO_HANG':
+        return _OrderStatusVisual(
+          label: 'Đã giao',
+          icon: Icons.check_circle_outline_rounded,
+          bg: isDark ? const Color(0xFF103322) : const Color(0xFFDCFCE7),
+          fg: isDark ? const Color(0xFF4ADE80) : const Color(0xFF166534),
+        );
+      case 'DA_HUY':
+        return _OrderStatusVisual(
+          label: 'Đã hủy',
+          icon: Icons.cancel_outlined,
+          bg: AppColors.error.withValues(alpha: isDark ? 0.22 : 0.12),
+          fg: AppColors.error,
+        );
+      case 'GIAO_HANG_THAT_BAI':
+      case 'GIAO_THAT_BAI':
+        return _OrderStatusVisual(
+          label: 'Giao thất bại',
+          icon: Icons.error_outline_rounded,
+          bg: AppColors.error.withValues(alpha: isDark ? 0.22 : 0.12),
+          fg: AppColors.error,
+        );
+      case 'HOAN_HANG':
+      case 'DANG_HOAN_HANG':
+      case 'DA_HOAN_HANG':
+        return _OrderStatusVisual(
+          label: 'Hoàn hàng',
+          icon: Icons.assignment_return_outlined,
+          bg: isDark ? const Color(0xFF3B2E12) : const Color(0xFFFEF3C7),
+          fg: isDark ? const Color(0xFFFBBF24) : const Color(0xFF92400E),
+        );
+      default:
+        return _OrderStatusVisual(
+          label: 'Đang giao',
+          icon: Icons.local_shipping_outlined,
+          bg: isDark
+              ? _CustomerHomeScreenState._jadePrimary.withValues(alpha: 0.22)
+              : _CustomerHomeScreenState._jadeTint,
+          fg: isDark
+              ? _CustomerHomeScreenState._jadeBright
+              : _CustomerHomeScreenState._jadePrimary,
+        );
     }
-    if (value == 'DA_LAY_HANG') {
-      final distance = (order['khoang_cach_km'] as num?)?.toDouble();
-      final isDirectDelivery =
-          order['phuong_tien'] == 'XE_MAY' ||
-          (distance != null && distance <= 50);
-      if (isDirectDelivery) {
-        return const _HomeStatus('Đang giao', Color(0xFF276E8C));
-      }
-      return const _HomeStatus('Về kho', Color(0xFF276E8C));
-    }
-    if (value == 'DA_GIAO_HANG') {
-      return const _HomeStatus('Đã giao', Color(0xFF287A4B));
-    }
-    if (value == 'DA_HUY') {
-      return const _HomeStatus('Đã hủy', AppColors.error);
-    }
-    return const _HomeStatus('Đang giao', Color(0xFF276E8C));
+  }
+}
+
+class _OrderStatusVisual {
+  const _OrderStatusVisual({
+    required this.label,
+    required this.icon,
+    required this.bg,
+    required this.fg,
+  });
+
+  final String label;
+  final IconData icon;
+  final Color bg;
+  final Color fg;
+}
+
+class _JadeBottomNav extends StatelessWidget {
+  const _JadeBottomNav({
+    required this.selectedIndex,
+    required this.onSelected,
+    required this.isDark,
+  });
+
+  final int selectedIndex;
+  final ValueChanged<int> onSelected;
+  final bool isDark;
+
+  static const _items = [
+    (
+      label: 'Trang chủ',
+      icon: Icons.home_outlined,
+      activeIcon: Icons.home_rounded,
+    ),
+    (
+      label: 'Đơn hàng',
+      icon: Icons.receipt_long_outlined,
+      activeIcon: Icons.receipt_long_rounded,
+    ),
+    (
+      label: 'Ví',
+      icon: Icons.account_balance_wallet_outlined,
+      activeIcon: Icons.account_balance_wallet_rounded,
+    ),
+    (
+      label: 'Tài khoản',
+      icon: Icons.person_outline_rounded,
+      activeIcon: Icons.person_rounded,
+    ),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final bg = isDark ? const Color(0xFF0F1B1A) : Colors.white;
+    final border = isDark
+        ? const Color(0xFF1F3834)
+        : _CustomerHomeScreenState._jadeBorder.withValues(alpha: 0.75);
+    final inactiveColor = isDark
+        ? const Color(0xFF93B3AE)
+        : _CustomerHomeScreenState._inkSecondary;
+    final activeTextColor = isDark
+        ? _CustomerHomeScreenState._jadeBright
+        : _CustomerHomeScreenState._jadePrimary;
+
+    return Container(
+      decoration: BoxDecoration(
+        color: bg,
+        border: Border(top: BorderSide(color: border)),
+      ),
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+          child: Row(
+            children: [
+              for (var i = 0; i < _items.length; i++)
+                Expanded(
+                  child: InkWell(
+                    onTap: () => onSelected(i),
+                    borderRadius: BorderRadius.circular(14),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 2),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          AnimatedContainer(
+                            duration: const Duration(milliseconds: 180),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: selectedIndex == i
+                                  ? _CustomerHomeScreenState._jadePrimary
+                                  : Colors.transparent,
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Icon(
+                              selectedIndex == i
+                                  ? _items[i].activeIcon
+                                  : _items[i].icon,
+                              size: 20,
+                              color: selectedIndex == i
+                                  ? Colors.white
+                                  : inactiveColor,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            _items[i].label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: selectedIndex == i
+                                  ? FontWeight.w700
+                                  : FontWeight.w500,
+                              color: selectedIndex == i
+                                  ? activeTextColor
+                                  : inactiveColor,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }
 
@@ -899,24 +1492,47 @@ class _SummarySkeleton extends StatelessWidget {
   const _SummarySkeleton();
 
   @override
-  Widget build(BuildContext context) => const Column(
-    children: [
-      CustomerSkeleton(height: 108),
-      SizedBox(height: 10),
-      Row(
-        children: [
-          Expanded(child: CustomerSkeleton(height: 92)),
-          SizedBox(width: 10),
-          Expanded(child: CustomerSkeleton(height: 92)),
-        ],
-      ),
-    ],
-  );
+  Widget build(BuildContext context) {
+    return const Row(
+      children: [
+        Expanded(child: CustomerSkeleton(height: 82)),
+        SizedBox(width: 10),
+        Expanded(child: CustomerSkeleton(height: 82)),
+        SizedBox(width: 10),
+        Expanded(child: CustomerSkeleton(height: 82)),
+      ],
+    );
+  }
 }
 
-class _HomeStatus {
-  const _HomeStatus(this.label, this.color);
+class _TrackingQrScannerScreen extends StatefulWidget {
+  const _TrackingQrScannerScreen();
 
-  final String label;
-  final Color color;
+  @override
+  State<_TrackingQrScannerScreen> createState() =>
+      _TrackingQrScannerScreenState();
+}
+
+class _TrackingQrScannerScreenState extends State<_TrackingQrScannerScreen> {
+  bool _handled = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Quét mã vận đơn')),
+      body: MobileScanner(
+        onDetect: (capture) {
+          if (_handled) return;
+          for (final barcode in capture.barcodes) {
+            final value = barcode.rawValue?.trim();
+            if (value != null && value.isNotEmpty) {
+              _handled = true;
+              Navigator.of(context).pop(value);
+              break;
+            }
+          }
+        },
+      ),
+    );
+  }
 }

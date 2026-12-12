@@ -36,7 +36,25 @@ class _OrderHistoryScreenState extends State<OrderHistoryScreen> {
     super.initState();
     _statusFilter = widget.statuses;
     _searchController.addListener(_applyFilters);
-    _load();
+    final cached = OrderService.cachedCustomerOrders;
+    if (cached != null) {
+      _orders = cached;
+      _loading = false;
+    }
+    _load(silent: cached != null);
+  }
+
+  @override
+  void didUpdateWidget(covariant OrderHistoryScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.statuses != oldWidget.statuses ||
+        widget.title != oldWidget.title) {
+      setState(() => _statusFilter = widget.statuses);
+    }
+    // Đồng bộ ngầm khi quay lại tab nếu cache vừa bị xóa sau khi tạo/hủy đơn.
+    if (OrderService.cachedCustomerOrders == null && !_loading) {
+      _load(silent: _orders.isNotEmpty);
+    }
   }
 
   @override
@@ -72,89 +90,282 @@ class _OrderHistoryScreenState extends State<OrderHistoryScreen> {
     }).toList();
   }
 
-  Future<void> _load() async {
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
+  Future<void> _load({bool forceRefresh = false, bool silent = false}) async {
+    if (!silent) {
+      setState(() {
+        _loading = true;
+        _error = null;
+      });
+    }
     try {
-      final orders = await _service.getCustomerOrders();
-      if (mounted) setState(() => _orders = orders);
+      final orders = await _service.getCustomerOrders(
+        forceRefresh: forceRefresh,
+      );
+      if (mounted) {
+        setState(() {
+          _orders = orders;
+          _error = null;
+        });
+      }
     } on OrderServiceException catch (error) {
-      if (mounted) setState(() => _error = error.message);
+      if (mounted && !silent) setState(() => _error = error.message);
     } finally {
       if (mounted) setState(() => _loading = false);
     }
   }
 
+  static const _jadePrimary = Color(0xFF00796B);
+  static const _jadeDeep = Color(0xFF005B4F);
+  static const _jadeBright = Color(0xFF00BFA5);
+  static const _jadeTintSoft = Color(0xFFF2FAFA);
+  static const _jadeBorder = Color(0xFFCBEAE5);
+  static const _inkPrimary = Color(0xFF0F2421);
+  static const _inkSecondary = Color(0xFF4A6360);
+
   @override
   Widget build(BuildContext context) {
     final filteredOrders = _filteredOrders;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final pageBg = isDark ? const Color(0xFF0A1413) : _jadeTintSoft;
+    final cardBg = isDark ? const Color(0xFF111F1D) : Colors.white;
+    final cardBorder = isDark
+        ? const Color(0xFF1F3834)
+        : _jadeBorder.withValues(alpha: .8);
+    final inkPrimary = isDark ? const Color(0xFFF1FAF9) : _inkPrimary;
+    final inkSecondary = isDark ? const Color(0xFF93B3AE) : _inkSecondary;
+    final topPad = MediaQuery.paddingOf(context).top;
+
     return Scaffold(
-      appBar: AppBar(title: Text(widget.title)),
-      body: LayoutBuilder(
-        builder: (context, constraints) => RefreshIndicator(
-          onRefresh: _load,
-          child: ListView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: CustomerUi.pagePadding(constraints.maxWidth),
-            children: [
-              CustomerConstrained(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    _OrderFilters(
-                      searchController: _searchController,
-                      selectedStatuses: _statusFilter,
-                      dateRange: _dateRange,
-                      onStatusesChanged: (value) {
-                        setState(() => _statusFilter = value);
-                      },
-                      onPickDate: _pickDateRange,
-                      onClearDate: () => setState(() => _dateRange = null),
-                      resultCount: filteredOrders.length,
-                    ),
-                    if (_loading)
-                      const Column(
-                        children: [
-                          CustomerSkeleton(height: 188),
-                          SizedBox(height: 10),
-                          CustomerSkeleton(height: 188),
-                          SizedBox(height: 10),
-                          CustomerSkeleton(height: 188),
-                        ],
-                      )
-                    else if (_error != null)
-                      CustomerPanel(
-                        child: CustomerEmptyState(
-                          icon: Icons.cloud_off_outlined,
-                          title: 'Chưa tải được đơn hàng',
-                          message: _error!,
-                          actionLabel: 'Thử lại',
-                          onAction: _load,
+      backgroundColor: pageBg,
+      body: RefreshIndicator(
+        color: _jadePrimary,
+        onRefresh: () => _load(forceRefresh: true),
+        child: SingleChildScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.only(bottom: 32),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 680),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      // Jade Header
+                      Container(
+                        width: double.infinity,
+                        decoration: const BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                            colors: [_jadeDeep, _jadePrimary, _jadeDeep],
+                          ),
+                          borderRadius: BorderRadius.vertical(
+                            bottom: Radius.circular(28),
+                          ),
                         ),
-                      )
-                    else if (filteredOrders.isEmpty)
-                      const CustomerPanel(
-                        child: CustomerEmptyState(
-                          icon: Icons.search_off_rounded,
-                          title: 'Không có đơn phù hợp',
-                          message:
-                              'Hãy đổi từ khóa, trạng thái hoặc khoảng ngày.',
-                        ),
-                      )
-                    else
-                      ...filteredOrders.map(
-                        (order) => _OrderHistoryCard(
-                          order: order,
-                          onRated: _load,
-                          onCancelled: _load,
+                        child: ClipRRect(
+                          borderRadius: const BorderRadius.vertical(
+                            bottom: Radius.circular(28),
+                          ),
+                          child: Stack(
+                            children: [
+                              Positioned(
+                                top: -40,
+                                right: -40,
+                                child: IgnorePointer(
+                                  child: Container(
+                                    width: 160,
+                                    height: 160,
+                                    decoration: BoxDecoration(
+                                      shape: BoxShape.circle,
+                                      color: _jadeBright.withValues(alpha: .15),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              Padding(
+                                padding: EdgeInsets.fromLTRB(
+                                  16,
+                                  topPad + 16,
+                                  16,
+                                  60,
+                                ),
+                                child: Row(
+                                  crossAxisAlignment: CrossAxisAlignment.center,
+                                  children: [
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            widget.title,
+                                            style: const TextStyle(
+                                              color: Colors.white,
+                                              fontSize: 22,
+                                              fontWeight: FontWeight.w800,
+                                              letterSpacing: -0.3,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 3),
+                                          Text(
+                                            'Quản lý và theo dõi toàn bộ vận đơn của bạn',
+                                            style: TextStyle(
+                                              color: Colors.white.withValues(
+                                                alpha: .9,
+                                              ),
+                                              fontSize: 13,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    const SizedBox(width: 10),
+                                    FilledButton.icon(
+                                      onPressed: () async {
+                                        await Navigator.of(context).push(
+                                          MaterialPageRoute<void>(
+                                            builder: (_) =>
+                                                const CreateOrderScreen(),
+                                          ),
+                                        );
+                                        if (mounted) _load();
+                                      },
+                                      style: FilledButton.styleFrom(
+                                        backgroundColor: Colors.white,
+                                        foregroundColor: _jadePrimary,
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 14,
+                                          vertical: 9,
+                                        ),
+                                        minimumSize: const Size(0, 38),
+                                        shape: const StadiumBorder(),
+                                        elevation: 1,
+                                      ),
+                                      icon: const Icon(
+                                        Icons.add_rounded,
+                                        size: 18,
+                                      ),
+                                      label: const Text(
+                                        'Tạo đơn',
+                                        style: TextStyle(
+                                          fontSize: 12.5,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
-                  ],
-                ),
+
+                      // Floating Search & Filter Card
+                      Padding(
+                        padding: EdgeInsets.fromLTRB(16, topPad + 86, 16, 0),
+                        child: _OrderFilters(
+                          searchController: _searchController,
+                          selectedStatuses: _statusFilter,
+                          dateRange: _dateRange,
+                          onStatusesChanged: (value) {
+                            setState(() => _statusFilter = value);
+                          },
+                          onPickDate: _pickDateRange,
+                          onClearDate: () => setState(() => _dateRange = null),
+                          resultCount: filteredOrders.length,
+                          cardBg: cardBg,
+                          cardBorder: cardBorder,
+                          inkPrimary: inkPrimary,
+                          inkSecondary: inkSecondary,
+                          isDark: isDark,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+
+                  // Orders List
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (_loading)
+                          const Column(
+                            children: [
+                              CustomerSkeleton(height: 188),
+                              SizedBox(height: 12),
+                              CustomerSkeleton(height: 188),
+                              SizedBox(height: 12),
+                              CustomerSkeleton(height: 188),
+                            ],
+                          )
+                        else if (_error != null)
+                          Container(
+                            padding: const EdgeInsets.all(20),
+                            decoration: BoxDecoration(
+                              color: cardBg,
+                              borderRadius: BorderRadius.circular(20),
+                              border: Border.all(color: cardBorder),
+                            ),
+                            child: CustomerEmptyState(
+                              icon: Icons.cloud_off_outlined,
+                              title: 'Chưa tải được đơn hàng',
+                              message: _error!,
+                              actionLabel: 'Thử lại',
+                              onAction: _load,
+                            ),
+                          )
+                        else if (filteredOrders.isEmpty)
+                          Container(
+                            padding: const EdgeInsets.all(24),
+                            decoration: BoxDecoration(
+                              color: cardBg,
+                              borderRadius: BorderRadius.circular(20),
+                              border: Border.all(color: cardBorder),
+                            ),
+                            child: Column(
+                              children: [
+                                Icon(
+                                  Icons.inbox_outlined,
+                                  size: 32,
+                                  color: inkSecondary,
+                                ),
+                                const SizedBox(height: 8),
+                                Text(
+                                  'Không có đơn hàng nào phù hợp với bộ lọc hiện tại.',
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    fontSize: 14,
+                                    color: inkSecondary,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          )
+                        else
+                          ...filteredOrders.map(
+                            (order) => _OrderHistoryCard(
+                              order: order,
+                              onRated: _load,
+                              onCancelled: _load,
+                              cardBg: cardBg,
+                              cardBorder: cardBorder,
+                              inkPrimary: inkPrimary,
+                              inkSecondary: inkSecondary,
+                              isDark: isDark,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
         ),
       ),
@@ -184,6 +395,11 @@ class _OrderFilters extends StatelessWidget {
     required this.onPickDate,
     required this.onClearDate,
     required this.resultCount,
+    required this.cardBg,
+    required this.cardBorder,
+    required this.inkPrimary,
+    required this.inkSecondary,
+    required this.isDark,
   });
 
   final TextEditingController searchController;
@@ -193,98 +409,234 @@ class _OrderFilters extends StatelessWidget {
   final VoidCallback onPickDate;
   final VoidCallback onClearDate;
   final int resultCount;
+  final Color cardBg;
+  final Color cardBorder;
+  final Color inkPrimary;
+  final Color inkSecondary;
+  final bool isDark;
+
+  static const _jadePrimary = Color(0xFF00796B);
+  static const _jadeBright = Color(0xFF00BFA5);
+  static const _jadeTintSoft = Color(0xFFF2FAFA);
+  static const _surfaceSubtle = Color(0xFFF5F9F9);
 
   static const _delivering = {
     'DA_LAY_HANG',
     'DANG_VAN_CHUYEN',
-    // Đơn đang nằm tại kho trung chuyển/kho đích vẫn là đơn trong luồng giao,
-    // nên phải xuất hiện ở tab “Đang giao”.
     'DEN_KHO_TRUNG_CHUYEN',
     'DEN_KHO_DICH',
     'GIAO_CHO_SHIPPER',
     'DANG_GIAO_HANG',
   };
 
+  static const _failed = {
+    'GIAO_HANG_THAT_BAI',
+    'GIAO_THAT_BAI',
+    'HOAN_HANG',
+    'DANG_HOAN_HANG',
+    'DA_HOAN_HANG',
+  };
+
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 18),
-      child: CustomerPanel(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            TextField(
-              controller: searchController,
-              decoration: InputDecoration(
-                hintText: 'Tìm mã vận đơn, người nhận, địa chỉ...',
-                prefixIcon: const Icon(Icons.search),
-                suffixIcon: searchController.text.isEmpty
-                    ? null
-                    : IconButton(
-                        onPressed: searchController.clear,
-                        icon: const Icon(Icons.close),
-                      ),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(14),
-                ),
-              ),
+    final subtleBg = isDark ? const Color(0xFF172926) : _surfaceSubtle;
+    final dateBg = isDark
+        ? _jadePrimary.withValues(alpha: .18)
+        : _jadeTintSoft;
+    final dateText = isDark ? _jadeBright : _jadePrimary;
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: cardBg,
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: cardBorder),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: isDark ? 0.34 : 0.08),
+            blurRadius: 20,
+            offset: const Offset(0, 8),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // Pill Search Input
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 3),
+            decoration: BoxDecoration(
+              color: subtleBg,
+              borderRadius: BorderRadius.circular(999),
+              border: Border.all(color: cardBorder),
             ),
-            const SizedBox(height: 10),
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: [
-                  _chip('Tất cả', null),
-                  _chip('Chờ lấy', const {'CHO_LAY_HANG'}),
-                  _chip('Đang giao', _delivering),
-                  _chip('Đã giao', const {'DA_GIAO_HANG'}),
-                  _chip('Đã hủy', const {'DA_HUY'}),
-                ],
-              ),
-            ),
-            const SizedBox(height: 8),
-            Row(
+            child: Row(
               children: [
+                const Icon(
+                  Icons.search_rounded,
+                  size: 20,
+                  color: _jadePrimary,
+                ),
+                const SizedBox(width: 8),
                 Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: onPickDate,
-                    icon: const Icon(Icons.date_range_outlined),
-                    label: Text(
-                      dateRange == null
-                          ? 'Chọn khoảng ngày'
-                          : '${_date(dateRange!.start)} - ${_date(dateRange!.end)}',
-                      overflow: TextOverflow.ellipsis,
+                  child: TextField(
+                    controller: searchController,
+                    style: TextStyle(fontSize: 14, color: inkPrimary),
+                    decoration: InputDecoration(
+                      hintText: 'Tìm mã vận đơn, người nhận, địa chỉ...',
+                      hintStyle: TextStyle(fontSize: 13.5, color: inkSecondary),
+                      isDense: true,
+                      border: InputBorder.none,
+                      enabledBorder: InputBorder.none,
+                      focusedBorder: InputBorder.none,
+                      filled: false,
+                      contentPadding: const EdgeInsets.symmetric(vertical: 9),
                     ),
                   ),
                 ),
-                if (dateRange != null)
-                  IconButton(
-                    tooltip: 'Bỏ lọc ngày',
-                    onPressed: onClearDate,
-                    icon: const Icon(Icons.close),
+                if (searchController.text.isNotEmpty)
+                  GestureDetector(
+                    onTap: searchController.clear,
+                    child: Padding(
+                      padding: const EdgeInsets.all(4),
+                      child: Icon(
+                        Icons.close_rounded,
+                        size: 18,
+                        color: inkSecondary,
+                      ),
+                    ),
                   ),
               ],
             ),
-            const SizedBox(height: 4),
-            Text(
-              resultCount == 0 ? 'Không có kết quả' : '$resultCount đơn hàng',
-              style: Theme.of(context).textTheme.bodySmall,
+          ),
+          const SizedBox(height: 12),
+
+          // Filter Chips
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                _chip('Tất cả', null, subtleBg),
+                _chip('Chờ lấy', const {'CHO_LAY_HANG'}, subtleBg),
+                _chip('Đang giao', _delivering, subtleBg),
+                _chip('Đã giao', const {'DA_GIAO_HANG'}, subtleBg),
+                _chip('Thất bại', _failed, subtleBg),
+                _chip('Đã hủy', const {'DA_HUY'}, subtleBg),
+              ],
             ),
-          ],
-        ),
+          ),
+          const SizedBox(height: 12),
+
+          // Date Picker Row & Count
+          Row(
+            children: [
+              Expanded(
+                child: Material(
+                  color: dateBg,
+                  shape: StadiumBorder(
+                    side: BorderSide(
+                      color: _jadePrimary.withValues(alpha: 0.35),
+                    ),
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: InkWell(
+                    onTap: onPickDate,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 9,
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(
+                            Icons.calendar_today_outlined,
+                            size: 16,
+                            color: dateText,
+                          ),
+                          const SizedBox(width: 6),
+                          Flexible(
+                            child: Text(
+                              dateRange == null
+                                  ? 'Chọn khoảng ngày'
+                                  : '${_date(dateRange!.start)} - ${_date(dateRange!.end)}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w700,
+                                color: dateText,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              if (dateRange != null) ...[
+                const SizedBox(width: 4),
+                IconButton(
+                  tooltip: 'Bỏ lọc ngày',
+                  visualDensity: VisualDensity.compact,
+                  onPressed: onClearDate,
+                  icon: Icon(Icons.close_rounded, size: 18, color: inkSecondary),
+                ),
+              ],
+              const SizedBox(width: 10),
+              Text(
+                resultCount == 0 ? '0 đơn hàng' : '$resultCount đơn hàng',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                  color: inkSecondary,
+                ),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }
 
-  Widget _chip(String label, Set<String>? statuses) {
+  Widget _chip(String label, Set<String>? statuses, Color subtleBg) {
     final selected = _sameStatuses(selectedStatuses, statuses);
     return Padding(
       padding: const EdgeInsets.only(right: 8),
-      child: ChoiceChip(
-        label: Text(label),
-        selected: selected,
-        onSelected: (_) => onStatusesChanged(statuses),
+      child: Material(
+        color: selected ? _jadePrimary : subtleBg,
+        shape: StadiumBorder(
+          side: selected ? BorderSide.none : BorderSide(color: cardBorder),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () => onStatusesChanged(statuses),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (selected) ...[
+                  const Icon(
+                    Icons.check_rounded,
+                    size: 15,
+                    color: Colors.white,
+                  ),
+                  const SizedBox(width: 4),
+                ],
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                    color: selected ? Colors.white : inkPrimary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -304,10 +656,24 @@ class _OrderHistoryCard extends StatelessWidget {
     required this.order,
     required this.onRated,
     required this.onCancelled,
+    required this.cardBg,
+    required this.cardBorder,
+    required this.inkPrimary,
+    required this.inkSecondary,
+    required this.isDark,
   });
+
   final Map<String, dynamic> order;
   final Future<void> Function() onRated;
   final Future<void> Function() onCancelled;
+  final Color cardBg;
+  final Color cardBorder;
+  final Color inkPrimary;
+  final Color inkSecondary;
+  final bool isDark;
+
+  static const _jadePrimary = Color(0xFF00796B);
+  static const _jadeBright = Color(0xFF00BFA5);
 
   @override
   Widget build(BuildContext context) {
@@ -330,92 +696,195 @@ class _OrderHistoryCard extends StatelessWidget {
     final canPrintInvoice =
         ((order['khoang_cach_km'] as num?)?.toDouble() ?? 0) > 50 &&
         status != 'DA_HUY';
+
+    final subtleBg = isDark ? const Color(0xFF172926) : const Color(0xFFF5F9F9);
+    final jadeText = isDark ? _jadeBright : _jadePrimary;
+    final badgeStyle = _badgeColors(status, statusInfo.color, isDark);
+
     return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: CustomerPanel(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: Container(
         padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: cardBg,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: cardBorder),
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            // Header row: Code + Time + Status pill with dot
             Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Expanded(
-                  child: Text(
-                    '${order['ma_van_don']}',
-                    style: Theme.of(context).textTheme.titleMedium,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '${order['ma_van_don']}',
+                        style: TextStyle(
+                          fontFamily: 'monospace',
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w700,
+                          color: inkPrimary,
+                        ),
+                      ),
+                      if (createdAt != null) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          _date(createdAt),
+                          style: TextStyle(fontSize: 12.5, color: inkSecondary),
+                        ),
+                      ],
+                    ],
                   ),
                 ),
+                const SizedBox(width: 8),
                 Container(
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 6,
+                    horizontal: 11,
+                    vertical: 5,
                   ),
                   decoration: BoxDecoration(
-                    color: statusInfo.color.withValues(alpha: .12),
-                    borderRadius: BorderRadius.circular(20),
+                    color: badgeStyle.bg,
+                    borderRadius: BorderRadius.circular(999),
                   ),
-                  child: Text(
-                    statusInfo.label,
-                    style: TextStyle(
-                      color: statusInfo.color,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 12,
-                    ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 6,
+                        height: 6,
+                        decoration: BoxDecoration(
+                          color: badgeStyle.fg,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        statusInfo.label,
+                        style: TextStyle(
+                          color: badgeStyle.fg,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ],
             ),
-            if (createdAt != null) ...[
-              const SizedBox(height: 4),
-              Text(
-                _date(createdAt),
-                style: Theme.of(context).textTheme.bodySmall,
+            const SizedBox(height: 12),
+
+            // Route Timeline Box
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: subtleBg,
+                borderRadius: BorderRadius.circular(14),
               ),
-            ],
-            const Divider(height: 24),
-            _line(
-              Icons.radio_button_checked,
-              '${order['nguoi_gui_dia_chi']}',
-              AppColors.primary,
+              child: Column(
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Padding(
+                        padding: EdgeInsets.only(top: 1),
+                        child: Icon(
+                          Icons.radio_button_checked_rounded,
+                          size: 17,
+                          color: _jadePrimary,
+                        ),
+                      ),
+                      const SizedBox(width: 9),
+                      Expanded(
+                        child: Text(
+                          '${order['nguoi_gui_dia_chi'] ?? ''}',
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: inkPrimary,
+                            height: 1.35,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Padding(
+                        padding: EdgeInsets.only(top: 1),
+                        child: Icon(
+                          Icons.location_on_rounded,
+                          size: 17,
+                          color: Color(0xFF991B1B),
+                        ),
+                      ),
+                      const SizedBox(width: 9),
+                      Expanded(
+                        child: Text(
+                          '${order['nguoi_nhan_dia_chi'] ?? ''}',
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: inkPrimary,
+                            height: 1.35,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
-            _line(
-              Icons.location_on,
-              '${order['nguoi_nhan_dia_chi']}',
-              Colors.red,
-            ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 12),
+
+            // Distance + Price Row
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text('${_distance(order['khoang_cach_km'])} km'),
+                Text(
+                  '${_distance(order['khoang_cach_km'])} km',
+                  style: TextStyle(fontSize: 13, color: inkSecondary),
+                ),
                 Text(
                   _money(order['phi_van_chuyen']),
-                  style: const TextStyle(
-                    color: AppColors.primary,
-                    fontWeight: FontWeight.bold,
+                  style: TextStyle(
+                    fontSize: 15.5,
+                    color: jadeText,
+                    fontWeight: FontWeight.w800,
                   ),
                 ),
               ],
             ),
+
+            // Failure / Return Alert Banner
             if (status == 'GIAO_HANG_THAT_BAI' || status == 'HOAN_HANG') ...[
-              const SizedBox(height: 10),
+              const SizedBox(height: 12),
               Container(
                 width: double.infinity,
-                padding: const EdgeInsets.all(11),
+                padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: AppColors.error.withValues(alpha: .08),
-                  borderRadius: BorderRadius.circular(12),
+                  color: isDark
+                      ? AppColors.error.withValues(alpha: .16)
+                      : const Color(0xFFFEE2E2).withValues(alpha: .65),
+                  borderRadius: BorderRadius.circular(14),
                   border: Border.all(
-                    color: AppColors.error.withValues(alpha: .22),
+                    color: isDark
+                        ? AppColors.error.withValues(alpha: .35)
+                        : const Color(0xFFFECACA),
                   ),
                 ),
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.info_outline_rounded,
                       size: 18,
-                      color: AppColors.error,
+                      color: isDark
+                          ? const Color(0xFFFCA5A5)
+                          : const Color(0xFF991B1B),
                     ),
                     const SizedBox(width: 8),
                     Expanded(
@@ -423,9 +892,12 @@ class _OrderHistoryCard extends StatelessWidget {
                         status == 'GIAO_HANG_THAT_BAI'
                             ? 'Shipper báo giao không thành công và đang hoàn kiện về người gửi. Bấm "Xem chi tiết" để xem lý do & ảnh minh chứng.'
                             : 'Đơn hàng đã được hoàn trả lại cho người gửi. Bấm "Xem chi tiết" để xem nhật ký xử lý.',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 12.5,
-                          height: 1.35,
+                          height: 1.38,
+                          color: isDark
+                              ? const Color(0xFFFECACA)
+                              : const Color(0xFF991B1B),
                         ),
                       ),
                     ),
@@ -433,6 +905,7 @@ class _OrderHistoryCard extends StatelessWidget {
                 ),
               ),
             ],
+
             if (canTrack) ...[
               const SizedBox(height: 12),
               SizedBox(
@@ -445,11 +918,19 @@ class _OrderHistoryCard extends StatelessWidget {
                       ),
                     ),
                   ),
-                  icon: const Icon(Icons.my_location),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: _jadePrimary,
+                    foregroundColor: Colors.white,
+                    minimumSize: const Size(0, 44),
+                    shape: const StadiumBorder(),
+                    elevation: 0,
+                  ),
+                  icon: const Icon(Icons.my_location_rounded, size: 18),
                   label: Text(
                     status == 'GIAO_HANG_THAT_BAI'
                         ? 'Theo dõi hoàn hàng'
                         : 'Theo dõi đơn hàng',
+                    style: const TextStyle(fontWeight: FontWeight.w700),
                   ),
                 ),
               ),
@@ -459,8 +940,17 @@ class _OrderHistoryCard extends StatelessWidget {
               width: double.infinity,
               child: OutlinedButton.icon(
                 onPressed: () => _showOrderDetailSheet(context),
-                icon: const Icon(Icons.receipt_long_outlined),
-                label: const Text('Xem chi tiết đơn hàng'),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: jadeText,
+                  side: BorderSide(color: _jadePrimary.withValues(alpha: .42)),
+                  minimumSize: const Size(0, 44),
+                  shape: const StadiumBorder(),
+                ),
+                icon: const Icon(Icons.receipt_long_outlined, size: 18),
+                label: const Text(
+                  'Xem chi tiết đơn hàng',
+                  style: TextStyle(fontWeight: FontWeight.w700),
+                ),
               ),
             ),
             if (canPrintInvoice) ...[
@@ -473,8 +963,19 @@ class _OrderHistoryCard extends StatelessWidget {
                       builder: (_) => InvoicePreviewScreen(order: order),
                     ),
                   ),
-                  icon: const Icon(Icons.print_outlined),
-                  label: const Text('Xem / In phiếu gửi hàng'),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: jadeText,
+                    side: BorderSide(
+                      color: _jadePrimary.withValues(alpha: .42),
+                    ),
+                    minimumSize: const Size(0, 44),
+                    shape: const StadiumBorder(),
+                  ),
+                  icon: const Icon(Icons.print_outlined, size: 18),
+                  label: const Text(
+                    'Xem / In phiếu gửi hàng',
+                    style: TextStyle(fontWeight: FontWeight.w700),
+                  ),
                 ),
               ),
             ],
@@ -486,9 +987,17 @@ class _OrderHistoryCard extends StatelessWidget {
                   onPressed: () => _confirmCancel(context),
                   style: OutlinedButton.styleFrom(
                     foregroundColor: AppColors.error,
+                    side: BorderSide(
+                      color: AppColors.error.withValues(alpha: .45),
+                    ),
+                    minimumSize: const Size(0, 44),
+                    shape: const StadiumBorder(),
                   ),
-                  icon: const Icon(Icons.cancel_outlined),
-                  label: const Text('Hủy đơn hàng'),
+                  icon: const Icon(Icons.cancel_outlined, size: 18),
+                  label: const Text(
+                    'Hủy đơn hàng',
+                    style: TextStyle(fontWeight: FontWeight.w700),
+                  ),
                 ),
               ),
             ],
@@ -499,10 +1008,11 @@ class _OrderHistoryCard extends StatelessWidget {
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
                   color: AppColors.error.withValues(alpha: .08),
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(14),
                 ),
                 child: Text(
                   '${order['ghi_chu'] ?? 'Không tìm thấy shipper. Vui lòng đặt lại đơn.'}',
+                  style: const TextStyle(fontSize: 13),
                 ),
               ),
               const SizedBox(height: 8),
@@ -514,21 +1024,41 @@ class _OrderHistoryCard extends StatelessWidget {
                       builder: (_) => const CreateOrderScreen(),
                     ),
                   ),
-                  icon: const Icon(Icons.replay),
-                  label: const Text('Tạo lại đơn hàng'),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: jadeText,
+                    side: BorderSide(
+                      color: _jadePrimary.withValues(alpha: .42),
+                    ),
+                    minimumSize: const Size(0, 44),
+                    shape: const StadiumBorder(),
+                  ),
+                  icon: const Icon(Icons.replay_rounded, size: 18),
+                  label: const Text(
+                    'Đặt lại đơn này',
+                    style: TextStyle(fontWeight: FontWeight.w700),
+                  ),
                 ),
               ),
             ],
             if (status == 'DA_GIAO_HANG') ...[
-              const SizedBox(height: 12),
+              const SizedBox(height: 10),
               if (rating == null)
                 SizedBox(
                   width: double.infinity,
                   child: OutlinedButton.icon(
                     onPressed: () => _showRatingDialog(context),
-                    icon: const Icon(Icons.star_outline),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: jadeText,
+                      side: BorderSide(
+                        color: _jadePrimary.withValues(alpha: .42),
+                      ),
+                      minimumSize: const Size(0, 44),
+                      shape: const StadiumBorder(),
+                    ),
+                    icon: const Icon(Icons.star_outline_rounded, size: 18),
                     label: Text(
                       'Đánh giá ${order['nhan_vien_giao_ten'] ?? 'nhân viên giao hàng'}',
+                      style: const TextStyle(fontWeight: FontWeight.w700),
                     ),
                   ),
                 )
@@ -538,7 +1068,7 @@ class _OrderHistoryCard extends StatelessWidget {
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
                     color: Colors.amber.withValues(alpha: .10),
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(14),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -550,7 +1080,7 @@ class _OrderHistoryCard extends StatelessWidget {
                             (index) => Icon(
                               index < rating ? Icons.star : Icons.star_border,
                               color: Colors.amber,
-                              size: 22,
+                              size: 20,
                             ),
                           ),
                           const SizedBox(width: 8),
@@ -561,13 +1091,16 @@ class _OrderHistoryCard extends StatelessWidget {
                               style: TextStyle(
                                 color: AppColors.textSecondary,
                                 fontWeight: FontWeight.w600,
+                                fontSize: 12.5,
                               ),
                             ),
                           ),
                         ],
                       ),
-                      if ('${order['binh_luan_danh_gia'] ?? ''}'.isNotEmpty)
+                      if ('${order['binh_luan_danh_gia'] ?? ''}'.isNotEmpty) ...[
+                        const SizedBox(height: 4),
                         Text('${order['binh_luan_danh_gia']}'),
+                      ],
                     ],
                   ),
                 ),
@@ -576,6 +1109,39 @@ class _OrderHistoryCard extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  ({Color bg, Color fg}) _badgeColors(
+    String status,
+    Color fallback,
+    bool isDark,
+  ) {
+    switch (status) {
+      case 'CHO_LAY_HANG':
+        return (
+          bg: isDark ? const Color(0xFF3B2E12) : const Color(0xFFFEF3C7),
+          fg: isDark ? const Color(0xFFFBBF24) : const Color(0xFF92400E),
+        );
+      case 'DA_GIAO_HANG':
+        return (
+          bg: isDark ? const Color(0xFF103322) : const Color(0xFFDCFCE7),
+          fg: isDark ? const Color(0xFF4ADE80) : const Color(0xFF166534),
+        );
+      case 'GIAO_HANG_THAT_BAI':
+      case 'GIAO_THAT_BAI':
+      case 'DA_HUY':
+        return (
+          bg: isDark
+              ? AppColors.error.withValues(alpha: .22)
+              : const Color(0xFFFEE2E2),
+          fg: isDark ? const Color(0xFFFCA5A5) : const Color(0xFF991B1B),
+        );
+      default:
+        return (
+          bg: fallback.withValues(alpha: isDark ? .22 : .14),
+          fg: fallback,
+        );
+    }
   }
 
   Future<void> _confirmCancel(BuildContext context) async {
@@ -711,18 +1277,6 @@ class _OrderHistoryCard extends StatelessWidget {
     comment.dispose();
     if (saved == true) await onRated();
   }
-
-  Widget _line(IconData icon, String text, Color color) => Padding(
-    padding: const EdgeInsets.only(bottom: 8),
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Icon(icon, size: 18, color: color),
-        const SizedBox(width: 8),
-        Expanded(child: Text(text)),
-      ],
-    ),
-  );
 
   static String _money(dynamic value) {
     final number = (value as num?)?.round() ?? 0;
