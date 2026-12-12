@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_colors.dart';
+import '../../../widgets/vinexpress_logo.dart';
 
 class AuthPageShell extends StatelessWidget {
   const AuthPageShell({
@@ -408,19 +409,7 @@ class AuthWordmark extends StatelessWidget {
   Widget build(BuildContext context) => Row(
     mainAxisSize: MainAxisSize.min,
     children: [
-      Container(
-        width: compact ? 42 : 48,
-        height: compact ? 42 : 48,
-        decoration: BoxDecoration(
-          color: AppColors.primary,
-          borderRadius: BorderRadius.circular(compact ? 13 : 15),
-        ),
-        child: const Icon(
-          Icons.local_shipping_rounded,
-          color: Colors.white,
-          size: 25,
-        ),
-      ),
+      VinExpressLogo(size: compact ? 42 : 48, shadow: true),
       const SizedBox(width: 12),
       Text(
         'VinExpress',

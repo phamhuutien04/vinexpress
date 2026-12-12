@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/constants/app_colors.dart';
 import '../../services/customer_auth_service.dart';
 import '../../services/order_service.dart';
+import '../../widgets/vinexpress_logo.dart';
 import '../shared/support_chat_screen.dart';
 import 'create_order_screen.dart';
 import 'customer_account_screen.dart';
@@ -402,19 +403,7 @@ class _BrandMark extends StatelessWidget {
   const _BrandMark();
 
   @override
-  Widget build(BuildContext context) => Container(
-    width: 34,
-    height: 34,
-    decoration: BoxDecoration(
-      color: AppColors.primary,
-      borderRadius: BorderRadius.circular(11),
-    ),
-    child: const Icon(
-      Icons.local_shipping_rounded,
-      color: Colors.white,
-      size: 20,
-    ),
-  );
+  Widget build(BuildContext context) => const VinExpressLogo(size: 36);
 }
 
 class _CustomerHero extends StatelessWidget {

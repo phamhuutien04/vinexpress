@@ -10,6 +10,7 @@ import '../../services/warehouse_manager_service.dart';
 import '../../widgets/account_settings_card.dart';
 import '../../widgets/address_input.dart';
 import '../../widgets/dots_loading_indicator.dart';
+import '../../widgets/vinexpress_logo.dart';
 import '../auth/login_screen.dart';
 import '../shared/support_chat_screen.dart';
 import 'widgets/warehouse_manager_charts.dart';
@@ -644,26 +645,7 @@ class _ManagerDesktopSidebar extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(18, 18, 18, 14),
               child: Row(
                 children: [
-                  Container(
-                    width: 40,
-                    height: 40,
-                    decoration: BoxDecoration(
-                      gradient: AppColors.primaryGradient,
-                      borderRadius: BorderRadius.circular(12),
-                      boxShadow: [
-                        BoxShadow(
-                          color: AppColors.primaryShadow,
-                          blurRadius: 10,
-                          offset: const Offset(0, 4),
-                        ),
-                      ],
-                    ),
-                    child: const Icon(
-                      Icons.warehouse_rounded,
-                      color: Colors.white,
-                      size: 21,
-                    ),
-                  ),
+                  const VinExpressLogo(size: 40, shadow: true),
                   const SizedBox(width: 11),
                   Expanded(
                     child: Column(

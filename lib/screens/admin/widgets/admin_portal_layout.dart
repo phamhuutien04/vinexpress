@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../../core/constants/app_colors.dart';
+import '../../../widgets/vinexpress_logo.dart';
 
 class AdminNavItemData {
   const AdminNavItemData({
@@ -149,21 +150,7 @@ class AdminCleanSidebar extends StatelessWidget {
                   ? MainAxisAlignment.start
                   : MainAxisAlignment.center,
               children: [
-                Container(
-                  width: 40,
-                  height: 40,
-                  decoration: BoxDecoration(
-                    color: AppColors.primary.withValues(
-                      alpha: isDark ? 0.18 : 0.12,
-                    ),
-                    borderRadius: BorderRadius.circular(11),
-                  ),
-                  child: const Icon(
-                    Icons.local_shipping_rounded,
-                    color: AppColors.primary,
-                    size: 22,
-                  ),
-                ),
+                const VinExpressLogo(size: 40),
                 if (expanded) ...[
                   const SizedBox(width: 12),
                   Expanded(

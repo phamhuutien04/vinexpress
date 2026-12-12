@@ -8,6 +8,7 @@ import '../../services/customer_auth_service.dart';
 import '../../services/transport_driver_service.dart';
 import '../../widgets/account_settings_card.dart';
 import '../../widgets/evidence_image_dialog.dart';
+import '../../widgets/vinexpress_logo.dart';
 import '../auth/login_screen.dart';
 import '../shared/employee_notifications_screen.dart';
 import '../shared/support_chat_screen.dart';
@@ -486,26 +487,7 @@ class _DriverDesktopSidebar extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(18, 20, 18, 16),
               child: Row(
                 children: [
-                  Container(
-                    width: 42,
-                    height: 42,
-                    decoration: BoxDecoration(
-                      gradient: DriverUi.accentGradient,
-                      borderRadius: BorderRadius.circular(13),
-                      boxShadow: [
-                        BoxShadow(
-                          color: AppColors.primaryShadow,
-                          blurRadius: 12,
-                          offset: const Offset(0, 4),
-                        ),
-                      ],
-                    ),
-                    child: const Icon(
-                      Icons.local_shipping_rounded,
-                      color: Colors.white,
-                      size: 22,
-                    ),
-                  ),
+                  const VinExpressLogo(size: 42, shadow: true),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(

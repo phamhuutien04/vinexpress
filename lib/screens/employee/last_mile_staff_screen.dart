@@ -6,6 +6,7 @@ import '../../core/constants/app_colors.dart';
 import '../../widgets/account_settings_card.dart';
 import '../../widgets/google_maps_launcher_icon.dart';
 import '../../widgets/dots_loading_indicator.dart';
+import '../../widgets/vinexpress_logo.dart';
 import '../../services/customer_auth_service.dart';
 import '../../services/last_mile_staff_service.dart';
 import '../auth/login_screen.dart';
@@ -179,15 +180,7 @@ class _LastMileStaffScreenState extends State<LastMileStaffScreen> {
                       padding: const EdgeInsets.fromLTRB(20, 22, 20, 18),
                       child: Row(
                         children: [
-                          CircleAvatar(
-                            backgroundColor: AppColors.primary.withValues(
-                              alpha: .14,
-                            ),
-                            child: const Icon(
-                              Icons.delivery_dining_rounded,
-                              color: AppColors.primary,
-                            ),
-                          ),
+                          const VinExpressLogo(size: 38),
                           const SizedBox(width: 12),
                           const Expanded(
                             child: Text(

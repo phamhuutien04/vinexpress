@@ -5,6 +5,7 @@ import '../../services/customer_auth_service.dart';
 import '../../services/shipper_service.dart';
 import '../../widgets/account_settings_card.dart';
 import '../../widgets/theme_toggle_button.dart';
+import '../../widgets/vinexpress_logo.dart';
 import '../auth/login_screen.dart';
 import '../shared/employee_notifications_screen.dart';
 import '../shared/support_chat_screen.dart';
@@ -110,19 +111,7 @@ class _DeliveryHomeScreenState extends State<DeliveryHomeScreen> {
               ? Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Container(
-                      width: 34,
-                      height: 34,
-                      decoration: BoxDecoration(
-                        gradient: ShipperUi.heroGradient,
-                        borderRadius: BorderRadius.circular(11),
-                      ),
-                      child: const Icon(
-                        Icons.delivery_dining_rounded,
-                        color: Colors.white,
-                        size: 20,
-                      ),
-                    ),
+                    const VinExpressLogo(size: 36),
                     const SizedBox(width: 10),
                     Flexible(
                       child: Column(
