@@ -503,6 +503,45 @@ class _DeliveryHomeScreenState extends State<DeliveryHomeScreen> {
   }
 }
 
+class _AppBarBox extends StatelessWidget {
+  const _AppBarBox({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Center(
+      child: Container(
+        width: 38,
+        height: 38,
+        decoration: BoxDecoration(
+          color: isDark ? const Color(0xFF172926) : ShipperUi.surfaceSubtle,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: isDark ? const Color(0xFF1F3834) : ShipperUi.jadeBorder,
+          ),
+        ),
+        child: IconButtonTheme(
+          data: IconButtonThemeData(
+            style: IconButton.styleFrom(
+              padding: EdgeInsets.zero,
+              minimumSize: const Size(38, 38),
+              fixedSize: const Size(38, 38),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              iconSize: 20,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+          ),
+          child: child,
+        ),
+      ),
+    );
+  }
+}
+
 class _ProfilePage extends StatelessWidget {
   const _ProfilePage({
     required this.name,

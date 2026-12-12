@@ -222,7 +222,7 @@ class _ShipperWalletScreenState extends State<ShipperWalletScreen> {
     final colors = Theme.of(context).colorScheme;
 
     return RefreshIndicator(
-      color: AppColors.primary,
+      color: ShipperUi.jadePrimary,
       onRefresh: _load,
       child: LayoutBuilder(
         builder: (context, constraints) {
@@ -325,24 +325,30 @@ class _WalletHero extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ShipperHeroBackdrop(
+      borderRadius: 24,
+      padding: const EdgeInsets.all(20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
               Container(
-                padding: const EdgeInsets.all(8),
+                width: 34,
+                height: 34,
                 decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.18),
+                  color: ShipperUi.jadeDeep.withValues(alpha: 0.9),
                   borderRadius: BorderRadius.circular(11),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.25),
+                  ),
                 ),
                 child: const Icon(
                   Icons.account_balance_wallet_rounded,
-                  color: Colors.white,
-                  size: 19,
+                  color: ShipperUi.jadeBright,
+                  size: 18,
                 ),
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: 9),
               const Expanded(
                 child: Text(
                   'VÍ HOẠT ĐỘNG',
@@ -351,7 +357,7 @@ class _WalletHero extends StatelessWidget {
                   style: TextStyle(
                     color: Colors.white,
                     fontWeight: FontWeight.w800,
-                    fontSize: 12.5,
+                    fontSize: 12,
                     letterSpacing: 0.8,
                   ),
                 ),
@@ -359,12 +365,15 @@ class _WalletHero extends StatelessWidget {
               if (pendingWithdrawal > 0)
                 Container(
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
+                    horizontal: 11,
                     vertical: 5,
                   ),
                   decoration: BoxDecoration(
-                    color: Colors.black.withValues(alpha: 0.18),
+                    color: ShipperUi.jadeDeep.withValues(alpha: 0.9),
                     borderRadius: BorderRadius.circular(999),
+                    border: Border.all(
+                      color: Colors.white.withValues(alpha: 0.25),
+                    ),
                   ),
                   child: Text(
                     'Chờ rút ${ShipperUi.formatMoney(pendingWithdrawal)}',
@@ -372,17 +381,18 @@ class _WalletHero extends StatelessWidget {
                       color: Colors.white,
                       fontSize: 11.5,
                       fontWeight: FontWeight.w700,
+                      fontFeatures: [FontFeature.tabularFigures()],
                     ),
                   ),
                 ),
             ],
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 18),
           const Text(
             'Số dư khả dụng',
             style: TextStyle(
-              color: Colors.white70,
-              fontSize: 13,
+              color: Colors.white,
+              fontSize: 12.5,
               fontWeight: FontWeight.w500,
             ),
           ),
@@ -394,9 +404,9 @@ class _WalletHero extends StatelessWidget {
               ShipperUi.formatMoney(balance),
               style: const TextStyle(
                 color: Colors.white,
-                fontSize: 36,
+                fontSize: 34,
                 fontWeight: FontWeight.w800,
-                letterSpacing: -0.8,
+                letterSpacing: -0.7,
                 fontFeatures: [FontFeature.tabularFigures()],
               ),
             ),
@@ -409,10 +419,11 @@ class _WalletHero extends StatelessWidget {
                   onPressed: onTopUp,
                   style: FilledButton.styleFrom(
                     backgroundColor: Colors.white,
-                    foregroundColor: AppColors.primary,
-                    minimumSize: const Size(0, 46),
+                    foregroundColor: ShipperUi.jadeDeep,
+                    minimumSize: const Size(0, 48),
+                    elevation: 0,
                     shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
+                      borderRadius: BorderRadius.circular(16),
                     ),
                   ),
                   icon: const Icon(Icons.add_card_rounded, size: 19),
@@ -420,7 +431,7 @@ class _WalletHero extends StatelessWidget {
                     'Nạp tiền',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontWeight: FontWeight.w700),
+                    style: TextStyle(fontWeight: FontWeight.w800),
                   ),
                 ),
               ),
@@ -432,14 +443,14 @@ class _WalletHero extends StatelessWidget {
                     foregroundColor: Colors.white,
                     disabledForegroundColor: Colors.white54,
                     side: BorderSide(
-                      color: balance >= 50000
-                          ? Colors.white.withValues(alpha: 0.78)
-                          : Colors.white30,
+                      color: Colors.white.withValues(
+                        alpha: balance >= 50000 ? 0.32 : 0.18,
+                      ),
                     ),
-                    backgroundColor: Colors.white.withValues(alpha: 0.1),
-                    minimumSize: const Size(0, 46),
+                    backgroundColor: ShipperUi.jadeDeep.withValues(alpha: 0.9),
+                    minimumSize: const Size(0, 48),
                     shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
+                      borderRadius: BorderRadius.circular(16),
                     ),
                   ),
                   icon: const Icon(Icons.account_balance_rounded, size: 19),
@@ -447,7 +458,7 @@ class _WalletHero extends StatelessWidget {
                     'Rút tiền',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontWeight: FontWeight.w700),
+                    style: TextStyle(fontWeight: FontWeight.w800),
                   ),
                 ),
               ),
@@ -466,39 +477,44 @@ class _CodNotice extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final bg = isDark
+        ? const Color(0xFF451A03).withValues(alpha: 0.45)
+        : const Color(0xFFFEF3C7);
+    final border = isDark ? const Color(0xFF92400E) : const Color(0xFFFDE68A);
+    final ink = isDark ? const Color(0xFFFDE68A) : const Color(0xFF92400E);
+
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: AppColors.warning.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.warning.withValues(alpha: 0.32)),
+        color: bg,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: border),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Container(
-            padding: const EdgeInsets.all(8),
+            width: 36,
+            height: 36,
             decoration: BoxDecoration(
-              color: AppColors.warning.withValues(alpha: 0.16),
-              borderRadius: BorderRadius.circular(11),
+              color: isDark ? const Color(0xFF1C1917) : Colors.white,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: border),
             ),
-            child: const Icon(
-              Icons.shield_outlined,
-              color: AppColors.warning,
-              size: 20,
-            ),
+            child: Icon(Icons.verified_user_outlined, color: ink, size: 20),
           ),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
+                Text(
                   'Hạn mức nhận đơn thu hộ (COD)',
                   style: TextStyle(
-                    fontWeight: FontWeight.w700,
-                    fontSize: 13.5,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 13,
+                    color: ink,
                   ),
                 ),
                 const SizedBox(height: 3),
@@ -508,9 +524,10 @@ class _CodNotice extends StatelessWidget {
                             'Tiền COD được khấu trừ khi nhận đơn.'
                       : 'Hãy nạp tiền để có thể nhận các đơn cần thu hộ COD.',
                   style: TextStyle(
-                    color: colors.onSurfaceVariant,
-                    fontSize: 12.5,
+                    color: ink,
+                    fontSize: 12,
                     height: 1.4,
+                    fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
               ],
@@ -530,6 +547,7 @@ class _IncomeGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Row(
       children: [
         Expanded(
@@ -537,7 +555,6 @@ class _IncomeGrid extends StatelessWidget {
             title: 'Số đơn đã giao',
             value: '$orderCount đơn',
             icon: Icons.inventory_2_outlined,
-            color: AppColors.primary,
           ),
         ),
         const SizedBox(width: 12),
@@ -546,7 +563,7 @@ class _IncomeGrid extends StatelessWidget {
             title: 'Tổng thu nhập',
             value: ShipperUi.formatMoney(total),
             icon: Icons.payments_outlined,
-            color: AppColors.success,
+            valueColor: isDark ? ShipperUi.jadeBright : ShipperUi.jadeDeep,
           ),
         ),
       ],
@@ -559,30 +576,38 @@ class _MetricCard extends StatelessWidget {
     required this.title,
     required this.value,
     required this.icon,
-    required this.color,
+    this.valueColor,
   });
 
   final String title;
   final String value;
   final IconData icon;
-  final Color color;
+  final Color? valueColor;
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final colors = Theme.of(context).colorScheme;
     return ShipperSurfaceCard(
-      padding: const EdgeInsets.all(15),
+      padding: const EdgeInsets.all(16),
+      radius: 24,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Container(
-            width: 38,
-            height: 38,
+            width: 40,
+            height: 40,
             decoration: BoxDecoration(
-              color: color.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(11),
+              color: isDark
+                  ? ShipperUi.jadePrimary.withValues(alpha: 0.2)
+                  : ShipperUi.jadeTint,
+              borderRadius: BorderRadius.circular(14),
             ),
-            child: Icon(icon, color: color, size: 20),
+            child: Icon(
+              icon,
+              color: isDark ? ShipperUi.jadeBright : ShipperUi.jadeDeep,
+              size: 20,
+            ),
           ),
           const SizedBox(height: 12),
           Text(
@@ -601,11 +626,12 @@ class _MetricCard extends StatelessWidget {
             alignment: Alignment.centerLeft,
             child: Text(
               value,
-              style: const TextStyle(
+              style: TextStyle(
+                color: valueColor,
                 fontWeight: FontWeight.w800,
                 fontSize: 18,
                 letterSpacing: -0.3,
-                fontFeatures: [FontFeature.tabularFigures()],
+                fontFeatures: const [FontFeature.tabularFigures()],
               ),
             ),
           ),

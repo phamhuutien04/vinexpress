@@ -228,13 +228,20 @@ class _ShipperIncomeChartState extends State<ShipperIncomeChart> {
         '${trend.start.day}/${trend.start.month}/${trend.start.year} – '
         '${trend.end.day}/${trend.end.month}/${trend.end.year}';
 
+    const jadePrimary = Color(0xFF00796B);
+    const jadeDeep = Color(0xFF005B4F);
+    const jadeBright = Color(0xFF00BFA5);
+    const jadeTint = Color(0xFFE0F7F4);
+    const jadeBorder = Color(0xFFCBEAE5);
+    const surfaceSubtle = Color(0xFFF5F9F9);
+    final border = isDark ? const Color(0xFF1F3834) : jadeBorder;
+    final subtleBg = isDark ? const Color(0xFF172926) : surfaceSubtle;
+
     return Container(
       decoration: BoxDecoration(
-        color: isDark ? colors.surfaceContainerLow : colors.surface,
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(
-          color: colors.outlineVariant.withValues(alpha: isDark ? 0.55 : 0.7),
-        ),
+        color: isDark ? const Color(0xFF111F1D) : Colors.white,
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: border),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(alpha: isDark ? 0.16 : 0.04),
@@ -244,22 +251,24 @@ class _ShipperIncomeChartState extends State<ShipperIncomeChart> {
         ],
       ),
       child: Padding(
-        padding: const EdgeInsets.all(18),
+        padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
               children: [
                 Container(
-                  width: 38,
-                  height: 38,
+                  width: 40,
+                  height: 40,
                   decoration: BoxDecoration(
-                    color: AppColors.primary.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(12),
+                    color: isDark
+                        ? jadePrimary.withValues(alpha: 0.2)
+                        : jadeTint,
+                    borderRadius: BorderRadius.circular(14),
                   ),
-                  child: const Icon(
+                  child: Icon(
                     Icons.bar_chart_rounded,
-                    color: AppColors.primary,
+                    color: isDark ? jadeBright : jadeDeep,
                     size: 21,
                   ),
                 ),
@@ -272,6 +281,7 @@ class _ShipperIncomeChartState extends State<ShipperIncomeChart> {
                         'Phân tích thu nhập',
                         style: theme.textTheme.titleMedium?.copyWith(
                           fontWeight: FontWeight.w800,
+                          fontSize: 15,
                           letterSpacing: -0.2,
                         ),
                       ),
@@ -281,6 +291,7 @@ class _ShipperIncomeChartState extends State<ShipperIncomeChart> {
                         style: TextStyle(
                           color: colors.onSurfaceVariant,
                           fontSize: 12,
+                          fontFeatures: const [FontFeature.tabularFigures()],
                         ),
                       ),
                     ],
@@ -290,8 +301,8 @@ class _ShipperIncomeChartState extends State<ShipperIncomeChart> {
             ),
             const SizedBox(height: 14),
             Wrap(
-              spacing: 6,
-              runSpacing: 6,
+              spacing: 8,
+              runSpacing: 8,
               children: [
                 for (final (period, label) in [
                   (ShipperIncomePeriod.day, 'Trong ngày'),
@@ -299,91 +310,145 @@ class _ShipperIncomeChartState extends State<ShipperIncomeChart> {
                   (ShipperIncomePeriod.month, 'Tháng'),
                   (ShipperIncomePeriod.year, 'Năm'),
                 ])
-                  ChoiceChip(
-                    label: Text(
-                      label,
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: _period == period
-                            ? FontWeight.w700
-                            : FontWeight.w500,
+                  Material(
+                    color: _period == period ? jadePrimary : subtleBg,
+                    borderRadius: BorderRadius.circular(12),
+                    child: InkWell(
+                      onTap: () => setState(() => _period = period),
+                      borderRadius: BorderRadius.circular(12),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 7,
+                        ),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: _period == period ? jadePrimary : border,
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (_period == period) ...[
+                              const Icon(
+                                Icons.check_rounded,
+                                size: 14,
+                                color: Colors.white,
+                              ),
+                              const SizedBox(width: 4),
+                            ],
+                            Text(
+                              label,
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: _period == period
+                                    ? FontWeight.w700
+                                    : FontWeight.w600,
+                                color: _period == period
+                                    ? Colors.white
+                                    : colors.onSurface,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
-                    selected: _period == period,
-                    onSelected: (_) => setState(() => _period = period),
-                    selectedColor: AppColors.primary.withValues(alpha: 0.16),
-                    side: BorderSide(
-                      color: _period == period
-                          ? AppColors.primary.withValues(alpha: 0.5)
-                          : colors.outlineVariant.withValues(alpha: 0.7),
+                  ),
+                Material(
+                  color: _period == ShipperIncomePeriod.custom
+                      ? jadePrimary
+                      : subtleBg,
+                  borderRadius: BorderRadius.circular(12),
+                  child: InkWell(
+                    onTap: _chooseRange,
+                    borderRadius: BorderRadius.circular(12),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 7,
+                      ),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: _period == ShipperIncomePeriod.custom
+                              ? jadePrimary
+                              : border,
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.calendar_today_rounded,
+                            size: 13.5,
+                            color: _period == ShipperIncomePeriod.custom
+                                ? Colors.white
+                                : colors.onSurfaceVariant,
+                          ),
+                          const SizedBox(width: 5),
+                          Text(
+                            'Từ ngày - đến ngày',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: _period == ShipperIncomePeriod.custom
+                                  ? FontWeight.w700
+                                  : FontWeight.w600,
+                              color: _period == ShipperIncomePeriod.custom
+                                  ? Colors.white
+                                  : colors.onSurface,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
-                    ),
                   ),
-                ActionChip(
-                  avatar: Icon(
-                    Icons.date_range_rounded,
-                    size: 16,
-                    color: _period == ShipperIncomePeriod.custom
-                        ? AppColors.primary
-                        : colors.onSurfaceVariant,
-                  ),
-                  label: Text(
-                    'Từ ngày – đến ngày',
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: _period == ShipperIncomePeriod.custom
-                          ? FontWeight.w700
-                          : FontWeight.w500,
-                    ),
-                  ),
-                  backgroundColor: _period == ShipperIncomePeriod.custom
-                      ? AppColors.primary.withValues(alpha: 0.16)
-                      : null,
-                  side: BorderSide(
-                    color: _period == ShipperIncomePeriod.custom
-                        ? AppColors.primary.withValues(alpha: 0.5)
-                        : colors.outlineVariant.withValues(alpha: 0.7),
-                  ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  onPressed: _chooseRange,
                 ),
               ],
             ),
             const SizedBox(height: 14),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-              decoration: BoxDecoration(
-                color: colors.surfaceContainerHighest.withValues(alpha: 0.45),
-                borderRadius: BorderRadius.circular(14),
-              ),
-              child: Text(
-                '${_money(trend.total)} từ ${trend.orderCount} đơn đã giao',
-                style: theme.textTheme.titleSmall?.copyWith(
-                  fontWeight: FontWeight.w800,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
+            Text(
+              '${_money(trend.total)} từ ${trend.orderCount} đơn đã giao',
+              style: theme.textTheme.titleSmall?.copyWith(
+                fontWeight: FontWeight.w800,
+                fontFeatures: const [FontFeature.tabularFigures()],
               ),
             ),
-            const SizedBox(height: 18),
+            const SizedBox(height: 12),
             if (widget.errorMessage != null)
               Text(
                 'Không tải được dữ liệu thu nhập.',
                 style: TextStyle(color: colors.error),
               )
             else if (trend.orderCount == 0)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 22),
-                child: Center(
-                  child: Text(
-                    'Chưa có đơn giao trong khoảng ngày này',
-                    style: TextStyle(color: colors.onSurfaceVariant),
-                    textAlign: TextAlign.center,
-                  ),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(
+                  vertical: 28,
+                  horizontal: 16,
+                ),
+                decoration: BoxDecoration(
+                  color: subtleBg,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: border),
+                ),
+                child: Column(
+                  children: [
+                    const Icon(
+                      Icons.insert_chart_outlined_rounded,
+                      size: 28,
+                      color: jadePrimary,
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'Chưa có đơn giao trong khoảng ngày này',
+                      style: TextStyle(
+                        color: colors.onSurfaceVariant,
+                        fontSize: 12.5,
+                      ),
+                      textAlign: TextAlign.center,
+                    ),
+                  ],
                 ),
               )
             else ...[

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../core/constants/app_colors.dart';
 import '../../services/wallet_service.dart';
@@ -377,6 +378,13 @@ class BankAccountScreen extends StatefulWidget {
 }
 
 class _BankAccountScreenState extends State<BankAccountScreen> {
+  static const _quickBanks = ['MBBANK', 'Vietcombank', 'Techcombank', 'ACB'];
+  static const _jadePrimary = Color(0xFF00796B);
+  static const _jadeDeep = Color(0xFF005B4F);
+  static const _jadeBright = Color(0xFF00BFA5);
+  static const _jadeBorder = Color(0xFFCBEAE5);
+  static const _surfaceSubtle = Color(0xFFF5F9F9);
+
   final _service = WalletService();
   final _formKey = GlobalKey<FormState>();
   final _bank = TextEditingController();
@@ -385,6 +393,7 @@ class _BankAccountScreenState extends State<BankAccountScreen> {
   bool _loading = true;
   bool _saving = false;
   bool _linked = false;
+  bool _copied = false;
   String? _error;
 
   @override
@@ -420,7 +429,10 @@ class _BankAccountScreenState extends State<BankAccountScreen> {
 
   Future<void> _save() async {
     if (!_formKey.currentState!.validate()) return;
-    setState(() => _saving = true);
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
     try {
       await _service.linkBankAccount(
         bankName: _bank.text.trim(),
@@ -430,7 +442,12 @@ class _BankAccountScreenState extends State<BankAccountScreen> {
       if (!mounted) return;
       setState(() => _linked = true);
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Đã lưu tài khoản ngân hàng.')),
+        SnackBar(
+          content: Text(
+            'Đã cập nhật liên kết ${_bank.text.trim()} (${_accountNumber.text.trim()}) thành công.',
+          ),
+          behavior: SnackBarBehavior.floating,
+        ),
       );
     } on WalletServiceException catch (error) {
       if (mounted) {
@@ -438,6 +455,7 @@ class _BankAccountScreenState extends State<BankAccountScreen> {
           SnackBar(
             content: Text(error.message),
             backgroundColor: AppColors.error,
+            behavior: SnackBarBehavior.floating,
           ),
         );
       }
@@ -446,17 +464,36 @@ class _BankAccountScreenState extends State<BankAccountScreen> {
     }
   }
 
+  Future<void> _copyAccountNumber() async {
+    final text = _accountNumber.text.trim();
+    if (text.isEmpty) return;
+    await Clipboard.setData(ClipboardData(text: text));
+    if (!mounted) return;
+    setState(() => _copied = true);
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Đã sao chép số tài khoản'),
+        behavior: SnackBarBehavior.floating,
+        duration: Duration(seconds: 1),
+      ),
+    );
+    Future<void>.delayed(const Duration(milliseconds: 1500), () {
+      if (mounted) setState(() => _copied = false);
+    });
+  }
+
   String? _required(String? value) {
     return value == null || value.trim().isEmpty ? 'Không được để trống' : null;
   }
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final body = _loading
         ? const Center(child: DotsLoadingIndicator())
-        : Center(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(20),
+        : SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
+            child: Center(
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 560),
                 child: Form(
@@ -473,8 +510,12 @@ class _BankAccountScreenState extends State<BankAccountScreen> {
     if (widget.embedded) return body;
 
     return Scaffold(
+      backgroundColor: isDark ? const Color(0xFF0A1413) : _surfaceSubtle,
       appBar: AppBar(
-        title: const Text('Tài khoản ngân hàng'),
+        title: const Text(
+          'Tài khoản ngân hàng',
+          style: TextStyle(fontWeight: FontWeight.w800),
+        ),
         automaticallyImplyLeading: widget.onOpenMenu == null,
         leading: widget.onOpenMenu == null
             ? null
@@ -488,92 +529,592 @@ class _BankAccountScreenState extends State<BankAccountScreen> {
     );
   }
 
-  List<Widget> _formChildren(BuildContext context) => [
+  InputDecoration _inputDecoration({
+    required BuildContext context,
+    required IconData icon,
+    required String hint,
+  }) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final border = isDark ? const Color(0xFF1F3834) : _jadeBorder;
+    final fill = isDark ? const Color(0xFF172926) : _surfaceSubtle;
+    final iconColor = isDark ? _jadeBright : _jadeDeep;
+
+    return InputDecoration(
+      hintText: hint,
+      filled: true,
+      fillColor: fill,
+      prefixIcon: Icon(icon, size: 20, color: iconColor),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(16),
+        borderSide: BorderSide(color: border),
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(16),
+        borderSide: BorderSide(color: border),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(16),
+        borderSide: const BorderSide(color: _jadePrimary, width: 1.6),
+      ),
+    );
+  }
+
+  List<Widget> _formChildren(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final colors = Theme.of(context).colorScheme;
+    final border = isDark ? const Color(0xFF1F3834) : _jadeBorder;
+    final cardBg = isDark ? const Color(0xFF111F1D) : Colors.white;
+    final subtleBg = isDark ? const Color(0xFF172926) : _surfaceSubtle;
+    final accentText = isDark ? _jadeBright : _jadeDeep;
+
+    final bankDisplay = _bank.text.trim().isEmpty
+        ? 'CHƯA LIÊN KẾT'
+        : _bank.text.trim().toUpperCase();
+    final accDisplay = _accountNumber.text.trim().isEmpty
+        ? '••••••••••'
+        : _accountNumber.text.trim();
+    final holderDisplay = _accountHolder.text.trim().isEmpty
+        ? 'CHƯA CẬP NHẬT'
+        : _accountHolder.text.trim().toUpperCase();
+
+    return [
+      // Virtual Linked Bank Card
+      Container(
+        decoration: BoxDecoration(
+          gradient: const LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [_jadeDeep, _jadePrimary, _jadeDeep],
+          ),
+          borderRadius: BorderRadius.circular(24),
+          boxShadow: [
+            BoxShadow(
+              color: _jadePrimary.withValues(alpha: 0.24),
+              blurRadius: 20,
+              offset: const Offset(0, 8),
+            ),
+          ],
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(24),
+          child: Stack(
+            children: [
+              Positioned(
+                right: -36,
+                top: -36,
+                child: IgnorePointer(
+                  child: Container(
+                    width: 150,
+                    height: 150,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: _jadeBright.withValues(alpha: 0.16),
+                    ),
+                  ),
+                ),
+              ),
+              Positioned(
+                left: 90,
+                bottom: -52,
+                child: IgnorePointer(
+                  child: Container(
+                    width: 120,
+                    height: 120,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: Colors.white.withValues(alpha: 0.06),
+                    ),
+                  ),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.all(20),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
                         Container(
-                          padding: const EdgeInsets.all(18),
+                          width: 38,
+                          height: 38,
                           decoration: BoxDecoration(
-                            color:
-                                (_linked
-                                        ? AppColors.success
-                                        : AppColors.warning)
-                                    .withValues(alpha: .1),
-                            borderRadius: BorderRadius.circular(18),
+                            color: _jadeDeep.withValues(alpha: 0.9),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: Colors.white.withValues(alpha: 0.25),
+                            ),
+                          ),
+                          child: const Icon(
+                            Icons.account_balance_rounded,
+                            color: _jadeBright,
+                            size: 19,
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            bankDisplay,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 16,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 0.4,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 5,
+                          ),
+                          decoration: BoxDecoration(
+                            color: _jadeDeep.withValues(alpha: 0.9),
+                            borderRadius: BorderRadius.circular(999),
+                            border: Border.all(
+                              color: Colors.white.withValues(alpha: 0.25),
+                            ),
                           ),
                           child: Row(
+                            mainAxisSize: MainAxisSize.min,
                             children: [
                               Icon(
                                 _linked
                                     ? Icons.verified_rounded
                                     : Icons.info_outline_rounded,
+                                size: 13.5,
                                 color: _linked
-                                    ? AppColors.success
-                                    : AppColors.warning,
+                                    ? _jadeBright
+                                    : const Color(0xFFFDE68A),
                               ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Text(
-                                  _linked
-                                      ? 'Tài khoản đã được liên kết với ví.'
-                                      : 'Liên kết ngân hàng trước khi rút tiền.',
+                              const SizedBox(width: 4),
+                              Text(
+                                _linked ? 'Đã liên kết ví' : 'Chưa liên kết',
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
                                 ),
                               ),
                             ],
                           ),
                         ),
-                        if (_error != null) ...[
-                          const SizedBox(height: 12),
-                          Text(
-                            _error!,
-                            style: const TextStyle(color: AppColors.error),
+                      ],
+                    ),
+                    const SizedBox(height: 20),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'SỐ TÀI KHOẢN NHẬN TIỀN',
+                                style: TextStyle(
+                                  color: Colors.white.withValues(alpha: 0.86),
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w600,
+                                  letterSpacing: 0.7,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                accDisplay,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontFamily: 'monospace',
+                                  fontSize: 23,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: 1.0,
+                                  fontFeatures: [FontFeature.tabularFigures()],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        if (_accountNumber.text.trim().isNotEmpty)
+                          Material(
+                            color: _jadeDeep.withValues(alpha: 0.9),
+                            borderRadius: BorderRadius.circular(12),
+                            child: InkWell(
+                              onTap: _copyAccountNumber,
+                              borderRadius: BorderRadius.circular(12),
+                              child: Container(
+                                width: 38,
+                                height: 38,
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(
+                                    color: Colors.white.withValues(alpha: 0.25),
+                                  ),
+                                ),
+                                child: Icon(
+                                  _copied
+                                      ? Icons.check_rounded
+                                      : Icons.content_copy_rounded,
+                                  color: Colors.white,
+                                  size: 18,
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                    Container(
+                      padding: const EdgeInsets.only(top: 12),
+                      decoration: BoxDecoration(
+                        border: Border(
+                          top: BorderSide(
+                            color: Colors.white.withValues(alpha: 0.16),
+                          ),
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Chủ tài khoản',
+                                  style: TextStyle(
+                                    color: Colors.white.withValues(alpha: 0.82),
+                                    fontSize: 11,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  holderDisplay,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w800,
+                                    letterSpacing: 0.4,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: _jadeDeep.withValues(alpha: 0.85),
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(
+                                color: Colors.white.withValues(alpha: 0.2),
+                              ),
+                            ),
+                            child: const Text(
+                              'Rút tiền 24/7',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
                           ),
                         ],
-                        const SizedBox(height: 22),
-                        TextFormField(
-                          controller: _bank,
-                          validator: _required,
-                          textCapitalization: TextCapitalization.characters,
-                          decoration: const InputDecoration(
-                            labelText: 'Ngân hàng',
-                            hintText: 'Ví dụ: MBBANK',
-                            prefixIcon: Icon(Icons.account_balance_outlined),
-                          ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+      const SizedBox(height: 14),
+
+      // Linked Status Banner
+      Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        decoration: BoxDecoration(
+          color: _linked
+              ? (isDark
+                    ? const Color(0xFF14532D).withValues(alpha: 0.4)
+                    : const Color(0xFFDCFCE7))
+              : AppColors.warning.withValues(alpha: 0.12),
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(
+            color: _linked
+                ? (isDark ? const Color(0xFF166534) : const Color(0xFFBBF7D0))
+                : AppColors.warning.withValues(alpha: 0.35),
+          ),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 34,
+              height: 34,
+              decoration: BoxDecoration(
+                color: isDark ? const Color(0xFF111F1D) : Colors.white,
+                borderRadius: BorderRadius.circular(11),
+              ),
+              child: Icon(
+                _linked
+                    ? Icons.check_circle_rounded
+                    : Icons.info_outline_rounded,
+                size: 19,
+                color: _linked
+                    ? (isDark
+                          ? const Color(0xFF86EFAC)
+                          : const Color(0xFF166534))
+                    : AppColors.warning,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    _linked
+                        ? 'Tài khoản đã được liên kết với ví.'
+                        : 'Liên kết ngân hàng trước khi rút tiền.',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w800,
+                      color: _linked
+                          ? (isDark
+                                ? const Color(0xFF86EFAC)
+                                : const Color(0xFF166534))
+                          : AppColors.warning,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    _linked
+                        ? 'Thu nhập giao hàng sẽ tự động đối soát về tài khoản này.'
+                        : 'Thông tin chính chủ giúp duyệt rút tiền nhanh chóng hơn.',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      color: _linked
+                          ? (isDark
+                                ? const Color(0xFFBBF7D0)
+                                : const Color(0xFF166534))
+                          : colors.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+      if (_error != null) ...[
+        const SizedBox(height: 12),
+        Text(_error!, style: const TextStyle(color: AppColors.error)),
+      ],
+      const SizedBox(height: 14),
+
+      // Update Bank Link Form Card
+      Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: cardBg,
+          borderRadius: BorderRadius.circular(24),
+          border: Border.all(color: border),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.04),
+              blurRadius: 14,
+              offset: const Offset(0, 4),
+            ),
+          ],
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Text(
+                  'Thông tin tài khoản liên kết',
+                  style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800),
+                ),
+                Text(
+                  'Chính chủ',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
+                    color: accentText,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: _quickBanks.map((bank) {
+                final selected =
+                    _bank.text.trim().toLowerCase() == bank.toLowerCase();
+                return Material(
+                  color: selected ? _jadePrimary : subtleBg,
+                  borderRadius: BorderRadius.circular(12),
+                  child: InkWell(
+                    onTap: () => setState(() => _bank.text = bank),
+                    borderRadius: BorderRadius.circular(12),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 7,
+                      ),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: selected ? _jadePrimary : border,
                         ),
-                        const SizedBox(height: 14),
-                        TextFormField(
-                          controller: _accountNumber,
-                          validator: _required,
-                          keyboardType: TextInputType.number,
-                          decoration: const InputDecoration(
-                            labelText: 'Số tài khoản',
-                            prefixIcon: Icon(Icons.numbers_rounded),
-                          ),
+                      ),
+                      child: Text(
+                        bank,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: selected ? Colors.white : colors.onSurface,
                         ),
-                        const SizedBox(height: 14),
-                        TextFormField(
-                          controller: _accountHolder,
-                          validator: _required,
-                          textCapitalization: TextCapitalization.characters,
-                          decoration: const InputDecoration(
-                            labelText: 'Tên chủ tài khoản',
-                            prefixIcon: Icon(Icons.person_outline_rounded),
-                          ),
-                        ),
-                        const SizedBox(height: 22),
-                        FilledButton.icon(
-                          onPressed: _saving ? null : _save,
-                          icon: _saving
-                              ? const SizedBox.square(
-                                  dimension: 18,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                  ),
-                                )
-                              : const Icon(Icons.save_outlined),
-                          label: Text(
-                            _linked
-                                ? 'Cập nhật liên kết'
-                                : 'Liên kết ngân hàng',
-                          ),
-                        ),
-                      ];
+                      ),
+                    ),
+                  ),
+                );
+              }).toList(),
+            ),
+            const SizedBox(height: 16),
+            Text(
+              'Ngân hàng',
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w700,
+                color: colors.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 6),
+            TextFormField(
+              controller: _bank,
+              validator: _required,
+              textCapitalization: TextCapitalization.characters,
+              onChanged: (_) => setState(() {}),
+              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
+              decoration: _inputDecoration(
+                context: context,
+                icon: Icons.account_balance_outlined,
+                hint: 'Ví dụ: MBBANK',
+              ),
+            ),
+            const SizedBox(height: 14),
+            Text(
+              'Số tài khoản',
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w700,
+                color: colors.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 6),
+            TextFormField(
+              controller: _accountNumber,
+              validator: _required,
+              keyboardType: TextInputType.number,
+              onChanged: (_) => setState(() {}),
+              style: const TextStyle(
+                fontFamily: 'monospace',
+                fontWeight: FontWeight.w700,
+                fontSize: 14.5,
+              ),
+              decoration: _inputDecoration(
+                context: context,
+                icon: Icons.tag_rounded,
+                hint: 'Nhập số tài khoản',
+              ),
+            ),
+            const SizedBox(height: 14),
+            Text(
+              'Tên chủ tài khoản',
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w700,
+                color: colors.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 6),
+            TextFormField(
+              controller: _accountHolder,
+              validator: _required,
+              textCapitalization: TextCapitalization.characters,
+              onChanged: (_) => setState(() {}),
+              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
+              decoration: _inputDecoration(
+                context: context,
+                icon: Icons.person_outline_rounded,
+                hint: 'NGUYEN VAN A',
+              ),
+            ),
+            const SizedBox(height: 18),
+            FilledButton.icon(
+              onPressed: _saving ? null : _save,
+              style: FilledButton.styleFrom(
+                backgroundColor: _jadePrimary,
+                foregroundColor: Colors.white,
+                minimumSize: const Size.fromHeight(50),
+                elevation: 0,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                ),
+              ),
+              icon: _saving
+                  ? const SizedBox.square(
+                      dimension: 18,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                  : const Icon(Icons.save_outlined, size: 19),
+              label: Text(
+                _linked ? 'Cập nhật liên kết' : 'Liên kết ngân hàng',
+                style: const TextStyle(
+                  fontWeight: FontWeight.w800,
+                  fontSize: 14.5,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+      const SizedBox(height: 14),
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(Icons.shield_outlined, size: 16, color: accentText),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'Thông tin tài khoản ngân hàng được mã hóa và chỉ dùng để đối soát rút tiền về ví chính chủ.',
+                style: TextStyle(
+                  fontSize: 11.5,
+                  color: colors.onSurfaceVariant,
+                  height: 1.4,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ];
+  }
 }

@@ -53,82 +53,144 @@ class _EmployeeHomeScreenState extends State<EmployeeHomeScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: Text(switch (_tab) {
-        0 => 'Tổng quan công việc',
-        1 => 'Lịch sử thao tác',
-        2 => 'Quét hàng theo chuyến',
-        _ => 'Tài khoản',
-      }),
-    ),
-    body: _loading
-        ? const Center(child: DotsLoadingIndicator())
-        : _error != null
-        ? _ErrorState(message: _error!, retry: _load)
-        : IndexedStack(
-            index: _tab,
-            children: [
-              _Dashboard(
-                service: _service,
-                data: _overview,
-                saving: _quickSaving,
-                onRefresh: _load,
-                onDataChanged: _refreshSilent,
-                onQuickScanReceive: _quickScanReceive,
-                onQuickManualReceive: _quickManualReceive,
-                onOpenTripScanner: () => setState(() => _tab = 2),
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    const jadePrimary = Color(0xFF00796B);
+    const jadeDeep = Color(0xFF005B4F);
+    const jadeBright = Color(0xFF00BFA5);
+    const jadeBorder = Color(0xFFCBEAE5);
+    const surfaceSubtle = Color(0xFFF5F9F9);
+    final border = isDark ? const Color(0xFF1F3834) : jadeBorder;
+
+    final tabIcon = switch (_tab) {
+      0 => Icons.grid_view_rounded,
+      1 => Icons.history_rounded,
+      2 => Icons.qr_code_scanner_rounded,
+      _ => Icons.person_rounded,
+    };
+
+    return Scaffold(
+      backgroundColor: isDark ? const Color(0xFF0A1413) : surfaceSubtle,
+      appBar: AppBar(
+        toolbarHeight: 62,
+        backgroundColor: isDark ? const Color(0xFF111F1D) : Colors.white,
+        surfaceTintColor: Colors.transparent,
+        scrolledUnderElevation: 0,
+        elevation: 0,
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(1),
+          child: Divider(height: 1, color: border),
+        ),
+        title: Row(
+          children: [
+            Container(
+              width: 36,
+              height: 36,
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [jadePrimary, jadeDeep],
+                ),
+                borderRadius: BorderRadius.circular(11),
               ),
-              _ActivityHistoryTab(
-                activities: _activities,
-                onRefresh: _refreshSilent,
+              child: Icon(tabIcon, color: jadeBright, size: 20),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                switch (_tab) {
+                  0 => 'Tổng quan công việc',
+                  1 => 'Lịch sử thao tác',
+                  2 => 'Quét hàng theo chuyến',
+                  _ => 'Tài khoản',
+                },
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontWeight: FontWeight.w800,
+                  fontSize: 16.5,
+                  letterSpacing: -0.2,
+                ),
               ),
-              _TripScanner(
-                service: _service,
-                staffId: (_overview['nhan_vien_id'] as num?)?.toInt(),
-                warehouseId: (_overview['kho_id'] as num?)?.toInt(),
-                onChanged: _load,
-                onActivityLogged: _refreshSilent,
-              ),
-              _Account(
-                data: _overview,
-                onRefresh: _load,
-                onLogout: _logout,
-              ),
-            ],
+            ),
+          ],
+        ),
+      ),
+      body: _loading
+          ? const Center(child: DotsLoadingIndicator())
+          : _error != null
+          ? _ErrorState(message: _error!, retry: _load)
+          : IndexedStack(
+              index: _tab,
+              children: [
+                _Dashboard(
+                  service: _service,
+                  data: _overview,
+                  saving: _quickSaving,
+                  onRefresh: _load,
+                  onDataChanged: _refreshSilent,
+                  onQuickScanReceive: _quickScanReceive,
+                  onQuickManualReceive: _quickManualReceive,
+                  onOpenTripScanner: () => setState(() => _tab = 2),
+                ),
+                _ActivityHistoryTab(
+                  activities: _activities,
+                  onRefresh: _refreshSilent,
+                ),
+                _TripScanner(
+                  service: _service,
+                  staffId: (_overview['nhan_vien_id'] as num?)?.toInt(),
+                  warehouseId: (_overview['kho_id'] as num?)?.toInt(),
+                  onChanged: _load,
+                  onActivityLogged: _refreshSilent,
+                ),
+                _Account(
+                  data: _overview,
+                  onRefresh: _load,
+                  onLogout: _logout,
+                ),
+              ],
+            ),
+      bottomNavigationBar: NavigationBar(
+        backgroundColor: isDark ? const Color(0xFF111F1D) : Colors.white,
+        surfaceTintColor: Colors.transparent,
+        indicatorColor: jadePrimary.withValues(alpha: isDark ? 0.25 : 0.14),
+        selectedIndex: _tab,
+        onDestinationSelected: (value) {
+          setState(() => _tab = value);
+          if (value == 1) {
+            _refreshSilent();
+          }
+        },
+        destinations: const [
+          NavigationDestination(
+            icon: Icon(Icons.grid_view_outlined),
+            selectedIcon: Icon(Icons.grid_view_rounded, color: jadePrimary),
+            label: 'Tổng quan',
           ),
-    bottomNavigationBar: NavigationBar(
-      selectedIndex: _tab,
-      onDestinationSelected: (value) {
-        setState(() => _tab = value);
-        if (value == 1) {
-          _refreshSilent();
-        }
-      },
-      destinations: const [
-        NavigationDestination(
-          icon: Icon(Icons.dashboard_outlined),
-          selectedIcon: Icon(Icons.dashboard),
-          label: 'Tổng quan',
-        ),
-        NavigationDestination(
-          icon: Icon(Icons.history_outlined),
-          selectedIcon: Icon(Icons.history_rounded),
-          label: 'Lịch sử',
-        ),
-        NavigationDestination(
-          icon: Icon(Icons.qr_code_scanner),
-          selectedIcon: Icon(Icons.qr_code_scanner),
-          label: 'Quét hàng',
-        ),
-        NavigationDestination(
-          icon: Icon(Icons.person_outline),
-          selectedIcon: Icon(Icons.person),
-          label: 'Tài khoản',
-        ),
-      ],
-    ),
-  );
+          NavigationDestination(
+            icon: Icon(Icons.history_outlined),
+            selectedIcon: Icon(Icons.history_rounded, color: jadePrimary),
+            label: 'Lịch sử',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.qr_code_scanner_rounded),
+            selectedIcon: Icon(
+              Icons.qr_code_scanner_rounded,
+              color: jadePrimary,
+            ),
+            label: 'Quét hàng',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.person_outline_rounded),
+            selectedIcon: Icon(Icons.person_rounded, color: jadePrimary),
+            label: 'Tài khoản',
+          ),
+        ],
+      ),
+    );
+  }
 
   Future<void> _refreshSilent() async {
     try {
@@ -2973,6 +3035,16 @@ class _ActivityHistoryTabState extends State<_ActivityHistoryTab> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+    const jadePrimary = Color(0xFF00796B);
+    const jadeDeep = Color(0xFF005B4F);
+    const jadeBright = Color(0xFF00BFA5);
+    const jadeTint = Color(0xFFE0F7F4);
+    const jadeBorder = Color(0xFFCBEAE5);
+    final border = isDark ? const Color(0xFF1F3834) : jadeBorder;
+    final cardBg = isDark ? const Color(0xFF111F1D) : Colors.white;
+    final tintBg = isDark ? jadePrimary.withValues(alpha: 0.22) : jadeTint;
+    final accentText = isDark ? jadeBright : jadeDeep;
     final items = _filtered;
 
     final grouped = <String, List<Map<String, dynamic>>>{};
@@ -2983,6 +3055,7 @@ class _ActivityHistoryTabState extends State<_ActivityHistoryTab> {
     }
 
     return RefreshIndicator(
+      color: jadePrimary,
       onRefresh: widget.onRefresh,
       child: LayoutBuilder(
         builder: (context, constraints) {
@@ -3008,8 +3081,11 @@ class _ActivityHistoryTabState extends State<_ActivityHistoryTab> {
                         onChanged: (value) => setState(() => _query = value),
                         decoration: InputDecoration(
                           hintText:
-                              'Tìm mã vận đơn, biển số xe, mã chuyến, niêm phong...',
-                          prefixIcon: const Icon(Icons.search_rounded),
+                              'Tìm mã vận đơn, biển số xe, mã chuyến...',
+                          prefixIcon: Icon(
+                            Icons.search_rounded,
+                            color: accentText,
+                          ),
                           suffixIcon: _query.isEmpty
                               ? null
                               : IconButton(
@@ -3020,17 +3096,20 @@ class _ActivityHistoryTabState extends State<_ActivityHistoryTab> {
                                   icon: const Icon(Icons.close_rounded),
                                 ),
                           filled: true,
-                          fillColor: colors.surfaceContainerLow,
+                          fillColor: cardBg,
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(16),
-                            borderSide: BorderSide(
-                              color: colors.outlineVariant,
-                            ),
+                            borderSide: BorderSide(color: border),
                           ),
                           enabledBorder: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(16),
-                            borderSide: BorderSide(
-                              color: colors.outlineVariant,
+                            borderSide: BorderSide(color: border),
+                          ),
+                          focusedBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(16),
+                            borderSide: const BorderSide(
+                              color: jadePrimary,
+                              width: 1.5,
                             ),
                           ),
                         ),
@@ -3041,9 +3120,9 @@ class _ActivityHistoryTabState extends State<_ActivityHistoryTab> {
                       Container(
                         padding: const EdgeInsets.all(4),
                         decoration: BoxDecoration(
-                          color: colors.surfaceContainerLow,
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(color: colors.outlineVariant),
+                          color: cardBg,
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(color: border),
                         ),
                         child: Row(
                           children: [
@@ -3082,7 +3161,7 @@ class _ActivityHistoryTabState extends State<_ActivityHistoryTab> {
                             const SizedBox(width: 4),
                             Expanded(
                               child: _DateSegmentButton(
-                                icon: Icons.event_rounded,
+                                icon: Icons.calendar_today_rounded,
                                 label: _customDate == null
                                     ? 'Chọn ngày'
                                     : _formatShortDate(_customDate!),
@@ -3124,29 +3203,38 @@ class _ActivityHistoryTabState extends State<_ActivityHistoryTab> {
                             final selected = _selectedType == code;
                             return Padding(
                               padding: const EdgeInsets.only(right: 8),
-                              child: ChoiceChip(
-                                showCheckmark: false,
-                                label: Text(
-                                  '$label ($count)',
-                                  style: TextStyle(
-                                    fontSize: 12.5,
-                                    fontWeight: selected
-                                        ? FontWeight.w800
-                                        : FontWeight.w600,
-                                    color: selected
-                                        ? AppColors.primary
-                                        : colors.onSurface,
+                              child: Material(
+                                color: selected ? tintBg : cardBg,
+                                borderRadius: BorderRadius.circular(12),
+                                child: InkWell(
+                                  onTap: () =>
+                                      setState(() => _selectedType = code),
+                                  borderRadius: BorderRadius.circular(12),
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                      vertical: 7,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      borderRadius: BorderRadius.circular(12),
+                                      border: Border.all(
+                                        color: selected ? jadePrimary : border,
+                                      ),
+                                    ),
+                                    child: Text(
+                                      '$label ($count)',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: selected
+                                            ? FontWeight.w800
+                                            : FontWeight.w600,
+                                        color: selected
+                                            ? accentText
+                                            : colors.onSurface,
+                                      ),
+                                    ),
                                   ),
                                 ),
-                                selected: selected,
-                                selectedColor: AppColors.primary10,
-                                side: BorderSide(
-                                  color: selected
-                                      ? AppColors.primary
-                                      : colors.outlineVariant,
-                                ),
-                                onSelected: (_) =>
-                                    setState(() => _selectedType = code),
                               ),
                             );
                           }).toList(),
@@ -3161,9 +3249,9 @@ class _ActivityHistoryTabState extends State<_ActivityHistoryTab> {
                             vertical: 40,
                           ),
                           decoration: BoxDecoration(
-                            color: colors.surfaceContainerLow,
-                            borderRadius: BorderRadius.circular(20),
-                            border: Border.all(color: colors.outlineVariant),
+                            color: cardBg,
+                            borderRadius: BorderRadius.circular(24),
+                            border: Border.all(color: border),
                           ),
                           child: Column(
                             children: [
@@ -3171,13 +3259,13 @@ class _ActivityHistoryTabState extends State<_ActivityHistoryTab> {
                                 width: 60,
                                 height: 60,
                                 decoration: BoxDecoration(
-                                  color: colors.surfaceContainerHighest,
+                                  color: tintBg,
                                   shape: BoxShape.circle,
                                 ),
                                 child: Icon(
                                   Icons.history_toggle_off_rounded,
                                   size: 30,
-                                  color: colors.onSurfaceVariant,
+                                  color: accentText,
                                 ),
                               ),
                               const SizedBox(height: 12),
@@ -3230,27 +3318,33 @@ class _ActivityHistoryTabState extends State<_ActivityHistoryTab> {
                                         style: theme.textTheme.titleSmall
                                             ?.copyWith(
                                               fontWeight: FontWeight.w800,
-                                              color: colors.onSurfaceVariant,
+                                              fontFeatures: const [
+                                                FontFeature.tabularFigures(),
+                                              ],
                                             ),
                                       ),
                                     ),
                                     Container(
                                       padding: const EdgeInsets.symmetric(
-                                        horizontal: 9,
+                                        horizontal: 10,
                                         vertical: 3,
                                       ),
                                       decoration: BoxDecoration(
-                                        color: AppColors.primary10,
+                                        color: tintBg,
                                         borderRadius: BorderRadius.circular(
                                           999,
                                         ),
+                                        border: Border.all(color: border),
                                       ),
                                       child: Text(
                                         '${group.value.length} tác vụ',
-                                        style: const TextStyle(
-                                          color: AppColors.primary,
+                                        style: TextStyle(
+                                          color: accentText,
                                           fontSize: 11.5,
                                           fontWeight: FontWeight.w700,
+                                          fontFeatures: const [
+                                            FontFeature.tabularFigures(),
+                                          ],
                                         ),
                                       ),
                                     ),
@@ -3308,7 +3402,14 @@ class _ActivityHistoryCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final colors = Theme.of(context).colorScheme;
+    const jadeBorder = Color(0xFFCBEAE5);
+    const surfaceSubtle = Color(0xFFF5F9F9);
+    final border = isDark ? const Color(0xFF1F3834) : jadeBorder;
+    final cardBg = isDark ? const Color(0xFF111F1D) : Colors.white;
+    final subtleBg = isDark ? const Color(0xFF172926) : surfaceSubtle;
+
     final type = '${activity['loai'] ?? 'NHAP_KHO'}';
     final (icon, accent, badgeText) = _styleForType(type);
     final title = '${activity['tieu_de'] ?? badgeText}'.trim();
@@ -3322,121 +3423,128 @@ class _ActivityHistoryCard extends StatelessWidget {
 
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: colors.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: colors.outlineVariant),
+        color: cardBg,
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: border),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: isDark ? 0.16 : 0.04),
+            blurRadius: 10,
+            offset: const Offset(0, 3),
+          ),
+        ],
       ),
-      child: Row(
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            width: 44,
-            height: 44,
-            decoration: BoxDecoration(
-              color: accent.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(13),
-            ),
-            child: Icon(icon, color: accent, size: 22),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: Text(
-                        title,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w800,
-                          fontSize: 14.5,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 3,
-                      ),
-                      decoration: BoxDecoration(
-                        color: colors.surface,
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: colors.outlineVariant),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.schedule_rounded,
-                            size: 13,
-                            color: colors.onSurfaceVariant,
-                          ),
-                          const SizedBox(width: 4),
-                          Text(
-                            clock,
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700,
-                              color: colors.onSurface,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: accent.withValues(alpha: isDark ? 0.2 : 0.14),
+                  borderRadius: BorderRadius.circular(14),
                 ),
-                const SizedBox(height: 6),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: [
-                    if (orderCode.isNotEmpty)
-                      _HistoryTag(
-                        icon: Icons.inventory_2_outlined,
-                        label: weight == null
-                            ? orderCode
-                            : '$orderCode • $weight kg',
-                        color: AppColors.primary,
-                      ),
-                    if (plate.isNotEmpty)
-                      _HistoryTag(
-                        icon: Icons.directions_car_outlined,
-                        label: plate,
-                        color: AppColors.info,
-                      ),
-                    if (tripCode.isNotEmpty)
-                      _HistoryTag(
-                        icon: Icons.local_shipping_outlined,
-                        label: tripCode,
-                        color: AppColors.warning,
-                      ),
-                    if (sealCode.isNotEmpty)
-                      _HistoryTag(
-                        icon: Icons.lock_outline_rounded,
-                        label: 'Seal: $sealCode',
-                        color: AppColors.success,
-                      ),
-                  ],
-                ),
-                if (note.isNotEmpty) ...[
-                  const SizedBox(height: 6),
-                  Text(
-                    note,
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      color: colors.onSurfaceVariant,
-                      height: 1.35,
+                child: Icon(icon, color: accent, size: 20),
+              ),
+              const SizedBox(width: 11),
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: Text(
+                    title,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w800,
+                      fontSize: 14.5,
+                      height: 1.3,
                     ),
                   ),
-                ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                decoration: BoxDecoration(
+                  color: subtleBg,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: border),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.schedule_rounded,
+                      size: 13,
+                      color: colors.onSurfaceVariant,
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      clock,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                        color: colors.onSurfaceVariant,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          if (orderCode.isNotEmpty ||
+              plate.isNotEmpty ||
+              tripCode.isNotEmpty ||
+              sealCode.isNotEmpty) ...[
+            const SizedBox(height: 11),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                if (orderCode.isNotEmpty)
+                  _HistoryTag(
+                    icon: Icons.inventory_2_outlined,
+                    label: weight == null
+                        ? orderCode
+                        : '$orderCode • $weight kg',
+                    color: const Color(0xFF00796B),
+                  ),
+                if (plate.isNotEmpty)
+                  _HistoryTag(
+                    icon: Icons.directions_car_outlined,
+                    label: plate,
+                    color: const Color(0xFF1E40AF),
+                  ),
+                if (tripCode.isNotEmpty)
+                  _HistoryTag(
+                    icon: Icons.local_shipping_outlined,
+                    label: tripCode,
+                    color: const Color(0xFF92400E),
+                  ),
+                if (sealCode.isNotEmpty)
+                  _HistoryTag(
+                    icon: Icons.lock_open_rounded,
+                    label: 'Seal: $sealCode',
+                    color: const Color(0xFF166534),
+                  ),
               ],
             ),
-          ),
+          ],
+          if (note.isNotEmpty) ...[
+            const SizedBox(height: 9),
+            Text(
+              note,
+              style: TextStyle(
+                fontSize: 12.5,
+                color: colors.onSurfaceVariant,
+                height: 1.38,
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -3455,28 +3563,34 @@ class _HistoryTag extends StatelessWidget {
   final Color color;
 
   @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-    decoration: BoxDecoration(
-      color: color.withValues(alpha: 0.1),
-      borderRadius: BorderRadius.circular(8),
-    ),
-    child: Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(icon, size: 13, color: color),
-        const SizedBox(width: 4),
-        Text(
-          label,
-          style: TextStyle(
-            fontSize: 11.5,
-            fontWeight: FontWeight.w700,
-            color: color,
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final fg = isDark ? Color.lerp(color, Colors.white, 0.45)! : color;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4.5),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: isDark ? 0.24 : 0.12),
+        borderRadius: BorderRadius.circular(9),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 13, color: fg),
+          const SizedBox(width: 4.5),
+          Text(
+            label,
+            style: TextStyle(
+              fontFamily: 'monospace',
+              fontSize: 11.5,
+              fontWeight: FontWeight.w700,
+              color: fg,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
           ),
-        ),
-      ],
-    ),
-  );
+        ],
+      ),
+    );
+  }
 }
 
 class _DateSegmentButton extends StatelessWidget {
@@ -3494,13 +3608,17 @@ class _DateSegmentButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final colors = Theme.of(context).colorScheme;
+    const jadePrimary = Color(0xFF00796B);
+    const jadeDeep = Color(0xFF005B4F);
+    const jadeBright = Color(0xFF00BFA5);
     return Material(
-      color: selected ? AppColors.primary : Colors.transparent,
-      borderRadius: BorderRadius.circular(10),
+      color: selected ? jadePrimary : Colors.transparent,
+      borderRadius: BorderRadius.circular(12),
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(12),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 9),
           child: Row(
@@ -3509,7 +3627,9 @@ class _DateSegmentButton extends StatelessWidget {
               Icon(
                 icon,
                 size: 15,
-                color: selected ? Colors.white : colors.onSurfaceVariant,
+                color: selected
+                    ? Colors.white
+                    : (isDark ? jadeBright : jadeDeep),
               ),
               const SizedBox(width: 5),
               Flexible(
@@ -3518,7 +3638,7 @@ class _DateSegmentButton extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 12.5,
+                    fontSize: 12,
                     fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
                     color: selected ? Colors.white : colors.onSurface,
                   ),
