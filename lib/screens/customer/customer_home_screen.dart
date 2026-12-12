@@ -429,6 +429,7 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
         bottomNavigationBar: _JadeBottomNav(
           selectedIndex: _selectedTab,
           onSelected: _selectTab,
+          onCreateOrder: () => _openCreateOrder(context),
           isDark: isDark,
         ),
       ),
@@ -1374,11 +1375,13 @@ class _JadeBottomNav extends StatelessWidget {
   const _JadeBottomNav({
     required this.selectedIndex,
     required this.onSelected,
+    required this.onCreateOrder,
     required this.isDark,
   });
 
   final int selectedIndex;
   final ValueChanged<int> onSelected;
+  final VoidCallback onCreateOrder;
   final bool isDark;
 
   static const _items = [
@@ -1406,81 +1409,142 @@ class _JadeBottomNav extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bg = isDark ? const Color(0xFF0F1B1A) : Colors.white;
+    final pageBg = isDark
+        ? const Color(0xFF0A1413)
+        : _CustomerHomeScreenState._jadeTintSoft;
+    final cardBg = isDark ? const Color(0xFF111F1D) : Colors.white;
     final border = isDark
         ? const Color(0xFF1F3834)
-        : _CustomerHomeScreenState._jadeBorder.withValues(alpha: 0.75);
+        : _CustomerHomeScreenState._jadeBorder;
     final inactiveColor = isDark
         ? const Color(0xFF93B3AE)
         : _CustomerHomeScreenState._inkSecondary;
-    final activeTextColor = isDark
+    final activeColor = isDark
         ? _CustomerHomeScreenState._jadeBright
-        : _CustomerHomeScreenState._jadePrimary;
+        : _CustomerHomeScreenState._jadeDeep;
+
+    Widget navItem(int i) {
+      final selected = selectedIndex == i;
+      return Expanded(
+        child: InkWell(
+          onTap: () => onSelected(i),
+          borderRadius: BorderRadius.circular(18),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  selected ? _items[i].activeIcon : _items[i].icon,
+                  size: 21,
+                  color: selected ? activeColor : inactiveColor,
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  _items[i].label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: selected ? FontWeight.w800 : FontWeight.w500,
+                    color: selected ? activeColor : inactiveColor,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
 
     return Container(
-      decoration: BoxDecoration(
-        color: bg,
-        border: Border(top: BorderSide(color: border)),
-      ),
+      color: pageBg,
       child: SafeArea(
         top: false,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-          child: Row(
-            children: [
-              for (var i = 0; i < _items.length; i++)
-                Expanded(
-                  child: InkWell(
-                    onTap: () => onSelected(i),
-                    borderRadius: BorderRadius.circular(14),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 2),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          AnimatedContainer(
-                            duration: const Duration(milliseconds: 180),
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 16,
-                              vertical: 5,
-                            ),
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+          child: Center(
+            heightFactor: 1,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 520),
+              child: Stack(
+                clipBehavior: Clip.none,
+                alignment: Alignment.topCenter,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: cardBg,
+                      borderRadius: BorderRadius.circular(28),
+                      border: Border.all(color: border),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(
+                            alpha: isDark ? 0.34 : 0.08,
+                          ),
+                          blurRadius: 18,
+                          offset: const Offset(0, 6),
+                        ),
+                      ],
+                    ),
+                    child: Row(
+                      children: [
+                        navItem(0),
+                        navItem(1),
+                        const SizedBox(width: 64),
+                        navItem(2),
+                        navItem(3),
+                      ],
+                    ),
+                  ),
+                  Positioned(
+                    top: -14,
+                    child: Tooltip(
+                      message: 'Tạo đơn hàng mới',
+                      child: Material(
+                        color: Colors.transparent,
+                        child: InkWell(
+                          onTap: onCreateOrder,
+                          borderRadius: BorderRadius.circular(18),
+                          child: Container(
+                            width: 54,
+                            height: 54,
                             decoration: BoxDecoration(
-                              color: selectedIndex == i
-                                  ? _CustomerHomeScreenState._jadePrimary
-                                  : Colors.transparent,
-                              borderRadius: BorderRadius.circular(999),
+                              gradient: const LinearGradient(
+                                begin: Alignment.topLeft,
+                                end: Alignment.bottomRight,
+                                colors: [
+                                  _CustomerHomeScreenState._jadePrimary,
+                                  _CustomerHomeScreenState._jadeDeep,
+                                ],
+                              ),
+                              borderRadius: BorderRadius.circular(18),
+                              border: Border.all(color: pageBg, width: 4),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: _CustomerHomeScreenState._jadePrimary
+                                      .withValues(alpha: 0.32),
+                                  blurRadius: 14,
+                                  offset: const Offset(0, 6),
+                                ),
+                              ],
                             ),
-                            child: Icon(
-                              selectedIndex == i
-                                  ? _items[i].activeIcon
-                                  : _items[i].icon,
-                              size: 20,
-                              color: selectedIndex == i
-                                  ? Colors.white
-                                  : inactiveColor,
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            _items[i].label,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 11.5,
-                              fontWeight: selectedIndex == i
-                                  ? FontWeight.w700
-                                  : FontWeight.w500,
-                              color: selectedIndex == i
-                                  ? activeTextColor
-                                  : inactiveColor,
+                            child: const Icon(
+                              Icons.add_rounded,
+                              color: Colors.white,
+                              size: 28,
                             ),
                           ),
-                        ],
+                        ),
                       ),
                     ),
                   ),
-                ),
-            ],
+                ],
+              ),
+            ),
           ),
         ),
       ),
