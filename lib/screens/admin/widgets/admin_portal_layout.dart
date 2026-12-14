@@ -84,6 +84,12 @@ class AdminCleanSidebar extends StatelessWidget {
           selectedIcon: Icons.star_rounded,
         ),
         AdminNavItemData(
+          index: 15,
+          label: 'Điểm vi phạm',
+          icon: Icons.gavel_outlined,
+          selectedIcon: Icons.gavel_rounded,
+        ),
+        AdminNavItemData(
           index: 14,
           label: 'Hỗ trợ CSKH',
           icon: Icons.support_agent_outlined,

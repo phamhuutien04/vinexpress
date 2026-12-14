@@ -9,6 +9,7 @@ import '../../services/customer_auth_service.dart';
 import '../../services/support_chat_service.dart';
 import '../../widgets/address_input.dart';
 import '../../widgets/evidence_image_dialog.dart';
+import '../../widgets/violation_sheets.dart';
 import '../auth/login_screen.dart';
 import 'admin_authenticator_settings_screen.dart';
 import 'widgets/admin_design.dart';
@@ -72,6 +73,7 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
     'Ví điện tử',
     'Voucher giảm giá',
     'Hỗ trợ CSKH',
+    'Điểm vi phạm',
   ];
 
   @override
@@ -607,6 +609,11 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
         onDelete: _deleteVoucher,
       ),
       14 => AdminSupportChatView(onThreadsChanged: _refreshSupportUnread),
+      15 => AdminViolationsView(
+        employees: _employees,
+        onOpenEmployee: (emp) => _updateEmployee(emp, 'violations'),
+        onChanged: () => _loadAll(silent: true),
+      ),
       _ => const AdminAuthenticatorSettingsScreen(),
     };
   }
@@ -895,6 +902,16 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
         .toList();
 
     // Cập nhật trạng thái tức thì trên giao diện (không giật / không hiện skeleton)
+    if (action == 'violations') {
+      await showAdminEmployeeViolationsSheet(
+        context,
+        employeeId: empId,
+        employeeName: '${employee['ho_ten'] ?? 'Nhân viên'}',
+        onChanged: () => unawaited(_loadAll(silent: true)),
+      );
+      return;
+    }
+
     setState(() {
       _employees = _employees.map((e) {
         if ((e['id'] as num?)?.toInt() != empId) return e;
@@ -3052,6 +3069,11 @@ class _EmployeeListState extends State<_EmployeeList> {
                                   const PopupMenuItem(
                                     value: 'reject',
                                     child: Text('Từ chối'),
+                                  ),
+                                if (item['vai_tro'] != 'ADMIN')
+                                  const PopupMenuItem(
+                                    value: 'violations',
+                                    child: Text('Điểm vi phạm'),
                                   ),
                                 PopupMenuItem(
                                   value: locked ? 'unlock' : 'lock',

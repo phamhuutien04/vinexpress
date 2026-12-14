@@ -6,6 +6,7 @@ import '../../services/shipper_service.dart';
 import '../../widgets/account_settings_card.dart';
 import '../../widgets/theme_toggle_button.dart';
 import '../../widgets/vinexpress_logo.dart';
+import '../../widgets/violation_sheets.dart';
 import '../auth/login_screen.dart';
 import '../shared/employee_notifications_screen.dart';
 import '../shared/support_chat_screen.dart';
@@ -29,11 +30,27 @@ class _DeliveryHomeScreenState extends State<DeliveryHomeScreen> {
   bool? _receivingOrders;
   bool _updatingAvailability = false;
   String? _availabilityError;
+  int _violationPoints = 0;
 
   @override
   void initState() {
     super.initState();
+    _violationPoints =
+        (CustomerAuthService.currentEmployee?['diem_vi_pham'] as num?)
+            ?.toInt() ??
+        0;
     _loadAvailability();
+    _loadViolationPoints();
+  }
+
+  Future<void> _loadViolationPoints() async {
+    try {
+      final data = await _shipperService.getMyViolations();
+      if (!mounted) return;
+      setState(() {
+        _violationPoints = (data['diem_vi_pham'] as num?)?.toInt() ?? 0;
+      });
+    } catch (_) {}
   }
 
   Future<void> _loadAvailability() async {
@@ -464,6 +481,55 @@ class _DeliveryHomeScreenState extends State<DeliveryHomeScreen> {
                   Icons.account_balance_rounded,
                   'Tài khoản ngân hàng',
                 ),
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 4),
+                  child: ListTile(
+                    leading: Icon(
+                      Icons.gavel_rounded,
+                      color: _violationPoints >= 7
+                          ? AppColors.error
+                          : colors.onSurfaceVariant,
+                    ),
+                    title: const Text(
+                      'Điểm vi phạm',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w600,
+                        fontSize: 14.5,
+                      ),
+                    ),
+                    trailing: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: (_violationPoints >= 7
+                                ? AppColors.error
+                                : AppColors.primary)
+                            .withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        '$_violationPoints/10',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w800,
+                          color: _violationPoints >= 7
+                              ? AppColors.error
+                              : AppColors.primary,
+                        ),
+                      ),
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    onTap: () async {
+                      Navigator.of(drawerContext).pop();
+                      await showMyViolationsSheet(context);
+                      _loadViolationPoints();
+                    },
+                  ),
+                ),
               ],
             ),
           ),
@@ -752,6 +818,45 @@ class _ProfilePage extends StatelessWidget {
                             color: colors.onSurfaceVariant,
                           ),
                           onTap: onOpenBankAccount,
+                        ),
+                        const Divider(height: 1),
+                        ListTile(
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 6,
+                          ),
+                          leading: Container(
+                            width: 40,
+                            height: 40,
+                            decoration: BoxDecoration(
+                              color: AppColors.error.withValues(alpha: 0.1),
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: const Icon(
+                              Icons.gpp_maybe_outlined,
+                              color: AppColors.error,
+                              size: 20,
+                            ),
+                          ),
+                          title: const Text(
+                            'Điểm vi phạm',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 14.5,
+                            ),
+                          ),
+                          subtitle: Text(
+                            'Xem lịch sử vi phạm & ngưỡng khóa tài khoản (10 điểm)',
+                            style: TextStyle(
+                              color: colors.onSurfaceVariant,
+                              fontSize: 12.5,
+                            ),
+                          ),
+                          trailing: Icon(
+                            Icons.chevron_right_rounded,
+                            color: colors.onSurfaceVariant,
+                          ),
+                          onTap: () => showMyViolationsSheet(context),
                         ),
                         const Divider(height: 1),
                         const ThemeToggleSwitch(),

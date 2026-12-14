@@ -12,7 +12,6 @@ import '../../services/last_mile_staff_service.dart';
 import '../auth/login_screen.dart';
 import '../shared/employee_notifications_screen.dart';
 import '../shared/support_chat_screen.dart';
-import 'employee_wallet_screen.dart';
 import 'pickup_navigation_screen.dart';
 
 class LastMileStaffScreen extends StatefulWidget {
@@ -77,13 +76,11 @@ class _LastMileStaffScreenState extends State<LastMileStaffScreen> {
         .length;
     final mineCount = _tasks.where((item) => item['da_nhan'] == true).length;
     final visibleTasks = _visibleTasks;
-    final content = _pickup && _tabIndex == 4
+    final content = _pickup && _tabIndex == 3
         ? _PickupAccount(
             employee: employee ?? const <String, dynamic>{},
             onLogout: _logout,
           )
-        : _pickup && _tabIndex == 3
-        ? const EmployeeWalletScreen()
         : _pickup && _tabIndex == 2
         ? _PickupHistory(
             orders: _pickupHistory,
@@ -213,12 +210,6 @@ class _LastMileStaffScreenState extends State<LastMileStaffScreen> {
                     _pickupDrawerItem(
                       context,
                       3,
-                      Icons.account_balance_wallet_outlined,
-                      'Ví',
-                    ),
-                    _pickupDrawerItem(
-                      context,
-                      4,
                       Icons.person_outline,
                       'Tài khoản',
                     ),

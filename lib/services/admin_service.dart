@@ -24,8 +24,29 @@ class AdminService {
     }
   }
 
-  Future<List<Map<String, dynamic>>> getEmployees() =>
-      _list('admin_danh_sach_nhan_vien');
+  Future<List<Map<String, dynamic>>> getEmployees() async {
+    final list = await _list('admin_danh_sach_nhan_vien');
+    try {
+      final rows = await _client
+          .from('nhan_vien')
+          .select('id, diem_vi_pham');
+      final byId = <int, int>{};
+      for (final row in (rows as List)) {
+        final m = Map<String, dynamic>.from(row as Map);
+        final id = (m['id'] as num?)?.toInt();
+        if (id != null) {
+          byId[id] = (m['diem_vi_pham'] as num?)?.toInt() ?? 0;
+        }
+      }
+      for (final emp in list) {
+        final id = (emp['id'] as num?)?.toInt();
+        if (id != null && byId.containsKey(id)) {
+          emp['diem_vi_pham'] = byId[id];
+        }
+      }
+    } catch (_) {}
+    return list;
+  }
 
   Future<List<Map<String, dynamic>>> getCustomers() =>
       _list('admin_danh_sach_khach_hang');
@@ -381,6 +402,58 @@ class AdminService {
           error.message.contains('admin_danh_sach_voucher')) {
         return const [];
       }
+      throw AdminServiceException(_message(error));
+    }
+  }
+
+  Future<List<Map<String, dynamic>>> getViolations({int? employeeId}) async {
+    try {
+      final data = await _client.rpc(
+        'admin_danh_sach_vi_pham',
+        params: {'p_nhan_vien_id': employeeId},
+      );
+      return List<Map<String, dynamic>>.from(
+        (data as List).map((e) => Map<String, dynamic>.from(e as Map)),
+      );
+    } on PostgrestException catch (error) {
+      if (error.code == 'PGRST202' ||
+          error.message.contains('admin_danh_sach_vi_pham')) {
+        return const [];
+      }
+      throw AdminServiceException(_message(error));
+    }
+  }
+
+  Future<void> addViolation({
+    required int employeeId,
+    required String type,
+    required int points,
+    required String reason,
+    int? orderId,
+  }) async {
+    try {
+      await _client.rpc(
+        'admin_them_vi_pham',
+        params: {
+          'p_nhan_vien_id': employeeId,
+          'p_loai_vi_pham': type,
+          'p_so_diem': points,
+          'p_ly_do': reason.trim(),
+          'p_don_hang_id': orderId,
+        },
+      );
+    } on PostgrestException catch (error) {
+      throw AdminServiceException(_message(error));
+    }
+  }
+
+  Future<void> deleteViolation(int violationId) async {
+    try {
+      await _client.rpc(
+        'admin_xoa_vi_pham',
+        params: {'p_vi_pham_id': violationId},
+      );
+    } on PostgrestException catch (error) {
       throw AdminServiceException(_message(error));
     }
   }

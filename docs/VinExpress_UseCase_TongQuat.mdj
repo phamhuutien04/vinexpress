@@ -1,0 +1,2661 @@
+{
+  "_type": "Project",
+  "_id": "VEX_PROJECT_0001",
+  "name": "VinExpress_UseCase",
+  "ownedElements": [
+    {
+      "_type": "UMLModel",
+      "_id": "VEX_MODEL_0001",
+      "_parent": {
+        "$ref": "VEX_PROJECT_0001"
+      },
+      "name": "Use Case Model",
+      "ownedElements": [
+        {
+          "_type": "UMLUseCaseDiagram",
+          "_id": "VEX_DIAGRAM_0001",
+          "_parent": {
+            "$ref": "VEX_MODEL_0001"
+          },
+          "name": "Use Case Tong Quat - VinExpress",
+          "defaultDiagram": true,
+          "ownedViews": [
+            {
+              "_type": "UMLUseCaseSubjectView",
+              "_id": "VEX_SUBJECT_VIEW_0001",
+              "_parent": {
+                "$ref": "VEX_DIAGRAM_0001"
+              },
+              "model": {
+                "$ref": "VEX_SUBJECT_0001"
+              },
+              "subViews": [
+                {
+                  "_type": "LabelView",
+                  "_id": "VEX_SUBJ_LBL_0001",
+                  "_parent": {
+                    "$ref": "VEX_SUBJECT_VIEW_0001"
+                  },
+                  "font": "Arial;14;1",
+                  "left": 350,
+                  "top": 48,
+                  "width": 500,
+                  "height": 22,
+                  "text": "Hệ thống giao hàng VinExpress"
+                }
+              ],
+              "font": "Arial;13;0",
+              "fillColor": "#F2FAFA",
+              "lineColor": "#00796B",
+              "left": 340,
+              "top": 40,
+              "width": 520,
+              "height": 910,
+              "nameLabel": {
+                "$ref": "VEX_SUBJ_LBL_0001"
+              }
+            },
+            {
+              "_type": "UMLUseCaseView",
+              "_id": "VEX_UC_V_0001",
+              "_parent": {
+                "$ref": "VEX_DIAGRAM_0001"
+              },
+              "model": {
+                "$ref": "VEX_UC_M_0001"
+              },
+              "subViews": [
+                {
+                  "_type": "UMLNameCompartmentView",
+                  "_id": "VEX_UC_NC_0001",
+                  "_parent": {
+                    "$ref": "VEX_UC_V_0001"
+                  },
+                  "model": {
+                    "$ref": "VEX_UC_M_0001"
+                  },
+                  "subViews": [
+                    {
+                      "_type": "LabelView",
+                      "_id": "VEX_UC_NL_0001",
+                      "_parent": {
+                        "$ref": "VEX_UC_NC_0001"
+                      },
+                      "font": "Arial;12;1",
+                      "left": 429,
+                      "top": 99,
+                      "width": 342,
+                      "height": 18,
+                      "text": "Đăng nhập / Đăng ký / OAuth / 2FA"
+                    }
+                  ],
+                  "font": "Arial;12;0",
+                  "left": 425,
+                  "top": 95,
+                  "width": 350,
+                  "height": 26,
+                  "nameLabel": {
+                    "$ref": "VEX_UC_NL_0001"
+                  }
+                }
+              ],
+              "font": "Arial;12;0",
+              "fillColor": "#FFFFFF",
+              "lineColor": "#00796B",
+              "left": 405,
+              "top": 85,
+              "width": 390,
+              "height": 46,
+              "nameCompartment": {
+                "$ref": "VEX_UC_NC_0001"
+              }
+            },
+            {
+              "_type": "UMLUseCaseView",
+              "_id": "VEX_UC_V_0002",
+              "_parent": {
+                "$ref": "VEX_DIAGRAM_0001"
+              },
+              "model": {
+                "$ref": "VEX_UC_M_0002"
+              },
+              "subViews": [
+                {
+                  "_type": "UMLNameCompartmentView",
+                  "_id": "VEX_UC_NC_0002",
+                  "_parent": {
+                    "$ref": "VEX_UC_V_0002"
+                  },
+                  "model": {
+                    "$ref": "VEX_UC_M_0002"
+                  },
+                  "subViews": [
+                    {
+                      "_type": "LabelView",
+                      "_id": "VEX_UC_NL_0002",
+                      "_parent": {
+                        "$ref": "VEX_UC_NC_0002"
+                      },
+                      "font": "Arial;12;1",
+                      "left": 429,
+                      "top": 165,
+                      "width": 342,
+                      "height": 18,
+                      "text": "Tạo đơn, áp Voucher & In vận đơn PDF"
+                    }
+                  ],
+                  "font": "Arial;12;0",
+                  "left": 425,
+                  "top": 161,
+                  "width": 350,
+                  "height": 26,
+                  "nameLabel": {
+                    "$ref": "VEX_UC_NL_0002"
+                  }
+                }
+              ],
+              "font": "Arial;12;0",
+              "fillColor": "#FFFFFF",
+              "lineColor": "#00796B",
+              "left": 405,
+              "top": 151,
+              "width": 390,
+              "height": 46,
+              "nameCompartment": {
+                "$ref": "VEX_UC_NC_0002"
+              }
+            },
+            {
+              "_type": "UMLUseCaseView",
+              "_id": "VEX_UC_V_0003",
+              "_parent": {
+                "$ref": "VEX_DIAGRAM_0001"
+              },
+              "model": {
+                "$ref": "VEX_UC_M_0003"
+              },
+              "subViews": [
+                {
+                  "_type": "UMLNameCompartmentView",
+                  "_id": "VEX_UC_NC_0003",
+                  "_parent": {
+                    "$ref": "VEX_UC_V_0003"
+                  },
+                  "model": {
+                    "$ref": "VEX_UC_M_0003"
+                  },
+                  "subViews": [
+                    {
+                      "_type": "LabelView",
+                      "_id": "VEX_UC_NL_0003",
+                      "_parent": {
+                        "$ref": "VEX_UC_NC_0003"
+                      },
+                      "font": "Arial;12;1",
+                      "left": 429,
+                      "top": 231,
+                      "width": 342,
+                      "height": 18,
+                      "text": "Tra cứu đơn, Bản đồ realtime & Đánh giá"
+                    }
+                  ],
+                  "font": "Arial;12;0",
+                  "left": 425,
+                  "top": 227,
+                  "width": 350,
+                  "height": 26,
+                  "nameLabel": {
+                    "$ref": "VEX_UC_NL_0003"
+                  }
+                }
+              ],
+              "font": "Arial;12;0",
+              "fillColor": "#FFFFFF",
+              "lineColor": "#00796B",
+              "left": 405,
+              "top": 217,
+              "width": 390,
+              "height": 46,
+              "nameCompartment": {
+                "$ref": "VEX_UC_NC_0003"
+              }
+            },
+            {
+              "_type": "UMLUseCaseView",
+              "_id": "VEX_UC_V_0004",
+              "_parent": {
+                "$ref": "VEX_DIAGRAM_0001"
+              },
+              "model": {
+                "$ref": "VEX_UC_M_0004"
+              },
+              "subViews": [
+                {
+                  "_type": "UMLNameCompartmentView",
+                  "_id": "VEX_UC_NC_0004",
+                  "_parent": {
+                    "$ref": "VEX_UC_V_0004"
+                  },
+                  "model": {
+                    "$ref": "VEX_UC_M_0004"
+                  },
+                  "subViews": [
+                    {
+                      "_type": "LabelView",
+                      "_id": "VEX_UC_NL_0004",
+                      "_parent": {
+                        "$ref": "VEX_UC_NC_0004"
+                      },
+                      "font": "Arial;12;1",
+                      "left": 429,
+                      "top": 297,
+                      "width": 342,
+                      "height": 18,
+                      "text": "Quản lý Ví, Nạp VietQR & Rút tiền"
+                    }
+                  ],
+                  "font": "Arial;12;0",
+                  "left": 425,
+                  "top": 293,
+                  "width": 350,
+                  "height": 26,
+                  "nameLabel": {
+                    "$ref": "VEX_UC_NL_0004"
+                  }
+                }
+              ],
+              "font": "Arial;12;0",
+              "fillColor": "#FFFFFF",
+              "lineColor": "#00796B",
+              "left": 405,
+              "top": 283,
+              "width": 390,
+              "height": 46,
+              "nameCompartment": {
+                "$ref": "VEX_UC_NC_0004"
+              }
+            },
+            {
+              "_type": "UMLUseCaseView",
+              "_id": "VEX_UC_V_0005",
+              "_parent": {
+                "$ref": "VEX_DIAGRAM_0001"
+              },
+              "model": {
+                "$ref": "VEX_UC_M_0005"
+              },
+              "subViews": [
+                {
+                  "_type": "UMLNameCompartmentView",
+                  "_id": "VEX_UC_NC_0005",
+                  "_parent": {
+                    "$ref": "VEX_UC_V_0005"
+                  },
+                  "model": {
+                    "$ref": "VEX_UC_M_0005"
+                  },
+                  "subViews": [
+                    {
+                      "_type": "LabelView",
+                      "_id": "VEX_UC_NL_0005",
+                      "_parent": {
+                        "$ref": "VEX_UC_NC_0005"
+                      },
+                      "font": "Arial;12;1",
+                      "left": 429,
+                      "top": 363,
+                      "width": 342,
+                      "height": 18,
+                      "text": "Hỏi đáp Trợ lý AI VinExpress"
+                    }
+                  ],
+                  "font": "Arial;12;0",
+                  "left": 425,
+                  "top": 359,
+                  "width": 350,
+                  "height": 26,
+                  "nameLabel": {
+                    "$ref": "VEX_UC_NL_0005"
+                  }
+                }
+              ],
+              "font": "Arial;12;0",
+              "fillColor": "#FFFFFF",
+              "lineColor": "#00796B",
+              "left": 405,
+              "top": 349,
+              "width": 390,
+              "height": 46,
+              "nameCompartment": {
+                "$ref": "VEX_UC_NC_0005"
+              }
+            },
+            {
+              "_type": "UMLUseCaseView",
+              "_id": "VEX_UC_V_0006",
+              "_parent": {
+                "$ref": "VEX_DIAGRAM_0001"
+              },
+              "model": {
+                "$ref": "VEX_UC_M_0006"
+              },
+              "subViews": [
+                {
+                  "_type": "UMLNameCompartmentView",
+                  "_id": "VEX_UC_NC_0006",
+                  "_parent": {
+                    "$ref": "VEX_UC_V_0006"
+                  },
+                  "model": {
+                    "$ref": "VEX_UC_M_0006"
+                  },
+                  "subViews": [
+                    {
+                      "_type": "LabelView",
+                      "_id": "VEX_UC_NL_0006",
+                      "_parent": {
+                        "$ref": "VEX_UC_NC_0006"
+                      },
+                      "font": "Arial;12;1",
+                      "left": 429,
+                      "top": 429,
+                      "width": 342,
+                      "height": 18,
+                      "text": "Nhắn tin CSKH & Xem thông báo"
+                    }
+                  ],
+                  "font": "Arial;12;0",
+                  "left": 425,
+                  "top": 425,
+                  "width": 350,
+                  "height": 26,
+                  "nameLabel": {
+                    "$ref": "VEX_UC_NL_0006"
+                  }
+                }
+              ],
+              "font": "Arial;12;0",
+              "fillColor": "#FFFFFF",
+              "lineColor": "#00796B",
+              "left": 405,
+              "top": 415,
+              "width": 390,
+              "height": 46,
+              "nameCompartment": {
+                "$ref": "VEX_UC_NC_0006"
+              }
+            },
+            {
+              "_type": "UMLUseCaseView",
+              "_id": "VEX_UC_V_0007",
+              "_parent": {
+                "$ref": "VEX_DIAGRAM_0001"
+              },
+              "model": {
+                "$ref": "VEX_UC_M_0007"
+              },
+              "subViews": [
+                {
+                  "_type": "UMLNameCompartmentView",
+                  "_id": "VEX_UC_NC_0007",
+                  "_parent": {
+                    "$ref": "VEX_UC_V_0007"
+                  },
+                  "model": {
+                    "$ref": "VEX_UC_M_0007"
+                  },
+                  "subViews": [
+                    {
+                      "_type": "LabelView",
+                      "_id": "VEX_UC_NL_0007",
+                      "_parent": {
+                        "$ref": "VEX_UC_NC_0007"
+                      },
+                      "font": "Arial;12;1",
+                      "left": 429,
+                      "top": 495,
+                      "width": 342,
+                      "height": 18,
+                      "text": "Gọi thoại nội bộ (Agora RTC)"
+                    }
+                  ],
+                  "font": "Arial;12;0",
+                  "left": 425,
+                  "top": 491,
+                  "width": 350,
+                  "height": 26,
+                  "nameLabel": {
+                    "$ref": "VEX_UC_NL_0007"
+                  }
+                }
+              ],
+              "font": "Arial;12;0",
+              "fillColor": "#FFFFFF",
+              "lineColor": "#00796B",
+              "left": 405,
+              "top": 481,
+              "width": 390,
+              "height": 46,
+              "nameCompartment": {
+                "$ref": "VEX_UC_NC_0007"
+              }
+            },
+            {
+              "_type": "UMLUseCaseView",
+              "_id": "VEX_UC_V_0008",
+              "_parent": {
+                "$ref": "VEX_DIAGRAM_0001"
+              },
+              "model": {
+                "$ref": "VEX_UC_M_0008"
+              },
+              "subViews": [
+                {
+                  "_type": "UMLNameCompartmentView",
+                  "_id": "VEX_UC_NC_0008",
+                  "_parent": {
+                    "$ref": "VEX_UC_V_0008"
+                  },
+                  "model": {
+                    "$ref": "VEX_UC_M_0008"
+                  },
+                  "subViews": [
+                    {
+                      "_type": "LabelView",
+                      "_id": "VEX_UC_NL_0008",
+                      "_parent": {
+                        "$ref": "VEX_UC_NC_0008"
+                      },
+                      "font": "Arial;12;1",
+                      "left": 429,
+                      "top": 561,
+                      "width": 342,
+                      "height": 18,
+                      "text": "Nhận đơn 10km, Dẫn đường & Minh chứng"
+                    }
+                  ],
+                  "font": "Arial;12;0",
+                  "left": 425,
+                  "top": 557,
+                  "width": 350,
+                  "height": 26,
+                  "nameLabel": {
+                    "$ref": "VEX_UC_NL_0008"
+                  }
+                }
+              ],
+              "font": "Arial;12;0",
+              "fillColor": "#FFFFFF",
+              "lineColor": "#00796B",
+              "left": 405,
+              "top": 547,
+              "width": 390,
+              "height": 46,
+              "nameCompartment": {
+                "$ref": "VEX_UC_NC_0008"
+              }
+            },
+            {
+              "_type": "UMLUseCaseView",
+              "_id": "VEX_UC_V_0009",
+              "_parent": {
+                "$ref": "VEX_DIAGRAM_0001"
+              },
+              "model": {
+                "$ref": "VEX_UC_M_0009"
+              },
+              "subViews": [
+                {
+                  "_type": "UMLNameCompartmentView",
+                  "_id": "VEX_UC_NC_0009",
+                  "_parent": {
+                    "$ref": "VEX_UC_V_0009"
+                  },
+                  "model": {
+                    "$ref": "VEX_UC_M_0009"
+                  },
+                  "subViews": [
+                    {
+                      "_type": "LabelView",
+                      "_id": "VEX_UC_NL_0009",
+                      "_parent": {
+                        "$ref": "VEX_UC_NC_0009"
+                      },
+                      "font": "Arial;12;1",
+                      "left": 429,
+                      "top": 627,
+                      "width": 342,
+                      "height": 18,
+                      "text": "Lấy hàng về kho / Giao chặng cuối"
+                    }
+                  ],
+                  "font": "Arial;12;0",
+                  "left": 425,
+                  "top": 623,
+                  "width": 350,
+                  "height": 26,
+                  "nameLabel": {
+                    "$ref": "VEX_UC_NL_0009"
+                  }
+                }
+              ],
+              "font": "Arial;12;0",
+              "fillColor": "#FFFFFF",
+              "lineColor": "#00796B",
+              "left": 405,
+              "top": 613,
+              "width": 390,
+              "height": 46,
+              "nameCompartment": {
+                "$ref": "VEX_UC_NC_0009"
+              }
+            },
+            {
+              "_type": "UMLUseCaseView",
+              "_id": "VEX_UC_V_0010",
+              "_parent": {
+                "$ref": "VEX_DIAGRAM_0001"
+              },
+              "model": {
+                "$ref": "VEX_UC_M_0010"
+              },
+              "subViews": [
+                {
+                  "_type": "UMLNameCompartmentView",
+                  "_id": "VEX_UC_NC_0010",
+                  "_parent": {
+                    "$ref": "VEX_UC_V_0010"
+                  },
+                  "model": {
+                    "$ref": "VEX_UC_M_0010"
+                  },
+                  "subViews": [
+                    {
+                      "_type": "LabelView",
+                      "_id": "VEX_UC_NL_0010",
+                      "_parent": {
+                        "$ref": "VEX_UC_NC_0010"
+                      },
+                      "font": "Arial;12;1",
+                      "left": 429,
+                      "top": 693,
+                      "width": 342,
+                      "height": 18,
+                      "text": "Vận chuyển liên kho & Báo sự cố"
+                    }
+                  ],
+                  "font": "Arial;12;0",
+                  "left": 425,
+                  "top": 689,
+                  "width": 350,
+                  "height": 26,
+                  "nameLabel": {
+                    "$ref": "VEX_UC_NL_0010"
+                  }
+                }
+              ],
+              "font": "Arial;12;0",
+              "fillColor": "#FFFFFF",
+              "lineColor": "#00796B",
+              "left": 405,
+              "top": 679,
+              "width": 390,
+              "height": 46,
+              "nameCompartment": {
+                "$ref": "VEX_UC_NC_0010"
+              }
+            },
+            {
+              "_type": "UMLUseCaseView",
+              "_id": "VEX_UC_V_0011",
+              "_parent": {
+                "$ref": "VEX_DIAGRAM_0001"
+              },
+              "model": {
+                "$ref": "VEX_UC_M_0011"
+              },
+              "subViews": [
+                {
+                  "_type": "UMLNameCompartmentView",
+                  "_id": "VEX_UC_NC_0011",
+                  "_parent": {
+                    "$ref": "VEX_UC_V_0011"
+                  },
+                  "model": {
+                    "$ref": "VEX_UC_M_0011"
+                  },
+                  "subViews": [
+                    {
+                      "_type": "LabelView",
+                      "_id": "VEX_UC_NL_0011",
+                      "_parent": {
+                        "$ref": "VEX_UC_NC_0011"
+                      },
+                      "font": "Arial;12;1",
+                      "left": 429,
+                      "top": 759,
+                      "width": 342,
+                      "height": 18,
+                      "text": "Quét QR nhập kho, Xếp/Dỡ & Niêm phong"
+                    }
+                  ],
+                  "font": "Arial;12;0",
+                  "left": 425,
+                  "top": 755,
+                  "width": 350,
+                  "height": 26,
+                  "nameLabel": {
+                    "$ref": "VEX_UC_NL_0011"
+                  }
+                }
+              ],
+              "font": "Arial;12;0",
+              "fillColor": "#FFFFFF",
+              "lineColor": "#00796B",
+              "left": 405,
+              "top": 745,
+              "width": 390,
+              "height": 46,
+              "nameCompartment": {
+                "$ref": "VEX_UC_NC_0011"
+              }
+            },
+            {
+              "_type": "UMLUseCaseView",
+              "_id": "VEX_UC_V_0012",
+              "_parent": {
+                "$ref": "VEX_DIAGRAM_0001"
+              },
+              "model": {
+                "$ref": "VEX_UC_M_0012"
+              },
+              "subViews": [
+                {
+                  "_type": "UMLNameCompartmentView",
+                  "_id": "VEX_UC_NC_0012",
+                  "_parent": {
+                    "$ref": "VEX_UC_V_0012"
+                  },
+                  "model": {
+                    "$ref": "VEX_UC_M_0012"
+                  },
+                  "subViews": [
+                    {
+                      "_type": "LabelView",
+                      "_id": "VEX_UC_NL_0012",
+                      "_parent": {
+                        "$ref": "VEX_UC_NC_0012"
+                      },
+                      "font": "Arial;12;1",
+                      "left": 429,
+                      "top": 825,
+                      "width": 342,
+                      "height": 18,
+                      "text": "Điều phối chuyến xe, Kho & Phương tiện"
+                    }
+                  ],
+                  "font": "Arial;12;0",
+                  "left": 425,
+                  "top": 821,
+                  "width": 350,
+                  "height": 26,
+                  "nameLabel": {
+                    "$ref": "VEX_UC_NL_0012"
+                  }
+                }
+              ],
+              "font": "Arial;12;0",
+              "fillColor": "#FFFFFF",
+              "lineColor": "#00796B",
+              "left": 405,
+              "top": 811,
+              "width": 390,
+              "height": 46,
+              "nameCompartment": {
+                "$ref": "VEX_UC_NC_0012"
+              }
+            },
+            {
+              "_type": "UMLUseCaseView",
+              "_id": "VEX_UC_V_0013",
+              "_parent": {
+                "$ref": "VEX_DIAGRAM_0001"
+              },
+              "model": {
+                "$ref": "VEX_UC_M_0013"
+              },
+              "subViews": [
+                {
+                  "_type": "UMLNameCompartmentView",
+                  "_id": "VEX_UC_NC_0013",
+                  "_parent": {
+                    "$ref": "VEX_UC_V_0013"
+                  },
+                  "model": {
+                    "$ref": "VEX_UC_M_0013"
+                  },
+                  "subViews": [
+                    {
+                      "_type": "LabelView",
+                      "_id": "VEX_UC_NL_0013",
+                      "_parent": {
+                        "$ref": "VEX_UC_NC_0013"
+                      },
+                      "font": "Arial;12;1",
+                      "left": 429,
+                      "top": 891,
+                      "width": 342,
+                      "height": 18,
+                      "text": "Quản trị hệ thống, Duyệt rút, Giá & Voucher"
+                    }
+                  ],
+                  "font": "Arial;12;0",
+                  "left": 425,
+                  "top": 887,
+                  "width": 350,
+                  "height": 26,
+                  "nameLabel": {
+                    "$ref": "VEX_UC_NL_0013"
+                  }
+                }
+              ],
+              "font": "Arial;12;0",
+              "fillColor": "#FFFFFF",
+              "lineColor": "#00796B",
+              "left": 405,
+              "top": 877,
+              "width": 390,
+              "height": 46,
+              "nameCompartment": {
+                "$ref": "VEX_UC_NC_0013"
+              }
+            },
+            {
+              "_type": "UMLActorView",
+              "_id": "VEX_ACT_V_0001",
+              "_parent": {
+                "$ref": "VEX_DIAGRAM_0001"
+              },
+              "model": {
+                "$ref": "VEX_ACT_M_0001"
+              },
+              "subViews": [
+                {
+                  "_type": "UMLNameCompartmentView",
+                  "_id": "VEX_ACT_NC_0001",
+                  "_parent": {
+                    "$ref": "VEX_ACT_V_0001"
+                  },
+                  "model": {
+                    "$ref": "VEX_ACT_M_0001"
+                  },
+                  "subViews": [
+                    {
+                      "_type": "LabelView",
+                      "_id": "VEX_ACT_NL_0001",
+                      "_parent": {
+                        "$ref": "VEX_ACT_NC_0001"
+                      },
+                      "font": "Arial;12;1",
+                      "left": 70,
+                      "top": 206,
+                      "width": 130,
+                      "height": 20,
+                      "text": "Khách hàng"
+                    }
+                  ],
+                  "font": "Arial;12;0",
+                  "left": 70,
+                  "top": 204,
+                  "width": 130,
+                  "height": 24,
+                  "nameLabel": {
+                    "$ref": "VEX_ACT_NL_0001"
+                  }
+                }
+              ],
+              "font": "Arial;12;0",
+              "fillColor": "#E0F7F4",
+              "lineColor": "#005B4F",
+              "left": 70,
+              "top": 140,
+              "width": 130,
+              "height": 90,
+              "nameCompartment": {
+                "$ref": "VEX_ACT_NC_0001"
+              }
+            },
+            {
+              "_type": "UMLActorView",
+              "_id": "VEX_ACT_V_0002",
+              "_parent": {
+                "$ref": "VEX_DIAGRAM_0001"
+              },
+              "model": {
+                "$ref": "VEX_ACT_M_0002"
+              },
+              "subViews": [
+                {
+                  "_type": "UMLNameCompartmentView",
+                  "_id": "VEX_ACT_NC_0002",
+                  "_parent": {
+                    "$ref": "VEX_ACT_V_0002"
+                  },
+                  "model": {
+                    "$ref": "VEX_ACT_M_0002"
+                  },
+                  "subViews": [
+                    {
+                      "_type": "LabelView",
+                      "_id": "VEX_ACT_NL_0002",
+                      "_parent": {
+                        "$ref": "VEX_ACT_NC_0002"
+                      },
+                      "font": "Arial;12;1",
+                      "left": 70,
+                      "top": 436,
+                      "width": 130,
+                      "height": 20,
+                      "text": "Shipper chặng ngắn"
+                    }
+                  ],
+                  "font": "Arial;12;0",
+                  "left": 70,
+                  "top": 434,
+                  "width": 130,
+                  "height": 24,
+                  "nameLabel": {
+                    "$ref": "VEX_ACT_NL_0002"
+                  }
+                }
+              ],
+              "font": "Arial;12;0",
+              "fillColor": "#E0F7F4",
+              "lineColor": "#005B4F",
+              "left": 70,
+              "top": 370,
+              "width": 130,
+              "height": 90,
+              "nameCompartment": {
+                "$ref": "VEX_ACT_NC_0002"
+              }
+            },
+            {
+              "_type": "UMLActorView",
+              "_id": "VEX_ACT_V_0003",
+              "_parent": {
+                "$ref": "VEX_DIAGRAM_0001"
+              },
+              "model": {
+                "$ref": "VEX_ACT_M_0003"
+              },
+              "subViews": [
+                {
+                  "_type": "UMLNameCompartmentView",
+                  "_id": "VEX_ACT_NC_0003",
+                  "_parent": {
+                    "$ref": "VEX_ACT_V_0003"
+                  },
+                  "model": {
+                    "$ref": "VEX_ACT_M_0003"
+                  },
+                  "subViews": [
+                    {
+                      "_type": "LabelView",
+                      "_id": "VEX_ACT_NL_0003",
+                      "_parent": {
+                        "$ref": "VEX_ACT_NC_0003"
+                      },
+                      "font": "Arial;12;1",
+                      "left": 70,
+                      "top": 646,
+                      "width": 130,
+                      "height": 20,
+                      "text": "NV Lấy / Giao chặng cuối"
+                    }
+                  ],
+                  "font": "Arial;12;0",
+                  "left": 70,
+                  "top": 644,
+                  "width": 130,
+                  "height": 24,
+                  "nameLabel": {
+                    "$ref": "VEX_ACT_NL_0003"
+                  }
+                }
+              ],
+              "font": "Arial;12;0",
+              "fillColor": "#E0F7F4",
+              "lineColor": "#005B4F",
+              "left": 70,
+              "top": 580,
+              "width": 130,
+              "height": 90,
+              "nameCompartment": {
+                "$ref": "VEX_ACT_NC_0003"
+              }
+            },
+            {
+              "_type": "UMLActorView",
+              "_id": "VEX_ACT_V_0004",
+              "_parent": {
+                "$ref": "VEX_DIAGRAM_0001"
+              },
+              "model": {
+                "$ref": "VEX_ACT_M_0004"
+              },
+              "subViews": [
+                {
+                  "_type": "UMLNameCompartmentView",
+                  "_id": "VEX_ACT_NC_0004",
+                  "_parent": {
+                    "$ref": "VEX_ACT_V_0004"
+                  },
+                  "model": {
+                    "$ref": "VEX_ACT_M_0004"
+                  },
+                  "subViews": [
+                    {
+                      "_type": "LabelView",
+                      "_id": "VEX_ACT_NL_0004",
+                      "_parent": {
+                        "$ref": "VEX_ACT_NC_0004"
+                      },
+                      "font": "Arial;12;1",
+                      "left": 70,
+                      "top": 836,
+                      "width": 130,
+                      "height": 20,
+                      "text": "Tài xế liên kho"
+                    }
+                  ],
+                  "font": "Arial;12;0",
+                  "left": 70,
+                  "top": 834,
+                  "width": 130,
+                  "height": 24,
+                  "nameLabel": {
+                    "$ref": "VEX_ACT_NL_0004"
+                  }
+                }
+              ],
+              "font": "Arial;12;0",
+              "fillColor": "#E0F7F4",
+              "lineColor": "#005B4F",
+              "left": 70,
+              "top": 770,
+              "width": 130,
+              "height": 90,
+              "nameCompartment": {
+                "$ref": "VEX_ACT_NC_0004"
+              }
+            },
+            {
+              "_type": "UMLActorView",
+              "_id": "VEX_ACT_V_0005",
+              "_parent": {
+                "$ref": "VEX_DIAGRAM_0001"
+              },
+              "model": {
+                "$ref": "VEX_ACT_M_0005"
+              },
+              "subViews": [
+                {
+                  "_type": "UMLNameCompartmentView",
+                  "_id": "VEX_ACT_NC_0005",
+                  "_parent": {
+                    "$ref": "VEX_ACT_V_0005"
+                  },
+                  "model": {
+                    "$ref": "VEX_ACT_M_0005"
+                  },
+                  "subViews": [
+                    {
+                      "_type": "LabelView",
+                      "_id": "VEX_ACT_NL_0005",
+                      "_parent": {
+                        "$ref": "VEX_ACT_NC_0005"
+                      },
+                      "font": "Arial;12;1",
+                      "left": 980,
+                      "top": 286,
+                      "width": 130,
+                      "height": 20,
+                      "text": "Nhân viên kho"
+                    }
+                  ],
+                  "font": "Arial;12;0",
+                  "left": 980,
+                  "top": 284,
+                  "width": 130,
+                  "height": 24,
+                  "nameLabel": {
+                    "$ref": "VEX_ACT_NL_0005"
+                  }
+                }
+              ],
+              "font": "Arial;12;0",
+              "fillColor": "#E0F7F4",
+              "lineColor": "#005B4F",
+              "left": 980,
+              "top": 220,
+              "width": 130,
+              "height": 90,
+              "nameCompartment": {
+                "$ref": "VEX_ACT_NC_0005"
+              }
+            },
+            {
+              "_type": "UMLActorView",
+              "_id": "VEX_ACT_V_0006",
+              "_parent": {
+                "$ref": "VEX_DIAGRAM_0001"
+              },
+              "model": {
+                "$ref": "VEX_ACT_M_0006"
+              },
+              "subViews": [
+                {
+                  "_type": "UMLNameCompartmentView",
+                  "_id": "VEX_ACT_NC_0006",
+                  "_parent": {
+                    "$ref": "VEX_ACT_V_0006"
+                  },
+                  "model": {
+                    "$ref": "VEX_ACT_M_0006"
+                  },
+                  "subViews": [
+                    {
+                      "_type": "LabelView",
+                      "_id": "VEX_ACT_NL_0006",
+                      "_parent": {
+                        "$ref": "VEX_ACT_NC_0006"
+                      },
+                      "font": "Arial;12;1",
+                      "left": 980,
+                      "top": 556,
+                      "width": 130,
+                      "height": 20,
+                      "text": "Quản lý kho (Cấp 1 & 2)"
+                    }
+                  ],
+                  "font": "Arial;12;0",
+                  "left": 980,
+                  "top": 554,
+                  "width": 130,
+                  "height": 24,
+                  "nameLabel": {
+                    "$ref": "VEX_ACT_NL_0006"
+                  }
+                }
+              ],
+              "font": "Arial;12;0",
+              "fillColor": "#E0F7F4",
+              "lineColor": "#005B4F",
+              "left": 980,
+              "top": 490,
+              "width": 130,
+              "height": 90,
+              "nameCompartment": {
+                "$ref": "VEX_ACT_NC_0006"
+              }
+            },
+            {
+              "_type": "UMLActorView",
+              "_id": "VEX_ACT_V_0007",
+              "_parent": {
+                "$ref": "VEX_DIAGRAM_0001"
+              },
+              "model": {
+                "$ref": "VEX_ACT_M_0007"
+              },
+              "subViews": [
+                {
+                  "_type": "UMLNameCompartmentView",
+                  "_id": "VEX_ACT_NC_0007",
+                  "_parent": {
+                    "$ref": "VEX_ACT_V_0007"
+                  },
+                  "model": {
+                    "$ref": "VEX_ACT_M_0007"
+                  },
+                  "subViews": [
+                    {
+                      "_type": "LabelView",
+                      "_id": "VEX_ACT_NL_0007",
+                      "_parent": {
+                        "$ref": "VEX_ACT_NC_0007"
+                      },
+                      "font": "Arial;12;1",
+                      "left": 980,
+                      "top": 816,
+                      "width": 130,
+                      "height": 20,
+                      "text": "Quản trị viên (Admin)"
+                    }
+                  ],
+                  "font": "Arial;12;0",
+                  "left": 980,
+                  "top": 814,
+                  "width": 130,
+                  "height": 24,
+                  "nameLabel": {
+                    "$ref": "VEX_ACT_NL_0007"
+                  }
+                }
+              ],
+              "font": "Arial;12;0",
+              "fillColor": "#E0F7F4",
+              "lineColor": "#005B4F",
+              "left": 980,
+              "top": 750,
+              "width": 130,
+              "height": 90,
+              "nameCompartment": {
+                "$ref": "VEX_ACT_NC_0007"
+              }
+            },
+            {
+              "_type": "UMLAssociationView",
+              "_id": "VEX_ASSOC_V_0001",
+              "_parent": {
+                "$ref": "VEX_DIAGRAM_0001"
+              },
+              "model": {
+                "$ref": "VEX_ASSOC_M_0001"
+              },
+              "font": "Arial;12;0",
+              "lineColor": "#4A6360",
+              "head": {
+                "$ref": "VEX_UC_V_0001"
+              },
+              "tail": {
+                "$ref": "VEX_ACT_V_0001"
+              },
+              "lineStyle": 1,
+              "points": "200:185;405:108"
+            },
+            {
+              "_type": "UMLAssociationView",
+              "_id": "VEX_ASSOC_V_0002",
+              "_parent": {
+                "$ref": "VEX_DIAGRAM_0001"
+              },
+              "model": {
+                "$ref": "VEX_ASSOC_M_0002"
+              },
+              "font": "Arial;12;0",
+              "lineColor": "#4A6360",
+              "head": {
+                "$ref": "VEX_UC_V_0002"
+              },
+              "tail": {
+                "$ref": "VEX_ACT_V_0001"
+              },
+              "lineStyle": 1,
+              "points": "200:185;405:174"
+            },
+            {
+              "_type": "UMLAssociationView",
+              "_id": "VEX_ASSOC_V_0003",
+              "_parent": {
+                "$ref": "VEX_DIAGRAM_0001"
+              },
+              "model": {
+                "$ref": "VEX_ASSOC_M_0003"
+              },
+              "font": "Arial;12;0",
+              "lineColor": "#4A6360",
+              "head": {
+                "$ref": "VEX_UC_V_0003"
+              },
+              "tail": {
+                "$ref": "VEX_ACT_V_0001"
+              },
+              "lineStyle": 1,
+              "points": "200:185;405:240"
+            },
+            {
+              "_type": "UMLAssociationView",
+              "_id": "VEX_ASSOC_V_0004",
+              "_parent": {
+                "$ref": "VEX_DIAGRAM_0001"
+              },
+              "model": {
+                "$ref": "VEX_ASSOC_M_0004"
+              },
+              "font": "Arial;12;0",
+              "lineColor": "#4A6360",
+              "head": {
+                "$ref": "VEX_UC_V_0004"
+              },
+              "tail": {
+                "$ref": "VEX_ACT_V_0001"
+              },
+              "lineStyle": 1,
+              "points": "200:185;405:306"
+            },
+            {
+              "_type": "UMLAssociationView",
+              "_id": "VEX_ASSOC_V_0005",
+              "_parent": {
+                "$ref": "VEX_DIAGRAM_0001"
+              },
+              "model": {
+                "$ref": "VEX_ASSOC_M_0005"
+              },
+              "font": "Arial;12;0",
+              "lineColor": "#4A6360",
+              "head": {
+                "$ref": "VEX_UC_V_0005"
+              },
+              "tail": {
+                "$ref": "VEX_ACT_V_0001"
+              },
+              "lineStyle": 1,
+              "points": "200:185;405:372"
+            },
+            {
+              "_type": "UMLAssociationView",
+              "_id": "VEX_ASSOC_V_0006",
+              "_parent": {
+                "$ref": "VEX_DIAGRAM_0001"
+              },
+              "model": {
+                "$ref": "VEX_ASSOC_M_0006"
+              },
+              "font": "Arial;12;0",
+              "lineColor": "#4A6360",
+              "head": {
+                "$ref": "VEX_UC_V_0006"
+              },
+              "tail": {
+                "$ref": "VEX_ACT_V_0001"
+              },
+              "lineStyle": 1,
+              "points": "200:185;405:438"
+            },
+            {
+              "_type": "UMLAssociationView",
+              "_id": "VEX_ASSOC_V_0007",
+              "_parent": {
+                "$ref": "VEX_DIAGRAM_0001"
+              },
+              "model": {
+                "$ref": "VEX_ASSOC_M_0007"
+              },
+              "font": "Arial;12;0",
+              "lineColor": "#4A6360",
+              "head": {
+                "$ref": "VEX_UC_V_0007"
+              },
+              "tail": {
+                "$ref": "VEX_ACT_V_0001"
+              },
+              "lineStyle": 1,
+              "points": "200:185;405:504"
+            },
+            {
+              "_type": "UMLAssociationView",
+              "_id": "VEX_ASSOC_V_0008",
+              "_parent": {
+                "$ref": "VEX_DIAGRAM_0001"
+              },
+              "model": {
+                "$ref": "VEX_ASSOC_M_0008"
+              },
+              "font": "Arial;12;0",
+              "lineColor": "#4A6360",
+              "head": {
+                "$ref": "VEX_UC_V_0001"
+              },
+              "tail": {
+                "$ref": "VEX_ACT_V_0002"
+              },
+              "lineStyle": 1,
+              "points": "200:415;405:108"
+            },
+            {
+              "_type": "UMLAssociationView",
+              "_id": "VEX_ASSOC_V_0009",
+              "_parent": {
+                "$ref": "VEX_DIAGRAM_0001"
+              },
+              "model": {
+                "$ref": "VEX_ASSOC_M_0009"
+              },
+              "font": "Arial;12;0",
+              "lineColor": "#4A6360",
+              "head": {
+                "$ref": "VEX_UC_V_0008"
+              },
+              "tail": {
+                "$ref": "VEX_ACT_V_0002"
+              },
+              "lineStyle": 1,
+              "points": "200:415;405:570"
+            },
+            {
+              "_type": "UMLAssociationView",
+              "_id": "VEX_ASSOC_V_0010",
+              "_parent": {
+                "$ref": "VEX_DIAGRAM_0001"
+              },
+              "model": {
+                "$ref": "VEX_ASSOC_M_0010"
+              },
+              "font": "Arial;12;0",
+              "lineColor": "#4A6360",
+              "head": {
+                "$ref": "VEX_UC_V_0004"
+              },
+              "tail": {
+                "$ref": "VEX_ACT_V_0002"
+              },
+              "lineStyle": 1,
+              "points": "200:415;405:306"
+            },
+            {
+              "_type": "UMLAssociationView",
+              "_id": "VEX_ASSOC_V_0011",
+              "_parent": {
+                "$ref": "VEX_DIAGRAM_0001"
+              },
+              "model": {
+                "$ref": "VEX_ASSOC_M_0011"
+              },
+              "font": "Arial;12;0",
+              "lineColor": "#4A6360",
+              "head": {
+                "$ref": "VEX_UC_V_0007"
+              },
+              "tail": {
+                "$ref": "VEX_ACT_V_0002"
+              },
+              "lineStyle": 1,
+              "points": "200:415;405:504"
+            },
+            {
+              "_type": "UMLAssociationView",
+              "_id": "VEX_ASSOC_V_0012",
+              "_parent": {
+                "$ref": "VEX_DIAGRAM_0001"
+              },
+              "model": {
+                "$ref": "VEX_ASSOC_M_0012"
+              },
+              "font": "Arial;12;0",
+              "lineColor": "#4A6360",
+              "head": {
+                "$ref": "VEX_UC_V_0006"
+              },
+              "tail": {
+                "$ref": "VEX_ACT_V_0002"
+              },
+              "lineStyle": 1,
+              "points": "200:415;405:438"
+            },
+            {
+              "_type": "UMLAssociationView",
+              "_id": "VEX_ASSOC_V_0013",
+              "_parent": {
+                "$ref": "VEX_DIAGRAM_0001"
+              },
+              "model": {
+                "$ref": "VEX_ASSOC_M_0013"
+              },
+              "font": "Arial;12;0",
+              "lineColor": "#4A6360",
+              "head": {
+                "$ref": "VEX_UC_V_0001"
+              },
+              "tail": {
+                "$ref": "VEX_ACT_V_0003"
+              },
+              "lineStyle": 1,
+              "points": "200:625;405:108"
+            },
+            {
+              "_type": "UMLAssociationView",
+              "_id": "VEX_ASSOC_V_0014",
+              "_parent": {
+                "$ref": "VEX_DIAGRAM_0001"
+              },
+              "model": {
+                "$ref": "VEX_ASSOC_M_0014"
+              },
+              "font": "Arial;12;0",
+              "lineColor": "#4A6360",
+              "head": {
+                "$ref": "VEX_UC_V_0009"
+              },
+              "tail": {
+                "$ref": "VEX_ACT_V_0003"
+              },
+              "lineStyle": 1,
+              "points": "200:625;405:636"
+            },
+            {
+              "_type": "UMLAssociationView",
+              "_id": "VEX_ASSOC_V_0015",
+              "_parent": {
+                "$ref": "VEX_DIAGRAM_0001"
+              },
+              "model": {
+                "$ref": "VEX_ASSOC_M_0015"
+              },
+              "font": "Arial;12;0",
+              "lineColor": "#4A6360",
+              "head": {
+                "$ref": "VEX_UC_V_0004"
+              },
+              "tail": {
+                "$ref": "VEX_ACT_V_0003"
+              },
+              "lineStyle": 1,
+              "points": "200:625;405:306"
+            },
+            {
+              "_type": "UMLAssociationView",
+              "_id": "VEX_ASSOC_V_0016",
+              "_parent": {
+                "$ref": "VEX_DIAGRAM_0001"
+              },
+              "model": {
+                "$ref": "VEX_ASSOC_M_0016"
+              },
+              "font": "Arial;12;0",
+              "lineColor": "#4A6360",
+              "head": {
+                "$ref": "VEX_UC_V_0006"
+              },
+              "tail": {
+                "$ref": "VEX_ACT_V_0003"
+              },
+              "lineStyle": 1,
+              "points": "200:625;405:438"
+            },
+            {
+              "_type": "UMLAssociationView",
+              "_id": "VEX_ASSOC_V_0017",
+              "_parent": {
+                "$ref": "VEX_DIAGRAM_0001"
+              },
+              "model": {
+                "$ref": "VEX_ASSOC_M_0017"
+              },
+              "font": "Arial;12;0",
+              "lineColor": "#4A6360",
+              "head": {
+                "$ref": "VEX_UC_V_0001"
+              },
+              "tail": {
+                "$ref": "VEX_ACT_V_0004"
+              },
+              "lineStyle": 1,
+              "points": "200:815;405:108"
+            },
+            {
+              "_type": "UMLAssociationView",
+              "_id": "VEX_ASSOC_V_0018",
+              "_parent": {
+                "$ref": "VEX_DIAGRAM_0001"
+              },
+              "model": {
+                "$ref": "VEX_ASSOC_M_0018"
+              },
+              "font": "Arial;12;0",
+              "lineColor": "#4A6360",
+              "head": {
+                "$ref": "VEX_UC_V_0010"
+              },
+              "tail": {
+                "$ref": "VEX_ACT_V_0004"
+              },
+              "lineStyle": 1,
+              "points": "200:815;405:702"
+            },
+            {
+              "_type": "UMLAssociationView",
+              "_id": "VEX_ASSOC_V_0019",
+              "_parent": {
+                "$ref": "VEX_DIAGRAM_0001"
+              },
+              "model": {
+                "$ref": "VEX_ASSOC_M_0019"
+              },
+              "font": "Arial;12;0",
+              "lineColor": "#4A6360",
+              "head": {
+                "$ref": "VEX_UC_V_0004"
+              },
+              "tail": {
+                "$ref": "VEX_ACT_V_0004"
+              },
+              "lineStyle": 1,
+              "points": "200:815;405:306"
+            },
+            {
+              "_type": "UMLAssociationView",
+              "_id": "VEX_ASSOC_V_0020",
+              "_parent": {
+                "$ref": "VEX_DIAGRAM_0001"
+              },
+              "model": {
+                "$ref": "VEX_ASSOC_M_0020"
+              },
+              "font": "Arial;12;0",
+              "lineColor": "#4A6360",
+              "head": {
+                "$ref": "VEX_UC_V_0006"
+              },
+              "tail": {
+                "$ref": "VEX_ACT_V_0004"
+              },
+              "lineStyle": 1,
+              "points": "200:815;405:438"
+            },
+            {
+              "_type": "UMLAssociationView",
+              "_id": "VEX_ASSOC_V_0021",
+              "_parent": {
+                "$ref": "VEX_DIAGRAM_0001"
+              },
+              "model": {
+                "$ref": "VEX_ASSOC_M_0021"
+              },
+              "font": "Arial;12;0",
+              "lineColor": "#4A6360",
+              "head": {
+                "$ref": "VEX_UC_V_0001"
+              },
+              "tail": {
+                "$ref": "VEX_ACT_V_0005"
+              },
+              "lineStyle": 1,
+              "points": "980:265;795:108"
+            },
+            {
+              "_type": "UMLAssociationView",
+              "_id": "VEX_ASSOC_V_0022",
+              "_parent": {
+                "$ref": "VEX_DIAGRAM_0001"
+              },
+              "model": {
+                "$ref": "VEX_ASSOC_M_0022"
+              },
+              "font": "Arial;12;0",
+              "lineColor": "#4A6360",
+              "head": {
+                "$ref": "VEX_UC_V_0011"
+              },
+              "tail": {
+                "$ref": "VEX_ACT_V_0005"
+              },
+              "lineStyle": 1,
+              "points": "980:265;795:768"
+            },
+            {
+              "_type": "UMLAssociationView",
+              "_id": "VEX_ASSOC_V_0023",
+              "_parent": {
+                "$ref": "VEX_DIAGRAM_0001"
+              },
+              "model": {
+                "$ref": "VEX_ASSOC_M_0023"
+              },
+              "font": "Arial;12;0",
+              "lineColor": "#4A6360",
+              "head": {
+                "$ref": "VEX_UC_V_0001"
+              },
+              "tail": {
+                "$ref": "VEX_ACT_V_0006"
+              },
+              "lineStyle": 1,
+              "points": "980:535;795:108"
+            },
+            {
+              "_type": "UMLAssociationView",
+              "_id": "VEX_ASSOC_V_0024",
+              "_parent": {
+                "$ref": "VEX_DIAGRAM_0001"
+              },
+              "model": {
+                "$ref": "VEX_ASSOC_M_0024"
+              },
+              "font": "Arial;12;0",
+              "lineColor": "#4A6360",
+              "head": {
+                "$ref": "VEX_UC_V_0012"
+              },
+              "tail": {
+                "$ref": "VEX_ACT_V_0006"
+              },
+              "lineStyle": 1,
+              "points": "980:535;795:834"
+            },
+            {
+              "_type": "UMLAssociationView",
+              "_id": "VEX_ASSOC_V_0025",
+              "_parent": {
+                "$ref": "VEX_DIAGRAM_0001"
+              },
+              "model": {
+                "$ref": "VEX_ASSOC_M_0025"
+              },
+              "font": "Arial;12;0",
+              "lineColor": "#4A6360",
+              "head": {
+                "$ref": "VEX_UC_V_0006"
+              },
+              "tail": {
+                "$ref": "VEX_ACT_V_0006"
+              },
+              "lineStyle": 1,
+              "points": "980:535;795:438"
+            },
+            {
+              "_type": "UMLAssociationView",
+              "_id": "VEX_ASSOC_V_0026",
+              "_parent": {
+                "$ref": "VEX_DIAGRAM_0001"
+              },
+              "model": {
+                "$ref": "VEX_ASSOC_M_0026"
+              },
+              "font": "Arial;12;0",
+              "lineColor": "#4A6360",
+              "head": {
+                "$ref": "VEX_UC_V_0001"
+              },
+              "tail": {
+                "$ref": "VEX_ACT_V_0007"
+              },
+              "lineStyle": 1,
+              "points": "980:795;795:108"
+            },
+            {
+              "_type": "UMLAssociationView",
+              "_id": "VEX_ASSOC_V_0027",
+              "_parent": {
+                "$ref": "VEX_DIAGRAM_0001"
+              },
+              "model": {
+                "$ref": "VEX_ASSOC_M_0027"
+              },
+              "font": "Arial;12;0",
+              "lineColor": "#4A6360",
+              "head": {
+                "$ref": "VEX_UC_V_0013"
+              },
+              "tail": {
+                "$ref": "VEX_ACT_V_0007"
+              },
+              "lineStyle": 1,
+              "points": "980:795;795:900"
+            },
+            {
+              "_type": "UMLAssociationView",
+              "_id": "VEX_ASSOC_V_0028",
+              "_parent": {
+                "$ref": "VEX_DIAGRAM_0001"
+              },
+              "model": {
+                "$ref": "VEX_ASSOC_M_0028"
+              },
+              "font": "Arial;12;0",
+              "lineColor": "#4A6360",
+              "head": {
+                "$ref": "VEX_UC_V_0006"
+              },
+              "tail": {
+                "$ref": "VEX_ACT_V_0007"
+              },
+              "lineStyle": 1,
+              "points": "980:795;795:438"
+            }
+          ]
+        },
+        {
+          "_type": "UMLUseCaseSubject",
+          "_id": "VEX_SUBJECT_0001",
+          "_parent": {
+            "$ref": "VEX_MODEL_0001"
+          },
+          "name": "Hệ thống giao hàng VinExpress"
+        },
+        {
+          "_type": "UMLUseCase",
+          "_id": "VEX_UC_M_0001",
+          "_parent": {
+            "$ref": "VEX_MODEL_0001"
+          },
+          "name": "Đăng nhập / Đăng ký / OAuth / 2FA"
+        },
+        {
+          "_type": "UMLUseCase",
+          "_id": "VEX_UC_M_0002",
+          "_parent": {
+            "$ref": "VEX_MODEL_0001"
+          },
+          "name": "Tạo đơn, áp Voucher & In vận đơn PDF"
+        },
+        {
+          "_type": "UMLUseCase",
+          "_id": "VEX_UC_M_0003",
+          "_parent": {
+            "$ref": "VEX_MODEL_0001"
+          },
+          "name": "Tra cứu đơn, Bản đồ realtime & Đánh giá"
+        },
+        {
+          "_type": "UMLUseCase",
+          "_id": "VEX_UC_M_0004",
+          "_parent": {
+            "$ref": "VEX_MODEL_0001"
+          },
+          "name": "Quản lý Ví, Nạp VietQR & Rút tiền"
+        },
+        {
+          "_type": "UMLUseCase",
+          "_id": "VEX_UC_M_0005",
+          "_parent": {
+            "$ref": "VEX_MODEL_0001"
+          },
+          "name": "Hỏi đáp Trợ lý AI VinExpress"
+        },
+        {
+          "_type": "UMLUseCase",
+          "_id": "VEX_UC_M_0006",
+          "_parent": {
+            "$ref": "VEX_MODEL_0001"
+          },
+          "name": "Nhắn tin CSKH & Xem thông báo"
+        },
+        {
+          "_type": "UMLUseCase",
+          "_id": "VEX_UC_M_0007",
+          "_parent": {
+            "$ref": "VEX_MODEL_0001"
+          },
+          "name": "Gọi thoại nội bộ (Agora RTC)"
+        },
+        {
+          "_type": "UMLUseCase",
+          "_id": "VEX_UC_M_0008",
+          "_parent": {
+            "$ref": "VEX_MODEL_0001"
+          },
+          "name": "Nhận đơn 10km, Dẫn đường & Minh chứng"
+        },
+        {
+          "_type": "UMLUseCase",
+          "_id": "VEX_UC_M_0009",
+          "_parent": {
+            "$ref": "VEX_MODEL_0001"
+          },
+          "name": "Lấy hàng về kho / Giao chặng cuối"
+        },
+        {
+          "_type": "UMLUseCase",
+          "_id": "VEX_UC_M_0010",
+          "_parent": {
+            "$ref": "VEX_MODEL_0001"
+          },
+          "name": "Vận chuyển liên kho & Báo sự cố"
+        },
+        {
+          "_type": "UMLUseCase",
+          "_id": "VEX_UC_M_0011",
+          "_parent": {
+            "$ref": "VEX_MODEL_0001"
+          },
+          "name": "Quét QR nhập kho, Xếp/Dỡ & Niêm phong"
+        },
+        {
+          "_type": "UMLUseCase",
+          "_id": "VEX_UC_M_0012",
+          "_parent": {
+            "$ref": "VEX_MODEL_0001"
+          },
+          "name": "Điều phối chuyến xe, Kho & Phương tiện"
+        },
+        {
+          "_type": "UMLUseCase",
+          "_id": "VEX_UC_M_0013",
+          "_parent": {
+            "$ref": "VEX_MODEL_0001"
+          },
+          "name": "Quản trị hệ thống, Duyệt rút, Giá & Voucher"
+        },
+        {
+          "_type": "UMLActor",
+          "_id": "VEX_ACT_M_0001",
+          "_parent": {
+            "$ref": "VEX_MODEL_0001"
+          },
+          "name": "Khách hàng",
+          "ownedElements": [
+            {
+              "_type": "UMLAssociation",
+              "_id": "VEX_ASSOC_M_0001",
+              "_parent": {
+                "$ref": "VEX_ACT_M_0001"
+              },
+              "end1": {
+                "_type": "UMLAssociationEnd",
+                "_id": "VEX_END1_0001",
+                "_parent": {
+                  "$ref": "VEX_ASSOC_M_0001"
+                },
+                "reference": {
+                  "$ref": "VEX_ACT_M_0001"
+                }
+              },
+              "end2": {
+                "_type": "UMLAssociationEnd",
+                "_id": "VEX_END2_0001",
+                "_parent": {
+                  "$ref": "VEX_ASSOC_M_0001"
+                },
+                "reference": {
+                  "$ref": "VEX_UC_M_0001"
+                }
+              }
+            },
+            {
+              "_type": "UMLAssociation",
+              "_id": "VEX_ASSOC_M_0002",
+              "_parent": {
+                "$ref": "VEX_ACT_M_0001"
+              },
+              "end1": {
+                "_type": "UMLAssociationEnd",
+                "_id": "VEX_END1_0002",
+                "_parent": {
+                  "$ref": "VEX_ASSOC_M_0002"
+                },
+                "reference": {
+                  "$ref": "VEX_ACT_M_0001"
+                }
+              },
+              "end2": {
+                "_type": "UMLAssociationEnd",
+                "_id": "VEX_END2_0002",
+                "_parent": {
+                  "$ref": "VEX_ASSOC_M_0002"
+                },
+                "reference": {
+                  "$ref": "VEX_UC_M_0002"
+                }
+              }
+            },
+            {
+              "_type": "UMLAssociation",
+              "_id": "VEX_ASSOC_M_0003",
+              "_parent": {
+                "$ref": "VEX_ACT_M_0001"
+              },
+              "end1": {
+                "_type": "UMLAssociationEnd",
+                "_id": "VEX_END1_0003",
+                "_parent": {
+                  "$ref": "VEX_ASSOC_M_0003"
+                },
+                "reference": {
+                  "$ref": "VEX_ACT_M_0001"
+                }
+              },
+              "end2": {
+                "_type": "UMLAssociationEnd",
+                "_id": "VEX_END2_0003",
+                "_parent": {
+                  "$ref": "VEX_ASSOC_M_0003"
+                },
+                "reference": {
+                  "$ref": "VEX_UC_M_0003"
+                }
+              }
+            },
+            {
+              "_type": "UMLAssociation",
+              "_id": "VEX_ASSOC_M_0004",
+              "_parent": {
+                "$ref": "VEX_ACT_M_0001"
+              },
+              "end1": {
+                "_type": "UMLAssociationEnd",
+                "_id": "VEX_END1_0004",
+                "_parent": {
+                  "$ref": "VEX_ASSOC_M_0004"
+                },
+                "reference": {
+                  "$ref": "VEX_ACT_M_0001"
+                }
+              },
+              "end2": {
+                "_type": "UMLAssociationEnd",
+                "_id": "VEX_END2_0004",
+                "_parent": {
+                  "$ref": "VEX_ASSOC_M_0004"
+                },
+                "reference": {
+                  "$ref": "VEX_UC_M_0004"
+                }
+              }
+            },
+            {
+              "_type": "UMLAssociation",
+              "_id": "VEX_ASSOC_M_0005",
+              "_parent": {
+                "$ref": "VEX_ACT_M_0001"
+              },
+              "end1": {
+                "_type": "UMLAssociationEnd",
+                "_id": "VEX_END1_0005",
+                "_parent": {
+                  "$ref": "VEX_ASSOC_M_0005"
+                },
+                "reference": {
+                  "$ref": "VEX_ACT_M_0001"
+                }
+              },
+              "end2": {
+                "_type": "UMLAssociationEnd",
+                "_id": "VEX_END2_0005",
+                "_parent": {
+                  "$ref": "VEX_ASSOC_M_0005"
+                },
+                "reference": {
+                  "$ref": "VEX_UC_M_0005"
+                }
+              }
+            },
+            {
+              "_type": "UMLAssociation",
+              "_id": "VEX_ASSOC_M_0006",
+              "_parent": {
+                "$ref": "VEX_ACT_M_0001"
+              },
+              "end1": {
+                "_type": "UMLAssociationEnd",
+                "_id": "VEX_END1_0006",
+                "_parent": {
+                  "$ref": "VEX_ASSOC_M_0006"
+                },
+                "reference": {
+                  "$ref": "VEX_ACT_M_0001"
+                }
+              },
+              "end2": {
+                "_type": "UMLAssociationEnd",
+                "_id": "VEX_END2_0006",
+                "_parent": {
+                  "$ref": "VEX_ASSOC_M_0006"
+                },
+                "reference": {
+                  "$ref": "VEX_UC_M_0006"
+                }
+              }
+            },
+            {
+              "_type": "UMLAssociation",
+              "_id": "VEX_ASSOC_M_0007",
+              "_parent": {
+                "$ref": "VEX_ACT_M_0001"
+              },
+              "end1": {
+                "_type": "UMLAssociationEnd",
+                "_id": "VEX_END1_0007",
+                "_parent": {
+                  "$ref": "VEX_ASSOC_M_0007"
+                },
+                "reference": {
+                  "$ref": "VEX_ACT_M_0001"
+                }
+              },
+              "end2": {
+                "_type": "UMLAssociationEnd",
+                "_id": "VEX_END2_0007",
+                "_parent": {
+                  "$ref": "VEX_ASSOC_M_0007"
+                },
+                "reference": {
+                  "$ref": "VEX_UC_M_0007"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "_type": "UMLActor",
+          "_id": "VEX_ACT_M_0002",
+          "_parent": {
+            "$ref": "VEX_MODEL_0001"
+          },
+          "name": "Shipper chặng ngắn",
+          "ownedElements": [
+            {
+              "_type": "UMLAssociation",
+              "_id": "VEX_ASSOC_M_0008",
+              "_parent": {
+                "$ref": "VEX_ACT_M_0002"
+              },
+              "end1": {
+                "_type": "UMLAssociationEnd",
+                "_id": "VEX_END1_0008",
+                "_parent": {
+                  "$ref": "VEX_ASSOC_M_0008"
+                },
+                "reference": {
+                  "$ref": "VEX_ACT_M_0002"
+                }
+              },
+              "end2": {
+                "_type": "UMLAssociationEnd",
+                "_id": "VEX_END2_0008",
+                "_parent": {
+                  "$ref": "VEX_ASSOC_M_0008"
+                },
+                "reference": {
+                  "$ref": "VEX_UC_M_0001"
+                }
+              }
+            },
+            {
+              "_type": "UMLAssociation",
+              "_id": "VEX_ASSOC_M_0009",
+              "_parent": {
+                "$ref": "VEX_ACT_M_0002"
+              },
+              "end1": {
+                "_type": "UMLAssociationEnd",
+                "_id": "VEX_END1_0009",
+                "_parent": {
+                  "$ref": "VEX_ASSOC_M_0009"
+                },
+                "reference": {
+                  "$ref": "VEX_ACT_M_0002"
+                }
+              },
+              "end2": {
+                "_type": "UMLAssociationEnd",
+                "_id": "VEX_END2_0009",
+                "_parent": {
+                  "$ref": "VEX_ASSOC_M_0009"
+                },
+                "reference": {
+                  "$ref": "VEX_UC_M_0008"
+                }
+              }
+            },
+            {
+              "_type": "UMLAssociation",
+              "_id": "VEX_ASSOC_M_0010",
+              "_parent": {
+                "$ref": "VEX_ACT_M_0002"
+              },
+              "end1": {
+                "_type": "UMLAssociationEnd",
+                "_id": "VEX_END1_0010",
+                "_parent": {
+                  "$ref": "VEX_ASSOC_M_0010"
+                },
+                "reference": {
+                  "$ref": "VEX_ACT_M_0002"
+                }
+              },
+              "end2": {
+                "_type": "UMLAssociationEnd",
+                "_id": "VEX_END2_0010",
+                "_parent": {
+                  "$ref": "VEX_ASSOC_M_0010"
+                },
+                "reference": {
+                  "$ref": "VEX_UC_M_0004"
+                }
+              }
+            },
+            {
+              "_type": "UMLAssociation",
+              "_id": "VEX_ASSOC_M_0011",
+              "_parent": {
+                "$ref": "VEX_ACT_M_0002"
+              },
+              "end1": {
+                "_type": "UMLAssociationEnd",
+                "_id": "VEX_END1_0011",
+                "_parent": {
+                  "$ref": "VEX_ASSOC_M_0011"
+                },
+                "reference": {
+                  "$ref": "VEX_ACT_M_0002"
+                }
+              },
+              "end2": {
+                "_type": "UMLAssociationEnd",
+                "_id": "VEX_END2_0011",
+                "_parent": {
+                  "$ref": "VEX_ASSOC_M_0011"
+                },
+                "reference": {
+                  "$ref": "VEX_UC_M_0007"
+                }
+              }
+            },
+            {
+              "_type": "UMLAssociation",
+              "_id": "VEX_ASSOC_M_0012",
+              "_parent": {
+                "$ref": "VEX_ACT_M_0002"
+              },
+              "end1": {
+                "_type": "UMLAssociationEnd",
+                "_id": "VEX_END1_0012",
+                "_parent": {
+                  "$ref": "VEX_ASSOC_M_0012"
+                },
+                "reference": {
+                  "$ref": "VEX_ACT_M_0002"
+                }
+              },
+              "end2": {
+                "_type": "UMLAssociationEnd",
+                "_id": "VEX_END2_0012",
+                "_parent": {
+                  "$ref": "VEX_ASSOC_M_0012"
+                },
+                "reference": {
+                  "$ref": "VEX_UC_M_0006"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "_type": "UMLActor",
+          "_id": "VEX_ACT_M_0003",
+          "_parent": {
+            "$ref": "VEX_MODEL_0001"
+          },
+          "name": "NV Lấy / Giao chặng cuối",
+          "ownedElements": [
+            {
+              "_type": "UMLAssociation",
+              "_id": "VEX_ASSOC_M_0013",
+              "_parent": {
+                "$ref": "VEX_ACT_M_0003"
+              },
+              "end1": {
+                "_type": "UMLAssociationEnd",
+                "_id": "VEX_END1_0013",
+                "_parent": {
+                  "$ref": "VEX_ASSOC_M_0013"
+                },
+                "reference": {
+                  "$ref": "VEX_ACT_M_0003"
+                }
+              },
+              "end2": {
+                "_type": "UMLAssociationEnd",
+                "_id": "VEX_END2_0013",
+                "_parent": {
+                  "$ref": "VEX_ASSOC_M_0013"
+                },
+                "reference": {
+                  "$ref": "VEX_UC_M_0001"
+                }
+              }
+            },
+            {
+              "_type": "UMLAssociation",
+              "_id": "VEX_ASSOC_M_0014",
+              "_parent": {
+                "$ref": "VEX_ACT_M_0003"
+              },
+              "end1": {
+                "_type": "UMLAssociationEnd",
+                "_id": "VEX_END1_0014",
+                "_parent": {
+                  "$ref": "VEX_ASSOC_M_0014"
+                },
+                "reference": {
+                  "$ref": "VEX_ACT_M_0003"
+                }
+              },
+              "end2": {
+                "_type": "UMLAssociationEnd",
+                "_id": "VEX_END2_0014",
+                "_parent": {
+                  "$ref": "VEX_ASSOC_M_0014"
+                },
+                "reference": {
+                  "$ref": "VEX_UC_M_0009"
+                }
+              }
+            },
+            {
+              "_type": "UMLAssociation",
+              "_id": "VEX_ASSOC_M_0015",
+              "_parent": {
+                "$ref": "VEX_ACT_M_0003"
+              },
+              "end1": {
+                "_type": "UMLAssociationEnd",
+                "_id": "VEX_END1_0015",
+                "_parent": {
+                  "$ref": "VEX_ASSOC_M_0015"
+                },
+                "reference": {
+                  "$ref": "VEX_ACT_M_0003"
+                }
+              },
+              "end2": {
+                "_type": "UMLAssociationEnd",
+                "_id": "VEX_END2_0015",
+                "_parent": {
+                  "$ref": "VEX_ASSOC_M_0015"
+                },
+                "reference": {
+                  "$ref": "VEX_UC_M_0004"
+                }
+              }
+            },
+            {
+              "_type": "UMLAssociation",
+              "_id": "VEX_ASSOC_M_0016",
+              "_parent": {
+                "$ref": "VEX_ACT_M_0003"
+              },
+              "end1": {
+                "_type": "UMLAssociationEnd",
+                "_id": "VEX_END1_0016",
+                "_parent": {
+                  "$ref": "VEX_ASSOC_M_0016"
+                },
+                "reference": {
+                  "$ref": "VEX_ACT_M_0003"
+                }
+              },
+              "end2": {
+                "_type": "UMLAssociationEnd",
+                "_id": "VEX_END2_0016",
+                "_parent": {
+                  "$ref": "VEX_ASSOC_M_0016"
+                },
+                "reference": {
+                  "$ref": "VEX_UC_M_0006"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "_type": "UMLActor",
+          "_id": "VEX_ACT_M_0004",
+          "_parent": {
+            "$ref": "VEX_MODEL_0001"
+          },
+          "name": "Tài xế liên kho",
+          "ownedElements": [
+            {
+              "_type": "UMLAssociation",
+              "_id": "VEX_ASSOC_M_0017",
+              "_parent": {
+                "$ref": "VEX_ACT_M_0004"
+              },
+              "end1": {
+                "_type": "UMLAssociationEnd",
+                "_id": "VEX_END1_0017",
+                "_parent": {
+                  "$ref": "VEX_ASSOC_M_0017"
+                },
+                "reference": {
+                  "$ref": "VEX_ACT_M_0004"
+                }
+              },
+              "end2": {
+                "_type": "UMLAssociationEnd",
+                "_id": "VEX_END2_0017",
+                "_parent": {
+                  "$ref": "VEX_ASSOC_M_0017"
+                },
+                "reference": {
+                  "$ref": "VEX_UC_M_0001"
+                }
+              }
+            },
+            {
+              "_type": "UMLAssociation",
+              "_id": "VEX_ASSOC_M_0018",
+              "_parent": {
+                "$ref": "VEX_ACT_M_0004"
+              },
+              "end1": {
+                "_type": "UMLAssociationEnd",
+                "_id": "VEX_END1_0018",
+                "_parent": {
+                  "$ref": "VEX_ASSOC_M_0018"
+                },
+                "reference": {
+                  "$ref": "VEX_ACT_M_0004"
+                }
+              },
+              "end2": {
+                "_type": "UMLAssociationEnd",
+                "_id": "VEX_END2_0018",
+                "_parent": {
+                  "$ref": "VEX_ASSOC_M_0018"
+                },
+                "reference": {
+                  "$ref": "VEX_UC_M_0010"
+                }
+              }
+            },
+            {
+              "_type": "UMLAssociation",
+              "_id": "VEX_ASSOC_M_0019",
+              "_parent": {
+                "$ref": "VEX_ACT_M_0004"
+              },
+              "end1": {
+                "_type": "UMLAssociationEnd",
+                "_id": "VEX_END1_0019",
+                "_parent": {
+                  "$ref": "VEX_ASSOC_M_0019"
+                },
+                "reference": {
+                  "$ref": "VEX_ACT_M_0004"
+                }
+              },
+              "end2": {
+                "_type": "UMLAssociationEnd",
+                "_id": "VEX_END2_0019",
+                "_parent": {
+                  "$ref": "VEX_ASSOC_M_0019"
+                },
+                "reference": {
+                  "$ref": "VEX_UC_M_0004"
+                }
+              }
+            },
+            {
+              "_type": "UMLAssociation",
+              "_id": "VEX_ASSOC_M_0020",
+              "_parent": {
+                "$ref": "VEX_ACT_M_0004"
+              },
+              "end1": {
+                "_type": "UMLAssociationEnd",
+                "_id": "VEX_END1_0020",
+                "_parent": {
+                  "$ref": "VEX_ASSOC_M_0020"
+                },
+                "reference": {
+                  "$ref": "VEX_ACT_M_0004"
+                }
+              },
+              "end2": {
+                "_type": "UMLAssociationEnd",
+                "_id": "VEX_END2_0020",
+                "_parent": {
+                  "$ref": "VEX_ASSOC_M_0020"
+                },
+                "reference": {
+                  "$ref": "VEX_UC_M_0006"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "_type": "UMLActor",
+          "_id": "VEX_ACT_M_0005",
+          "_parent": {
+            "$ref": "VEX_MODEL_0001"
+          },
+          "name": "Nhân viên kho",
+          "ownedElements": [
+            {
+              "_type": "UMLAssociation",
+              "_id": "VEX_ASSOC_M_0021",
+              "_parent": {
+                "$ref": "VEX_ACT_M_0005"
+              },
+              "end1": {
+                "_type": "UMLAssociationEnd",
+                "_id": "VEX_END1_0021",
+                "_parent": {
+                  "$ref": "VEX_ASSOC_M_0021"
+                },
+                "reference": {
+                  "$ref": "VEX_ACT_M_0005"
+                }
+              },
+              "end2": {
+                "_type": "UMLAssociationEnd",
+                "_id": "VEX_END2_0021",
+                "_parent": {
+                  "$ref": "VEX_ASSOC_M_0021"
+                },
+                "reference": {
+                  "$ref": "VEX_UC_M_0001"
+                }
+              }
+            },
+            {
+              "_type": "UMLAssociation",
+              "_id": "VEX_ASSOC_M_0022",
+              "_parent": {
+                "$ref": "VEX_ACT_M_0005"
+              },
+              "end1": {
+                "_type": "UMLAssociationEnd",
+                "_id": "VEX_END1_0022",
+                "_parent": {
+                  "$ref": "VEX_ASSOC_M_0022"
+                },
+                "reference": {
+                  "$ref": "VEX_ACT_M_0005"
+                }
+              },
+              "end2": {
+                "_type": "UMLAssociationEnd",
+                "_id": "VEX_END2_0022",
+                "_parent": {
+                  "$ref": "VEX_ASSOC_M_0022"
+                },
+                "reference": {
+                  "$ref": "VEX_UC_M_0011"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "_type": "UMLActor",
+          "_id": "VEX_ACT_M_0006",
+          "_parent": {
+            "$ref": "VEX_MODEL_0001"
+          },
+          "name": "Quản lý kho (Cấp 1 & 2)",
+          "ownedElements": [
+            {
+              "_type": "UMLAssociation",
+              "_id": "VEX_ASSOC_M_0023",
+              "_parent": {
+                "$ref": "VEX_ACT_M_0006"
+              },
+              "end1": {
+                "_type": "UMLAssociationEnd",
+                "_id": "VEX_END1_0023",
+                "_parent": {
+                  "$ref": "VEX_ASSOC_M_0023"
+                },
+                "reference": {
+                  "$ref": "VEX_ACT_M_0006"
+                }
+              },
+              "end2": {
+                "_type": "UMLAssociationEnd",
+                "_id": "VEX_END2_0023",
+                "_parent": {
+                  "$ref": "VEX_ASSOC_M_0023"
+                },
+                "reference": {
+                  "$ref": "VEX_UC_M_0001"
+                }
+              }
+            },
+            {
+              "_type": "UMLAssociation",
+              "_id": "VEX_ASSOC_M_0024",
+              "_parent": {
+                "$ref": "VEX_ACT_M_0006"
+              },
+              "end1": {
+                "_type": "UMLAssociationEnd",
+                "_id": "VEX_END1_0024",
+                "_parent": {
+                  "$ref": "VEX_ASSOC_M_0024"
+                },
+                "reference": {
+                  "$ref": "VEX_ACT_M_0006"
+                }
+              },
+              "end2": {
+                "_type": "UMLAssociationEnd",
+                "_id": "VEX_END2_0024",
+                "_parent": {
+                  "$ref": "VEX_ASSOC_M_0024"
+                },
+                "reference": {
+                  "$ref": "VEX_UC_M_0012"
+                }
+              }
+            },
+            {
+              "_type": "UMLAssociation",
+              "_id": "VEX_ASSOC_M_0025",
+              "_parent": {
+                "$ref": "VEX_ACT_M_0006"
+              },
+              "end1": {
+                "_type": "UMLAssociationEnd",
+                "_id": "VEX_END1_0025",
+                "_parent": {
+                  "$ref": "VEX_ASSOC_M_0025"
+                },
+                "reference": {
+                  "$ref": "VEX_ACT_M_0006"
+                }
+              },
+              "end2": {
+                "_type": "UMLAssociationEnd",
+                "_id": "VEX_END2_0025",
+                "_parent": {
+                  "$ref": "VEX_ASSOC_M_0025"
+                },
+                "reference": {
+                  "$ref": "VEX_UC_M_0006"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "_type": "UMLActor",
+          "_id": "VEX_ACT_M_0007",
+          "_parent": {
+            "$ref": "VEX_MODEL_0001"
+          },
+          "name": "Quản trị viên (Admin)",
+          "ownedElements": [
+            {
+              "_type": "UMLAssociation",
+              "_id": "VEX_ASSOC_M_0026",
+              "_parent": {
+                "$ref": "VEX_ACT_M_0007"
+              },
+              "end1": {
+                "_type": "UMLAssociationEnd",
+                "_id": "VEX_END1_0026",
+                "_parent": {
+                  "$ref": "VEX_ASSOC_M_0026"
+                },
+                "reference": {
+                  "$ref": "VEX_ACT_M_0007"
+                }
+              },
+              "end2": {
+                "_type": "UMLAssociationEnd",
+                "_id": "VEX_END2_0026",
+                "_parent": {
+                  "$ref": "VEX_ASSOC_M_0026"
+                },
+                "reference": {
+                  "$ref": "VEX_UC_M_0001"
+                }
+              }
+            },
+            {
+              "_type": "UMLAssociation",
+              "_id": "VEX_ASSOC_M_0027",
+              "_parent": {
+                "$ref": "VEX_ACT_M_0007"
+              },
+              "end1": {
+                "_type": "UMLAssociationEnd",
+                "_id": "VEX_END1_0027",
+                "_parent": {
+                  "$ref": "VEX_ASSOC_M_0027"
+                },
+                "reference": {
+                  "$ref": "VEX_ACT_M_0007"
+                }
+              },
+              "end2": {
+                "_type": "UMLAssociationEnd",
+                "_id": "VEX_END2_0027",
+                "_parent": {
+                  "$ref": "VEX_ASSOC_M_0027"
+                },
+                "reference": {
+                  "$ref": "VEX_UC_M_0013"
+                }
+              }
+            },
+            {
+              "_type": "UMLAssociation",
+              "_id": "VEX_ASSOC_M_0028",
+              "_parent": {
+                "$ref": "VEX_ACT_M_0007"
+              },
+              "end1": {
+                "_type": "UMLAssociationEnd",
+                "_id": "VEX_END1_0028",
+                "_parent": {
+                  "$ref": "VEX_ASSOC_M_0028"
+                },
+                "reference": {
+                  "$ref": "VEX_ACT_M_0007"
+                }
+              },
+              "end2": {
+                "_type": "UMLAssociationEnd",
+                "_id": "VEX_END2_0028",
+                "_parent": {
+                  "$ref": "VEX_ASSOC_M_0028"
+                },
+                "reference": {
+                  "$ref": "VEX_UC_M_0006"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

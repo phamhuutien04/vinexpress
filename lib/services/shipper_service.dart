@@ -351,4 +351,22 @@ class ShipperService {
       throw ShipperServiceException(error.message);
     }
   }
+
+  /// Lấy tổng điểm vi phạm hiện tại và danh sách lịch sử vi phạm của nhân viên.
+  Future<Map<String, dynamic>> getMyViolations() async {
+    try {
+      final data = await _client.rpc('lich_su_vi_pham_cua_toi');
+      return Map<String, dynamic>.from(data as Map);
+    } on PostgrestException catch (error) {
+      if (error.code == 'PGRST202' ||
+          error.message.contains('lich_su_vi_pham_cua_toi')) {
+        return const {
+          'diem_vi_pham': 0,
+          'nguong_khoa': 10,
+          'danh_sach': <Map<String, dynamic>>[],
+        };
+      }
+      throw ShipperServiceException(error.message);
+    }
+  }
 }

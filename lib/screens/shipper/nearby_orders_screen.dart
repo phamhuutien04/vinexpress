@@ -349,7 +349,9 @@ class _NearbyOrdersScreenState extends State<NearbyOrdersScreen> {
       setState(() => _orders.removeWhere((item) => item['id'] == order['id']));
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Đã chuyển đơn cho shipper khác'),
+          content: Text(
+            'Đã bỏ qua đơn (+1 điểm vi phạm). Đủ 10 điểm tài khoản sẽ tự động tạm khóa.',
+          ),
           behavior: SnackBarBehavior.floating,
         ),
       );

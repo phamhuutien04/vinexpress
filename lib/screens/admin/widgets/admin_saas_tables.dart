@@ -416,6 +416,7 @@ class _AdminEmployeesTableState extends State<AdminEmployeesTable> {
                                 DataColumn(label: Text('Email / SĐT')),
                                 DataColumn(label: Text('Vai trò')),
                                 DataColumn(label: Text('Kho phụ trách')),
+                                DataColumn(label: Text('Vi phạm')),
                                 DataColumn(label: Text('Trạng thái')),
                                 DataColumn(label: Text('Thao tác')),
                               ],
@@ -436,6 +437,15 @@ class _AdminEmployeesTableState extends State<AdminEmployeesTable> {
                                               'Hoạt động',
                                               const Color(0xFF059669),
                                             ));
+                                final isAdminRow = item['vai_tro'] == 'ADMIN';
+                                final violationPoints =
+                                    (item['diem_vi_pham'] as num?)?.toInt() ??
+                                    0;
+                                final violationColor = violationPoints >= 7
+                                    ? AppColors.error
+                                    : (violationPoints > 0
+                                          ? const Color(0xFFD97706)
+                                          : const Color(0xFF059669));
                                 return DataRow(
                                   cells: [
                                     DataCell(
@@ -489,6 +499,64 @@ class _AdminEmployeesTableState extends State<AdminEmployeesTable> {
                                           fontSize: 13,
                                         ),
                                       ),
+                                    ),
+                                    DataCell(
+                                      isAdminRow
+                                          ? Text(
+                                              '---',
+                                              style: TextStyle(
+                                                color: muted,
+                                                fontSize: 13,
+                                              ),
+                                            )
+                                          : InkWell(
+                                              onTap: () => widget.onAction(
+                                                item,
+                                                'violations',
+                                              ),
+                                              borderRadius:
+                                                  BorderRadius.circular(999),
+                                              child: Container(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                      horizontal: 10,
+                                                      vertical: 5,
+                                                    ),
+                                                decoration: BoxDecoration(
+                                                  color: violationColor
+                                                      .withValues(alpha: 0.12),
+                                                  borderRadius:
+                                                      BorderRadius.circular(
+                                                        999,
+                                                      ),
+                                                  border: Border.all(
+                                                    color: violationColor
+                                                        .withValues(alpha: 0.3),
+                                                  ),
+                                                ),
+                                                child: Row(
+                                                  mainAxisSize:
+                                                      MainAxisSize.min,
+                                                  children: [
+                                                    Icon(
+                                                      Icons.gavel_rounded,
+                                                      size: 13,
+                                                      color: violationColor,
+                                                    ),
+                                                    const SizedBox(width: 4),
+                                                    Text(
+                                                      '$violationPoints/10',
+                                                      style: TextStyle(
+                                                        color: violationColor,
+                                                        fontWeight:
+                                                            FontWeight.w800,
+                                                        fontSize: 12,
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
+                                              ),
+                                            ),
                                     ),
                                     DataCell(
                                       Text(
@@ -574,22 +642,49 @@ class _AdminEmployeesTableState extends State<AdminEmployeesTable> {
                                                 ),
                                               ],
                                             )
-                                          : Tooltip(
-                                              message: locked
-                                                  ? 'Bật để mở khóa tài khoản'
-                                                  : 'Tắt để khóa tài khoản',
-                                              child: Switch(
-                                                value: !locked,
-                                                activeThumbColor:
-                                                    AppColors.primary,
-                                                onChanged: (active) =>
-                                                    widget.onAction(
-                                                      item,
-                                                      active
-                                                          ? 'unlock'
-                                                          : 'lock',
+                                          : Row(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                if (!isAdminRow)
+                                                  Tooltip(
+                                                    message:
+                                                        'Xem / ghi điểm vi phạm',
+                                                    child: IconButton(
+                                                      onPressed: () =>
+                                                          widget.onAction(
+                                                            item,
+                                                            'violations',
+                                                          ),
+                                                      icon: Icon(
+                                                        Icons.gavel_rounded,
+                                                        size: 19,
+                                                        color:
+                                                            violationPoints >= 7
+                                                            ? AppColors.error
+                                                            : AppColors.primary,
+                                                      ),
+                                                      visualDensity:
+                                                          VisualDensity.compact,
                                                     ),
-                                              ),
+                                                  ),
+                                                Tooltip(
+                                                  message: locked
+                                                      ? 'Bật để mở khóa tài khoản'
+                                                      : 'Tắt để khóa tài khoản',
+                                                  child: Switch(
+                                                    value: !locked,
+                                                    activeThumbColor:
+                                                        AppColors.primary,
+                                                    onChanged: (active) =>
+                                                        widget.onAction(
+                                                          item,
+                                                          active
+                                                              ? 'unlock'
+                                                              : 'lock',
+                                                        ),
+                                                  ),
+                                                ),
+                                              ],
                                             ),
                                     ),
                                   ],
