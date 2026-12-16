@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../core/constants/app_colors.dart';
 import '../../services/shipper_service.dart';
+import '../../services/system_notification_service.dart';
 import 'delivery_navigation_screen.dart';
 import 'widgets/shipper_design.dart';
 
@@ -40,6 +41,43 @@ class _NearbyOrdersScreenState extends State<NearbyOrdersScreen> {
   double _todayIncome = 0;
   int _todayCompleted = 0;
   double? _avgRating;
+  bool _offersSeeded = false;
+
+  void _notifyNewNearbyOffers(
+    List<Map<String, dynamic>> nearby, {
+    bool isInitialSeed = false,
+  }) {
+    final seedOnly = isInitialSeed || !_offersSeeded;
+    _offersSeeded = true;
+    for (final order in nearby) {
+      final id = order['id'];
+      if (id == null) continue;
+      final key = 'shipper_nearby_offer_$id';
+      if (seedOnly) {
+        SystemNotificationService.instance.seedDeliveredKey(key);
+        continue;
+      }
+      final code = '${order['ma_van_don'] ?? '#$id'}';
+      final km = (order['khoang_cach_km'] as num?)?.toDouble();
+      final fee = (order['phi_van_chuyen'] as num?)?.round() ?? 0;
+      final address = '${order['nguoi_gui_dia_chi'] ?? ''}'.trim();
+      final summary = [
+        if (km != null) '${km.toStringAsFixed(1)} km',
+        if (fee > 0) 'Cước ${SystemNotificationService.formatMoney(fee)}',
+        if (address.isNotEmpty) address,
+      ].join(' • ');
+      unawaited(
+        SystemNotificationService.instance.showOnce(
+          eventKey: key,
+          title: 'Đơn giao gần mới $code',
+          body: summary.isEmpty
+              ? 'Có đơn hàng chặng ngắn mới quanh khu vực của bạn. Nhấn để nhận ngay!'
+              : summary,
+          subText: 'Shipper chặng ngắn',
+        ),
+      );
+    }
+  }
 
   bool? get _effectiveReceiving =>
       widget.externalReceivingOrders ?? _receivingOrders;
@@ -236,6 +274,9 @@ class _NearbyOrdersScreenState extends State<NearbyOrdersScreen> {
       final active = results[0];
       final nearby = active.isEmpty ? results[1] : <Map<String, dynamic>>[];
       if (!mounted) return;
+      if (_effectiveReceiving == true && nearby.isNotEmpty) {
+        _notifyNewNearbyOffers(nearby);
+      }
       setState(() {
         _activeOrders = active;
         _orders = _effectiveReceiving == true ? nearby : [];
@@ -265,6 +306,9 @@ class _NearbyOrdersScreenState extends State<NearbyOrdersScreen> {
       final active = results[0];
       final nearby = active.isEmpty ? results[1] : <Map<String, dynamic>>[];
       if (!mounted) return;
+      if (_effectiveReceiving == true) {
+        _notifyNewNearbyOffers(nearby, isInitialSeed: !_offersSeeded);
+      }
       setState(() {
         _locationReady = true;
         _locationError = null;

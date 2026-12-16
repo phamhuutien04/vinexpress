@@ -18,11 +18,16 @@ import 'widgets/dots_loading_indicator.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await SupabaseConfig.initialize();
+  final startup = await Future.wait([
+    SupabaseConfig.initialize(),
+    ThemeProvider.preload(),
+  ]);
+  final themeProvider = startup[1] as ThemeProvider;
+  await CustomerAuthService.warmFromDisk();
 
   runApp(
-    ChangeNotifierProvider(
-      create: (_) => ThemeProvider(),
+    ChangeNotifierProvider.value(
+      value: themeProvider,
       child: const MyApp(),
     ),
   );
@@ -54,11 +59,20 @@ class _SessionGate extends StatefulWidget {
 }
 
 class _SessionGateState extends State<_SessionGate> {
-  late final Future<LoginResult?> _session = CustomerAuthService()
-      .restoreSession();
+  late final Future<LoginResult?> _session;
+
+  @override
+  void initState() {
+    super.initState();
+    _session = CustomerAuthService().restoreSession();
+  }
 
   @override
   Widget build(BuildContext context) {
+    final warm = CustomerAuthService.warmSessionResult;
+    if (warm != null) {
+      return _homeForResult(warm);
+    }
     return FutureBuilder<LoginResult?>(
       future: _session,
       builder: (context, snapshot) {
@@ -69,23 +83,27 @@ class _SessionGateState extends State<_SessionGate> {
         }
         final result = snapshot.data;
         if (result == null) return const LoginScreen();
-        if (result.type == AccountType.customer) {
-          return const IncomingCallListener(child: CustomerHomeScreen());
-        }
-        final role = result.profile['vai_tro'] as String?;
-        if (role == 'ADMIN') {
-          return const AdminMfaGate(child: AdminHomeScreen());
-        }
-        if (role == 'SHIPPER') {
-          return const IncomingCallListener(child: DeliveryHomeScreen());
-        }
-        if (role == 'NHAN_VIEN_LAY_HANG' || role == 'NHAN_VIEN_GIAO_HANG') {
-          return const IncomingCallListener(child: LastMileStaffScreen());
-        }
-        if (role == 'VAN_CHUYEN') return const TransportDriverHomeScreen();
-        if (role == 'QUAN_LY_KHO') return const WarehouseManagerHomeScreen();
-        return const EmployeeHomeScreen();
+        return _homeForResult(result);
       },
     );
+  }
+
+  Widget _homeForResult(LoginResult result) {
+    if (result.type == AccountType.customer) {
+      return const IncomingCallListener(child: CustomerHomeScreen());
+    }
+    final role = result.profile['vai_tro'] as String?;
+    if (role == 'ADMIN') {
+      return const AdminMfaGate(child: AdminHomeScreen());
+    }
+    if (role == 'SHIPPER') {
+      return const IncomingCallListener(child: DeliveryHomeScreen());
+    }
+    if (role == 'NHAN_VIEN_LAY_HANG' || role == 'NHAN_VIEN_GIAO_HANG') {
+      return const IncomingCallListener(child: LastMileStaffScreen());
+    }
+    if (role == 'VAN_CHUYEN') return const TransportDriverHomeScreen();
+    if (role == 'QUAN_LY_KHO') return const WarehouseManagerHomeScreen();
+    return const EmployeeHomeScreen();
   }
 }

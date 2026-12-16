@@ -7,8 +7,28 @@ class ThemeProvider extends ChangeNotifier {
   
   ThemeMode _themeMode = ThemeMode.system;
   
-  ThemeProvider() {
-    _loadThemeMode();
+  ThemeProvider({ThemeMode? initialMode}) {
+    if (initialMode != null) {
+      _themeMode = initialMode;
+    } else {
+      _loadThemeMode();
+    }
+  }
+
+  /// Tải sẵn ThemeMode song song lúc khởi động để tránh chớp giao diện và giảm độ trễ mở app.
+  static Future<ThemeProvider> preload() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_themeModeKey);
+      final mode = switch (raw) {
+        'ThemeMode.light' => ThemeMode.light,
+        'ThemeMode.dark' => ThemeMode.dark,
+        _ => ThemeMode.system,
+      };
+      return ThemeProvider(initialMode: mode);
+    } catch (_) {
+      return ThemeProvider(initialMode: ThemeMode.system);
+    }
   }
   
   /// Get current theme mode

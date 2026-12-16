@@ -1,8 +1,14 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/constants/app_colors.dart';
 import '../../services/customer_auth_service.dart';
 import '../../services/shipper_service.dart';
+import '../../services/support_chat_service.dart';
+import '../../services/system_notification_service.dart';
+import '../../services/wallet_service.dart';
 import '../../widgets/account_settings_card.dart';
 import '../../widgets/theme_toggle_button.dart';
 import '../../widgets/vinexpress_logo.dart';
@@ -25,12 +31,20 @@ class DeliveryHomeScreen extends StatefulWidget {
 
 class _DeliveryHomeScreenState extends State<DeliveryHomeScreen> {
   final _shipperService = ShipperService();
+  final _walletService = WalletService();
+  final _supportService = SupportChatService();
   final _scaffoldKey = GlobalKey<ScaffoldState>();
   int _tab = 0;
   bool? _receivingOrders;
   bool _updatingAvailability = false;
   String? _availabilityError;
   int _violationPoints = 0;
+  int _unreadSupport = 0;
+  bool _walletSeeded = false;
+  bool _violationsSeeded = false;
+  RealtimeChannel? _walletChannel;
+  RealtimeChannel? _supportChannel;
+  Timer? _liveWatcherTimer;
 
   @override
   void initState() {
@@ -40,16 +54,141 @@ class _DeliveryHomeScreenState extends State<DeliveryHomeScreen> {
             ?.toInt() ??
         0;
     _loadAvailability();
-    _loadViolationPoints();
+    _loadViolationPoints(initialSeed: true);
+    unawaited(_syncWalletNotifications(initialSeed: true));
+    unawaited(_checkSupportUnread(initialSeed: true));
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(SystemNotificationService.instance.ensurePermission());
+    });
+
+    final uid = Supabase.instance.client.auth.currentUser?.id;
+    if (uid != null) {
+      _walletChannel = Supabase.instance.client
+          .channel('shipper-wallet-notif-$uid')
+          .onPostgresChanges(
+            event: PostgresChangeEvent.insert,
+            schema: 'public',
+            table: 'giao_dich_vi',
+            callback: (_) => unawaited(_syncWalletNotifications()),
+          )
+          .subscribe();
+    }
+    _supportChannel = _supportService.subscribeThread(
+      onChanged: _checkSupportUnread,
+    );
+    _liveWatcherTimer = Timer.periodic(const Duration(seconds: 10), (_) {
+      unawaited(_syncWalletNotifications());
+      unawaited(_loadViolationPoints());
+      unawaited(_checkSupportUnread());
+      unawaited(_checkBackgroundNearbyOffers());
+    });
   }
 
-  Future<void> _loadViolationPoints() async {
+  @override
+  void dispose() {
+    _liveWatcherTimer?.cancel();
+    if (_walletChannel != null) {
+      Supabase.instance.client.removeChannel(_walletChannel!);
+    }
+    if (_supportChannel != null) {
+      Supabase.instance.client.removeChannel(_supportChannel!);
+    }
+    super.dispose();
+  }
+
+  Future<void> _syncWalletNotifications({bool initialSeed = false}) async {
+    try {
+      final txs = await _walletService.getTransactions(forceRefresh: true);
+      if (!mounted) return;
+      final firstRun = initialSeed || !_walletSeeded;
+      _walletSeeded = true;
+      for (final tx in txs) {
+        final rawId = tx['id'];
+        final key =
+            'shipper_wallet_tx_${rawId ?? '${tx['loai']}_${tx['so_tien']}_${tx['ngay_tao']}'}';
+        if (firstRun) {
+          SystemNotificationService.instance.seedDeliveredKey(key);
+          continue;
+        }
+        final msg = SystemNotificationService.describeWalletTransaction(
+          tx,
+          isEmployee: true,
+        );
+        if (msg != null) {
+          await SystemNotificationService.instance.showOnce(
+            eventKey: key,
+            title: msg.$1,
+            body: msg.$2,
+            subText: 'Ví Shipper',
+          );
+        } else {
+          SystemNotificationService.instance.seedDeliveredKey(key);
+        }
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _checkSupportUnread({bool initialSeed = false}) async {
+    try {
+      final count = await _supportService.getUserUnreadCount();
+      if (!mounted) return;
+      final prev = _unreadSupport;
+      _unreadSupport = count;
+      if (!initialSeed && count > prev) {
+        await SystemNotificationService.instance.showOnce(
+          eventKey: 'shipper_cskh_unread_$count',
+          title: 'Phản hồi mới từ CSKH VinExpress',
+          body: 'Bạn có $count tin nhắn hỗ trợ chưa đọc. Nhấn để xem ngay.',
+          subText: 'CSKH',
+        );
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _checkBackgroundNearbyOffers() async {
+    // Khi Shipper đang xem tab khác (Ví, Lịch sử, Hồ sơ) mà vẫn bật nhận đơn.
+    if (_tab == 0 || _receivingOrders != true) return;
+    try {
+      final active = await _shipperService.getActiveOrders();
+      if (active.isNotEmpty) return;
+      final nearby = await _shipperService.getNearbyOrders();
+      for (final order in nearby) {
+        final id = order['id'];
+        if (id == null) continue;
+        final code = '${order['ma_van_don'] ?? '#$id'}';
+        final fee = (order['phi_van_chuyen'] as num?)?.round() ?? 0;
+        await SystemNotificationService.instance.showOnce(
+          eventKey: 'shipper_nearby_offer_$id',
+          title: 'Đơn giao gần mới $code',
+          body: fee > 0
+              ? 'Cước ${SystemNotificationService.formatMoney(fee)}. Chuyển sang tab Đơn gần để nhận ngay!'
+              : 'Có đơn chặng ngắn mới quanh khu vực của bạn!',
+          subText: 'Shipper chặng ngắn',
+        );
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _loadViolationPoints({bool initialSeed = false}) async {
     try {
       final data = await _shipperService.getMyViolations();
       if (!mounted) return;
+      final nextPoints = (data['diem_vi_pham'] as num?)?.toInt() ?? 0;
+      final prevPoints = _violationPoints;
       setState(() {
-        _violationPoints = (data['diem_vi_pham'] as num?)?.toInt() ?? 0;
+        _violationPoints = nextPoints;
       });
+      if (!initialSeed && _violationsSeeded && nextPoints > prevPoints) {
+        final added = nextPoints - prevPoints;
+        await SystemNotificationService.instance.showOnce(
+          eventKey: 'shipper_violation_pts_$nextPoints',
+          title: 'Cảnh báo điểm vi phạm (+$added điểm)',
+          body:
+              'Tổng điểm vi phạm hiện tại: $nextPoints/10. Vui lòng kiểm tra mục Điểm vi phạm.',
+          subText: 'Cảnh báo tài khoản',
+        );
+      }
+      _violationsSeeded = true;
     } catch (_) {}
   }
 

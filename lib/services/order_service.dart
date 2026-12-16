@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:geocoding/geocoding.dart' as native_geocoding;
 import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../core/config/supabase_config.dart';
 import 'wallet_service.dart';
@@ -45,11 +46,41 @@ class OrderService {
 
   static const _ordersCacheTtl = Duration(seconds: 25);
   static const _feeConfigCacheTtl = Duration(minutes: 5);
+  static const _diskOrdersPrefix = 'vinexpress_cached_orders_v1_';
 
   static List<Map<String, dynamic>>? get cachedCustomerOrders {
     final uid = SupabaseConfig.client.auth.currentUser?.id;
     if (uid == null || uid != _cachedOrdersUid) return null;
     return _cachedOrders;
+  }
+
+  /// Nạp nhanh danh sách đơn gần nhất từ bộ nhớ máy để Trang chủ hiện tức thì khi mở app.
+  static Future<void> warmDiskCache(String uid) async {
+    if (_cachedOrdersUid == uid && _cachedOrders != null) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString('$_diskOrdersPrefix$uid');
+      if (raw == null || raw.isEmpty) return;
+      final decoded = jsonDecode(raw);
+      if (decoded is List) {
+        _cachedOrdersUid = uid;
+        _cachedOrders = decoded
+            .whereType<Map>()
+            .map((e) => Map<String, dynamic>.from(e))
+            .toList();
+      }
+    } catch (_) {}
+  }
+
+  static Future<void> _saveDiskCache(
+    String uid,
+    List<Map<String, dynamic>> list,
+  ) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final compact = list.take(30).toList();
+      await prefs.setString('$_diskOrdersPrefix$uid', jsonEncode(compact));
+    } catch (_) {}
   }
 
   static void invalidateOrdersCache() {
@@ -59,10 +90,16 @@ class OrderService {
   }
 
   static void clearCache() {
+    final oldUid = _cachedOrdersUid;
     _cachedOrdersUid = null;
     invalidateOrdersCache();
     _cachedFeeConfig = null;
     _cachedFeeConfigAt = null;
+    if (oldUid != null) {
+      SharedPreferences.getInstance().then((prefs) {
+        prefs.remove('$_diskOrdersPrefix$oldUid');
+      }).catchError((_) {});
+    }
   }
 
   Future<List<Map<String, dynamic>>> getAvailableVouchers() async {
@@ -137,6 +174,7 @@ class OrderService {
           _cachedOrdersUid = uid;
           _cachedOrders = list;
           _cachedOrdersAt = DateTime.now();
+          _saveDiskCache(uid, list);
         }
         return list;
       } on PostgrestException catch (error) {

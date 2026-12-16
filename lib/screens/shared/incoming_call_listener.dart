@@ -6,6 +6,7 @@ import 'package:flutter_ringtone_player/flutter_ringtone_player.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/config/supabase_config.dart';
+import '../../services/system_notification_service.dart';
 import 'agora_voice_call_screen.dart';
 
 class IncomingCallListener extends StatefulWidget {
@@ -62,6 +63,15 @@ class _IncomingCallListenerState extends State<IncomingCallListener> {
     final orderId = (call['don_hang_id'] as num?)?.toInt();
     if (orderId == null) return;
     _showingCallId = id;
+    final callerName = '${call['ten_nguoi_goi'] ?? 'VinExpress'}';
+    unawaited(
+      SystemNotificationService.instance.showOnce(
+        eventKey: 'incoming_call_$id',
+        title: 'Cuộc gọi đến trên VinExpress',
+        body: '$callerName đang gọi cho bạn. Nhấn để mở ứng dụng nghe máy!',
+        subText: 'Cuộc gọi thoại',
+      ),
+    );
     if (!kIsWeb) {
       await FlutterRingtonePlayer().playRingtone(looping: true, volume: 1);
     }

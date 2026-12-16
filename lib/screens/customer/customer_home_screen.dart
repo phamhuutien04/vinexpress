@@ -8,6 +8,8 @@ import '../../core/constants/app_colors.dart';
 import '../../services/customer_auth_service.dart';
 import '../../services/order_service.dart';
 import '../../services/support_chat_service.dart';
+import '../../services/system_notification_service.dart';
+import '../../services/wallet_service.dart';
 import '../../widgets/vinexpress_logo.dart';
 import '../shared/support_chat_screen.dart';
 import 'create_order_screen.dart';
@@ -38,18 +40,23 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
 
   final _orderService = OrderService();
   final _supportService = SupportChatService();
+  final _walletService = WalletService();
   int _waitingCount = 0;
   int _deliveringCount = 0;
   int _deliveredCount = 0;
   bool _loadingSummary = true;
   String? _summaryError;
   List<Map<String, dynamic>> _orders = [];
+  final Map<int, String> _knownOrderStatuses = {};
+  final Map<int, int?> _knownOrderAssignees = {};
+  bool _walletSeeded = false;
   int _unreadNotifications = 0;
   int _unreadSupport = 0;
   int _selectedTab = 0;
   String _historyTitle = 'Lịch sử đơn hàng';
   Set<String>? _historyStatuses;
   RealtimeChannel? _supportChannel;
+  RealtimeChannel? _customerEventsChannel;
   Timer? _supportTimer;
 
   Map<String, dynamic> get _customer =>
@@ -67,16 +74,144 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
     }
     _loadOrderSummary(silent: cached != null);
     _refreshSupportUnread();
+    unawaited(_syncWalletNotifications(initialSeed: true));
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(SystemNotificationService.instance.ensurePermission());
+    });
     _supportChannel = _supportService.subscribeThread(
       onChanged: _refreshSupportUnread,
     );
-    _supportTimer = Timer.periodic(
-      const Duration(seconds: 12),
-      (_) => _refreshSupportUnread(),
-    );
+    _subscribeCustomerEvents();
+    _supportTimer = Timer.periodic(const Duration(seconds: 10), (_) {
+      _refreshSupportUnread();
+      unawaited(_loadOrderSummary(forceRefresh: true, silent: true));
+      unawaited(_syncWalletNotifications());
+    });
   }
 
-  void _applyOrdersData(List<Map<String, dynamic>> orders) {
+  void _subscribeCustomerEvents() {
+    final customerId = (_customer['id'] as num?)?.toInt();
+    final uid = Supabase.instance.client.auth.currentUser?.id;
+    if (uid == null) return;
+    var channel = Supabase.instance.client.channel('customer-live-$uid');
+    if (customerId != null) {
+      channel = channel.onPostgresChanges(
+        event: PostgresChangeEvent.update,
+        schema: 'public',
+        table: 'don_hang',
+        filter: PostgresChangeFilter(
+          type: PostgresChangeFilterType.eq,
+          column: 'khach_hang_id',
+          value: customerId,
+        ),
+        callback: (_) {
+          unawaited(_loadOrderSummary(forceRefresh: true, silent: true));
+        },
+      );
+    }
+    _customerEventsChannel = channel
+        .onPostgresChanges(
+          event: PostgresChangeEvent.insert,
+          schema: 'public',
+          table: 'giao_dich_vi',
+          callback: (_) {
+            unawaited(_syncWalletNotifications());
+          },
+        )
+        .subscribe();
+  }
+
+  Future<void> _syncWalletNotifications({bool initialSeed = false}) async {
+    try {
+      final txs = await _walletService.getTransactions(forceRefresh: true);
+      if (!mounted) return;
+      final firstRun = initialSeed || !_walletSeeded;
+      _walletSeeded = true;
+      for (final tx in txs) {
+        final rawId = tx['id'];
+        final key =
+            'cust_wallet_tx_${rawId ?? '${tx['loai']}_${tx['so_tien']}_${tx['ngay_tao']}'}';
+        if (firstRun) {
+          SystemNotificationService.instance.seedDeliveredKey(key);
+          continue;
+        }
+        final msg = SystemNotificationService.describeWalletTransaction(
+          tx,
+          isEmployee: false,
+        );
+        if (msg != null) {
+          await SystemNotificationService.instance.showOnce(
+            eventKey: key,
+            title: msg.$1,
+            body: msg.$2,
+            subText: 'Ví VinExpress',
+          );
+        } else {
+          SystemNotificationService.instance.seedDeliveredKey(key);
+        }
+      }
+      if (!firstRun) {
+        final unread = await CustomerNotificationsScreen.countUnread();
+        if (mounted && unread != _unreadNotifications) {
+          setState(() => _unreadNotifications = unread);
+        }
+      }
+    } catch (_) {}
+  }
+
+  void _applyOrdersData(
+    List<Map<String, dynamic>> orders, {
+    bool notifyStatusChanges = false,
+  }) {
+    final hadBaseline = _knownOrderStatuses.isNotEmpty;
+    if (notifyStatusChanges && hadBaseline) {
+      for (final order in orders) {
+        final id = (order['id'] as num?)?.toInt();
+        final status = '${order['trang_thai'] ?? ''}';
+        if (id == null || status.isEmpty) continue;
+        final code = '${order['ma_van_don'] ?? '#$id'}';
+        final previous = _knownOrderStatuses[id];
+        final prevAssignee = _knownOrderAssignees[id];
+        final currentAssignee =
+            (order['nhan_vien_hien_tai_id'] as num?)?.toInt() ??
+            (order['nhan_vien_lay_hang_id'] as num?)?.toInt();
+
+        if (previous != null && previous != status) {
+          unawaited(
+            SystemNotificationService.instance.showOnce(
+              eventKey: 'cust_order_status_${id}_$status',
+              title: 'Cập nhật đơn hàng $code',
+              body: _statusNotificationBody(code, status),
+              subText: 'Đơn hàng',
+            ),
+          );
+        } else if (status == 'CHO_LAY_HANG' &&
+            prevAssignee == null &&
+            currentAssignee != null &&
+            _knownOrderAssignees.containsKey(id)) {
+          unawaited(
+            SystemNotificationService.instance.showOnce(
+              eventKey: 'cust_order_accepted_${id}_$currentAssignee',
+              title: 'Đơn $code đã có nhân viên tiếp nhận',
+              body:
+                  'Nhân viên VinExpress đang trên đường di chuyển tới điểm lấy hàng.',
+              subText: 'Lấy hàng',
+            ),
+          );
+        }
+      }
+    }
+    for (final order in orders) {
+      final id = (order['id'] as num?)?.toInt();
+      final status = '${order['trang_thai'] ?? ''}';
+      if (id != null && status.isNotEmpty) {
+        _knownOrderStatuses[id] = status;
+        _knownOrderAssignees[id] =
+            (order['nhan_vien_hien_tai_id'] as num?)?.toInt() ??
+            (order['nhan_vien_lay_hang_id'] as num?)?.toInt();
+      }
+    }
+
     _orders = orders;
     _waitingCount = orders
         .where((order) => order['trang_thai'] == 'CHO_LAY_HANG')
@@ -102,14 +237,43 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
     if (_supportChannel != null) {
       Supabase.instance.client.removeChannel(_supportChannel!);
     }
+    if (_customerEventsChannel != null) {
+      Supabase.instance.client.removeChannel(_customerEventsChannel!);
+    }
     super.dispose();
   }
 
   Future<void> _refreshSupportUnread() async {
     final count = await _supportService.getUserUnreadCount();
     if (!mounted || count == _unreadSupport) return;
+    final previous = _unreadSupport;
     setState(() => _unreadSupport = count);
+    if (count > previous) {
+      unawaited(
+        SystemNotificationService.instance.showOnce(
+          eventKey: 'cust_cskh_unread_$count',
+          title: 'Phản hồi mới từ CSKH VinExpress',
+          body: 'Bạn có $count tin nhắn hỗ trợ chưa đọc. Nhấn để xem ngay.',
+          subText: 'CSKH',
+        ),
+      );
+    }
   }
+
+  String _statusNotificationBody(String code, String status) => switch (status) {
+    'DA_LAY_HANG' => 'Nhân viên đã nhận kiện $code từ người gửi.',
+    'DEN_KHO_TRUNG_CHUYEN' => 'Kiện hàng $code đã nhập kho trung chuyển.',
+    'DA_XEP_HANG' || 'DANG_VAN_CHUYEN' =>
+      'Kiện hàng $code đang trên xe vận chuyển liên tỉnh.',
+    'DEN_KHO_DICH' => 'Kiện hàng $code đã đến kho đích khu vực nhận.',
+    'GIAO_CHO_SHIPPER' || 'DANG_GIAO_HANG' =>
+      'Nhân viên giao hàng đang trên đường giao đơn $code!',
+    'DA_GIAO_HANG' => 'Đơn hàng $code đã được giao thành công.',
+    'GIAO_HANG_THAT_BAI' || 'HOAN_HANG' =>
+      'Đơn hàng $code giao chưa thành công và đang xử lý hoàn trả.',
+    'DA_HUY' => 'Đơn hàng $code đã được hủy.',
+    _ => 'Trạng thái đơn hàng $code vừa được cập nhật.',
+  };
 
   Future<void> _loadOrderSummary({
     bool forceRefresh = false,
@@ -128,7 +292,7 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
       final unread = await CustomerNotificationsScreen.countUnread();
       if (!mounted) return;
       setState(() {
-        _applyOrdersData(orders);
+        _applyOrdersData(orders, notifyStatusChanges: true);
         _unreadNotifications = unread;
       });
     } on OrderServiceException catch (error) {

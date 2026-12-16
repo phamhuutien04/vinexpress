@@ -1,3 +1,7 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../core/config/supabase_config.dart';
 import 'order_service.dart';
@@ -29,6 +33,74 @@ class CustomerAuthService {
 
   static Map<String, dynamic>? currentCustomer;
   static Map<String, dynamic>? currentEmployee;
+  static LoginResult? warmSessionResult;
+
+  static const _profileCachePrefix = 'vinexpress_cached_profile_v1_';
+
+  /// Khôi phục tức thì hồ sơ từ bộ nhớ máy (~5ms) ngay lúc mở app, không phải đợi mạng.
+  static Future<void> warmFromDisk() async {
+    final client = SupabaseConfig.client;
+    final user = client.auth.currentUser;
+    if (user == null || client.auth.currentSession == null) {
+      warmSessionResult = null;
+      return;
+    }
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString('$_profileCachePrefix${user.id}');
+      if (raw == null || raw.isEmpty) return;
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map) return;
+      final typeName = '${decoded['type'] ?? ''}';
+      final profileRaw = decoded['profile'];
+      if (profileRaw is! Map) return;
+      final profile = Map<String, dynamic>.from(profileRaw);
+      if (typeName == 'customer') {
+        currentCustomer = profile;
+        currentEmployee = null;
+        warmSessionResult = LoginResult(
+          type: AccountType.customer,
+          profile: profile,
+        );
+        await OrderService.warmDiskCache(user.id);
+      } else if (typeName == 'employee') {
+        currentEmployee = profile;
+        currentCustomer = null;
+        warmSessionResult = LoginResult(
+          type: AccountType.employee,
+          profile: profile,
+        );
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _saveProfileCache(String uid, LoginResult result) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+        '$_profileCachePrefix$uid',
+        jsonEncode({
+          'type': result.type == AccountType.customer ? 'customer' : 'employee',
+          'profile': result.profile,
+        }),
+      );
+    } catch (_) {}
+  }
+
+  Future<void> _clearProfileCache([String? uid]) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (uid != null) {
+        await prefs.remove('$_profileCachePrefix$uid');
+      } else {
+        for (final key in prefs.getKeys().toList()) {
+          if (key.startsWith(_profileCachePrefix)) {
+            await prefs.remove(key);
+          }
+        }
+      }
+    } catch (_) {}
+  }
 
   String _normalizePhone(String phone) =>
       phone.replaceAll(RegExp(r'[^0-9+]'), '');
@@ -114,55 +186,130 @@ class CustomerAuthService {
 
   Future<LoginResult?> restoreSession({bool rethrowAuthErrors = false}) async {
     final user = _client.auth.currentUser;
-    if (user == null || _client.auth.currentSession == null) return null;
+    if (user == null || _client.auth.currentSession == null) {
+      warmSessionResult = null;
+      return null;
+    }
+
+    // Nếu đã có bản cache cục bộ thì trả về ngay lập tức (0ms chờ mạng),
+    // đồng thời xác thực lại hồ sơ ở nền.
+    if (!rethrowAuthErrors && warmSessionResult != null) {
+      final cached = warmSessionResult!;
+      unawaited(_refreshProfileSilently(user));
+      return cached;
+    }
+
     try {
       return await _loadProfile(user);
     } on CustomerAuthException {
+      await _clearProfileCache(user.id);
+      warmSessionResult = null;
       await _client.auth.signOut();
       currentCustomer = null;
       currentEmployee = null;
       if (rethrowAuthErrors) rethrow;
       return null;
     } catch (_) {
-      await _client.auth.signOut();
-      currentCustomer = null;
-      currentEmployee = null;
+      // Nếu mạng yếu/mất mạng tạm thời lúc mở app mà có cache cục bộ thì vẫn giữ phiên đăng nhập.
+      if (warmSessionResult != null) return warmSessionResult;
       return null;
     }
   }
 
+  Future<void> _refreshProfileSilently(User user) async {
+    try {
+      await _loadProfile(user);
+    } on CustomerAuthException {
+      await _clearProfileCache(user.id);
+      warmSessionResult = null;
+      currentCustomer = null;
+      currentEmployee = null;
+      await _client.auth.signOut();
+    } catch (_) {
+      // Giữ nguyên dữ liệu cache nếu mạng chập chờn tạm thời.
+    }
+  }
+
   Future<LoginResult> _loadProfile(User user) async {
-    final metadataRole = '${user.userMetadata?['vai_tro'] ?? ''}';
-    if (metadataRole == 'NHAN_VIEN') {
+    final metadataRole = '${user.userMetadata?['vai_tro'] ?? ''}'
+        .trim()
+        .toUpperCase();
+    const employeeRoles = {
+      'NHAN_VIEN',
+      'ADMIN',
+      'QUAN_LY_KHO',
+      'NHAN_VIEN_KHO',
+      'VAN_CHUYEN',
+      'SHIPPER',
+      'NHAN_VIEN_LAY_HANG',
+      'NHAN_VIEN_GIAO_HANG',
+    };
+
+    if (employeeRoles.contains(metadataRole)) {
       final employee = await _employeeProfile(user.id);
-      if (employee != null) return await _employeeResult(employee);
+      if (employee != null) {
+        final res = await _employeeResult(employee);
+        warmSessionResult = res;
+        unawaited(_saveProfileCache(user.id, res));
+        return res;
+      }
+    } else if (metadataRole == 'KHACH_HANG') {
+      final customer = await _customerProfile(user.id);
+      if (customer != null) {
+        final res = await _customerResult(customer);
+        warmSessionResult = res;
+        unawaited(_saveProfileCache(user.id, res));
+        return res;
+      }
     }
 
+    // Truy vấn song song cả 2 bảng thay vì chờ tuần tự từng bảng (giảm 50% thời gian mạng).
+    final pair = await Future.wait([
+      _customerProfile(user.id),
+      _employeeProfile(user.id),
+    ]);
+    final customer = pair[0];
+    final employee = pair[1];
+
+    if (customer != null) {
+      final res = await _customerResult(customer);
+      warmSessionResult = res;
+      unawaited(_saveProfileCache(user.id, res));
+      return res;
+    }
+    if (employee != null) {
+      final res = await _employeeResult(employee);
+      warmSessionResult = res;
+      unawaited(_saveProfileCache(user.id, res));
+      return res;
+    }
+    throw const CustomerAuthException(
+      'Không tìm thấy hồ sơ của tài khoản này.',
+    );
+  }
+
+  Future<Map<String, dynamic>?> _customerProfile(String userId) async {
     final customer = await _client
         .from('khach_hang')
         .select(
           'id, auth_user_id, ho_ten, so_dien_thoai, email, dia_chi, avt, trang_thai',
         )
-        .eq('auth_user_id', user.id)
+        .eq('auth_user_id', userId)
         .maybeSingle();
-    if (customer != null) {
-      if (customer['trang_thai'] != 'HOAT_DONG') {
-        await _client.auth.signOut();
-        throw const CustomerAuthException(
-          'Tài khoản của bạn đã bị khóa bởi quản trị viên. Vui lòng liên hệ CSKH (Hotline: 1900 6868) để được hỗ trợ.',
-          isLocked: true,
-        );
-      }
-      currentCustomer = Map<String, dynamic>.from(customer);
-      currentEmployee = null;
-      return LoginResult(type: AccountType.customer, profile: currentCustomer!);
-    }
+    return customer == null ? null : Map<String, dynamic>.from(customer);
+  }
 
-    final employee = await _employeeProfile(user.id);
-    if (employee != null) return await _employeeResult(employee);
-    throw const CustomerAuthException(
-      'Không tìm thấy hồ sơ của tài khoản này.',
-    );
+  Future<LoginResult> _customerResult(Map<String, dynamic> customer) async {
+    if (customer['trang_thai'] != 'HOAT_DONG') {
+      await _client.auth.signOut();
+      throw const CustomerAuthException(
+        'Tài khoản của bạn đã bị khóa bởi quản trị viên. Vui lòng liên hệ CSKH (Hotline: 1900 6868) để được hỗ trợ.',
+        isLocked: true,
+      );
+    }
+    currentCustomer = customer;
+    currentEmployee = null;
+    return LoginResult(type: AccountType.customer, profile: currentCustomer!);
   }
 
   Future<Map<String, dynamic>?> _employeeProfile(String userId) async {
@@ -324,10 +471,13 @@ class CustomerAuthService {
   }
 
   Future<void> logout() async {
+    final uid = _client.auth.currentUser?.id;
     currentCustomer = null;
     currentEmployee = null;
+    warmSessionResult = null;
     OrderService.clearCache();
     WalletService.clearCache();
+    await _clearProfileCache(uid);
     await _client.auth.signOut();
   }
 

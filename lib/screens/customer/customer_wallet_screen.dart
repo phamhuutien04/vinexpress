@@ -28,6 +28,7 @@ class _CustomerWalletScreenState extends State<CustomerWalletScreen> {
   List<Map<String, dynamic>> _transactions = [];
   bool _loading = true;
   bool _refreshing = false;
+  bool _creatingTopUp = false;
   String? _error;
   String _txFilter = 'all'; // 'all' | 'in' | 'out'
   RealtimeChannel? _walletChannel;
@@ -183,6 +184,7 @@ class _CustomerWalletScreenState extends State<CustomerWalletScreen> {
   }
 
   Future<void> _topUpWithPayos() async {
+    if (_creatingTopUp) return;
     final amount = await showModalBottomSheet<int>(
       context: context,
       isScrollControlled: true,
@@ -194,13 +196,19 @@ class _CustomerWalletScreenState extends State<CustomerWalletScreen> {
     );
     if (amount == null || !mounted) return;
 
+    setState(() => _creatingTopUp = true);
     try {
       final checkout = await _payosService.createWalletTopUp(amount: amount);
       if (!mounted) return;
+      setState(() => _creatingTopUp = false);
       final paid = await _showPayosQr(checkout);
-      if (paid && mounted) await _load();
+      if (paid && mounted) await _load(forceRefresh: true);
     } on PayosServiceException catch (error) {
       if (mounted) _message(error.message, error: true);
+    } finally {
+      if (mounted && _creatingTopUp) {
+        setState(() => _creatingTopUp = false);
+      }
     }
   }
 
@@ -483,7 +491,7 @@ class _CustomerWalletScreenState extends State<CustomerWalletScreen> {
                                 children: [
                                   Expanded(
                                     child: FilledButton.icon(
-                                      onPressed: _loading
+                                      onPressed: _loading || _creatingTopUp
                                           ? null
                                           : _topUpWithPayos,
                                       style: FilledButton.styleFrom(
@@ -493,13 +501,24 @@ class _CustomerWalletScreenState extends State<CustomerWalletScreen> {
                                         shape: const StadiumBorder(),
                                         elevation: 0,
                                       ),
-                                      icon: const Icon(
-                                        Icons.qr_code_2_rounded,
-                                        size: 20,
-                                      ),
-                                      label: const Text(
-                                        'Nạp tiền',
-                                        style: TextStyle(
+                                      icon: _creatingTopUp
+                                          ? const SizedBox(
+                                              width: 18,
+                                              height: 18,
+                                              child: CircularProgressIndicator(
+                                                strokeWidth: 2,
+                                                color: Colors.white,
+                                              ),
+                                            )
+                                          : const Icon(
+                                              Icons.qr_code_2_rounded,
+                                              size: 20,
+                                            ),
+                                      label: Text(
+                                        _creatingTopUp
+                                            ? 'Đang tạo QR...'
+                                            : 'Nạp tiền',
+                                        style: const TextStyle(
                                           fontWeight: FontWeight.w700,
                                         ),
                                       ),
@@ -954,71 +973,158 @@ class _CustomerPayosQrDialogState extends State<_CustomerPayosQrDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     final qrCode = widget.checkout.qrCode;
-    return AlertDialog(
-      title: const Text('Quét QR để nạp ví'),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            'Thanh toán ${_money(widget.checkout.amount)} qua ứng dụng ngân hàng.',
-            textAlign: TextAlign.center,
-          ),
-          const SizedBox(height: 18),
-          if (qrCode != null && qrCode.isNotEmpty)
-            Container(
-              padding: const EdgeInsets.all(12),
-              color: Colors.white,
-              child: QrImageView(
-                data: qrCode,
-                version: QrVersions.auto,
-                size: 230,
-                errorCorrectionLevel: QrErrorCorrectLevel.M,
-              ),
-            )
-          else
-            const Padding(
-              padding: EdgeInsets.all(32),
-              child: Icon(Icons.qr_code_2_rounded, size: 96),
-            ),
-          const SizedBox(height: 14),
-          const Text(
-            'QR sẽ tự đóng khi thanh toán thành công và ví được cộng tiền. Chọn “Hủy” sẽ hủy QR này.',
-            textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 12),
-          ),
-        ],
-      ),
-      actions: [
-        TextButton(
-          onPressed: _cancelling ? null : _cancelPayment,
-          child: _cancelling
-              ? const SizedBox(
-                  width: 18,
-                  height: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : const Text('Hủy'),
-        ),
-        FilledButton.icon(
-          onPressed: _cancelling
-              ? null
-              : () async {
-                  final opened = await launchUrl(
-                    Uri.parse(widget.checkout.checkoutUrl),
-                    mode: LaunchMode.externalApplication,
-                  );
-                  if (!context.mounted || opened) return;
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('Không mở được trang thanh toán.'),
+    final compact = MediaQuery.sizeOf(context).width < 420;
+    final qrSize = compact ? 196.0 : 236.0;
+
+    // Dùng Dialog thay vì AlertDialog để không bọc QrImageView (LayoutBuilder)
+    // trong IntrinsicWidth gây ẩn hộp thoại trên bản Release điện thoại.
+    return Dialog(
+      insetPadding: const EdgeInsets.all(20),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 430, maxHeight: 680),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(24, 24, 24, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 11,
+                  vertical: 5,
+                ),
+                decoration: BoxDecoration(
+                  color: AppColors.primary.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: const Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.qr_code_scanner_rounded,
+                      size: 15,
+                      color: AppColors.primary,
                     ),
-                  );
-                },
-          icon: const Icon(Icons.open_in_new_rounded),
-          label: const Text('Mở thanh toán'),
+                    SizedBox(width: 6),
+                    Text(
+                      'VIETQR TỰ ĐỘNG',
+                      style: TextStyle(
+                        color: AppColors.primary,
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+              const Text(
+                'Quét QR để nạp ví',
+                style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'Thanh toán ${_money(widget.checkout.amount)} qua ứng dụng ngân hàng.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: colors.onSurfaceVariant),
+              ),
+              const SizedBox(height: 18),
+              if (qrCode != null && qrCode.isNotEmpty)
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(
+                      color: AppColors.primary.withValues(alpha: 0.28),
+                      width: 1.5,
+                    ),
+                  ),
+                  child: SizedBox(
+                    width: qrSize,
+                    height: qrSize,
+                    child: QrImageView(
+                      data: qrCode,
+                      version: QrVersions.auto,
+                      size: qrSize,
+                      errorCorrectionLevel: QrErrorCorrectLevel.M,
+                    ),
+                  ),
+                )
+              else
+                const Padding(
+                  padding: EdgeInsets.all(32),
+                  child: Icon(Icons.qr_code_2_rounded, size: 96),
+                ),
+              const SizedBox(height: 14),
+              Text(
+                'QR sẽ tự đóng khi thanh toán thành công và ví được cộng tiền. Chọn “Hủy” sẽ hủy QR này.',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 12,
+                  color: colors.onSurfaceVariant,
+                  height: 1.4,
+                ),
+              ),
+              const SizedBox(height: 18),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: _cancelling ? null : _cancelPayment,
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(0, 46),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(13),
+                        ),
+                      ),
+                      child: _cancelling
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Text('Hủy'),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    flex: 2,
+                    child: FilledButton.icon(
+                      onPressed: _cancelling
+                          ? null
+                          : () async {
+                              final opened = await launchUrl(
+                                Uri.parse(widget.checkout.checkoutUrl),
+                                mode: LaunchMode.externalApplication,
+                              );
+                              if (!context.mounted || opened) return;
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text(
+                                    'Không mở được trang thanh toán.',
+                                  ),
+                                ),
+                              );
+                            },
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size(0, 46),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(13),
+                        ),
+                      ),
+                      icon: const Icon(Icons.open_in_new_rounded, size: 18),
+                      label: const Text('Mở thanh toán'),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
-      ],
+      ),
     );
   }
 }

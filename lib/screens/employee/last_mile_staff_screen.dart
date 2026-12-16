@@ -1,10 +1,15 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/constants/app_colors.dart';
 import '../../services/customer_auth_service.dart';
 import '../../services/last_mile_staff_service.dart';
+import '../../services/support_chat_service.dart';
+import '../../services/system_notification_service.dart';
 import '../../widgets/account_settings_card.dart';
 import '../../widgets/dots_loading_indicator.dart';
 import '../../widgets/vinexpress_logo.dart';
@@ -27,6 +32,7 @@ class LastMileStaffScreen extends StatefulWidget {
 
 class _LastMileStaffScreenState extends State<LastMileStaffScreen> {
   final _service = LastMileStaffService();
+  final _supportService = SupportChatService();
   final _scaffoldKey = GlobalKey<ScaffoldState>();
   bool _loading = true;
   String? _error;
@@ -36,6 +42,11 @@ class _LastMileStaffScreenState extends State<LastMileStaffScreen> {
   final Set<int> _busyOrderIds = {};
   bool _showMyOrders = false;
   int _tabIndex = 0;
+  bool _tasksSeeded = false;
+  int _unreadSupport = 0;
+  RealtimeChannel? _ordersChannel;
+  RealtimeChannel? _supportChannel;
+  Timer? _syncTimer;
 
   bool get _pickup =>
       CustomerAuthService.currentEmployee?['vai_tro'] == 'NHAN_VIEN_LAY_HANG';
@@ -50,13 +61,121 @@ class _LastMileStaffScreenState extends State<LastMileStaffScreen> {
   void initState() {
     super.initState();
     _load();
+    unawaited(_checkSupportUnread(initialSeed: true));
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(SystemNotificationService.instance.ensurePermission());
+    });
+    final uid = Supabase.instance.client.auth.currentUser?.id;
+    if (uid != null) {
+      _ordersChannel = Supabase.instance.client
+          .channel('area-staff-orders-$uid')
+          .onPostgresChanges(
+            event: PostgresChangeEvent.all,
+            schema: 'public',
+            table: 'don_hang',
+            callback: (_) => unawaited(_load(silent: true)),
+          )
+          .subscribe();
+    }
+    _supportChannel = _supportService.subscribeThread(
+      onChanged: _checkSupportUnread,
+    );
+    _syncTimer = Timer.periodic(const Duration(seconds: 10), (_) {
+      unawaited(_load(silent: true));
+      unawaited(_checkSupportUnread());
+    });
   }
 
-  Future<void> _load() async {
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
+  @override
+  void dispose() {
+    _syncTimer?.cancel();
+    if (_ordersChannel != null) {
+      Supabase.instance.client.removeChannel(_ordersChannel!);
+    }
+    if (_supportChannel != null) {
+      Supabase.instance.client.removeChannel(_supportChannel!);
+    }
+    super.dispose();
+  }
+
+  Future<void> _checkSupportUnread({bool initialSeed = false}) async {
+    try {
+      final count = await _supportService.getUserUnreadCount();
+      if (!mounted) return;
+      final prev = _unreadSupport;
+      _unreadSupport = count;
+      if (!initialSeed && count > prev) {
+        await SystemNotificationService.instance.showOnce(
+          eventKey: 'area_staff_cskh_unread_$count',
+          title: 'Phản hồi mới từ CSKH VinExpress',
+          body: 'Bạn có $count tin nhắn hỗ trợ chưa đọc. Nhấn để xem ngay.',
+          subText: 'CSKH',
+        );
+      }
+    } catch (_) {}
+  }
+
+  void _notifyNewAreaTasks(
+    List<Map<String, dynamic>> tasks, {
+    required bool initialSeed,
+  }) {
+    for (final item in tasks) {
+      final id = (item['id'] as num?)?.toInt();
+      if (id == null) continue;
+      final claimed = item['da_nhan'] == true;
+      final key = _pickup
+          ? 'area_pickup_task_$id'
+          : 'area_delivery_task_${id}_${item['trang_thai']}';
+      if (initialSeed) {
+        SystemNotificationService.instance.seedDeliveredKey(key);
+        continue;
+      }
+      if (_pickup && claimed) {
+        // Đơn do chính nhân viên vừa bấm nhận trên máy thì không cần bắn lại thông báo đơn mới.
+        SystemNotificationService.instance.seedDeliveredKey(key);
+        continue;
+      }
+      final code = '${item['ma_van_don'] ?? '#$id'}';
+      final customerName = '${item['ten_khach'] ?? ''}'.trim();
+      final address = '${item['dia_chi'] ?? ''}'.trim();
+      final detail = [
+        if (customerName.isNotEmpty) customerName,
+        if (address.isNotEmpty) address,
+      ].join(' • ');
+
+      if (_pickup) {
+        unawaited(
+          SystemNotificationService.instance.showOnce(
+            eventKey: key,
+            title: 'Đơn lấy hàng mới khu vực: $code',
+            body: detail.isEmpty
+                ? 'Có đơn chờ lấy hàng mới trong khu vực bạn phụ trách.'
+                : detail,
+            subText: 'Nhân viên lấy hàng',
+          ),
+        );
+      } else {
+        unawaited(
+          SystemNotificationService.instance.showOnce(
+            eventKey: key,
+            title: 'Kiện giao chặng cuối: $code',
+            body: detail.isEmpty
+                ? 'Có kiện hàng cần giao trong khu vực bạn phụ trách.'
+                : detail,
+            subText: 'Nhân viên giao hàng',
+          ),
+        );
+      }
+    }
+  }
+
+  Future<void> _load({bool silent = false}) async {
+    if (!silent) {
+      setState(() {
+        _loading = true;
+        _error = null;
+      });
+    }
     try {
       final empId =
           (CustomerAuthService.currentEmployee?['id'] as num?)?.toInt();
@@ -68,16 +187,20 @@ class _LastMileStaffScreenState extends State<LastMileStaffScreen> {
           ? <Map<String, dynamic>>[]
           : await _service.deliveryHistory(empId);
       if (mounted) {
+        final firstSeed = !_tasksSeeded;
+        _tasksSeeded = true;
+        _notifyNewAreaTasks(tasks, initialSeed: firstSeed);
         setState(() {
           _tasks = tasks;
           _pickupHistory = history;
           _deliveryHistory = delHistory;
+          if (silent) _error = null;
         });
       }
     } catch (e) {
-      if (mounted) setState(() => _error = e.toString());
+      if (mounted && !silent) setState(() => _error = e.toString());
     } finally {
-      if (mounted) setState(() => _loading = false);
+      if (mounted && !silent) setState(() => _loading = false);
     }
   }
 
