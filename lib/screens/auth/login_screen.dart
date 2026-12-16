@@ -99,7 +99,7 @@ class _LoginScreenState extends State<LoginScreen> {
               return const IncomingCallListener(child: DeliveryHomeScreen());
             }
             if (role == 'NHAN_VIEN_LAY_HANG' || role == 'NHAN_VIEN_GIAO_HANG') {
-              return const LastMileStaffScreen();
+              return const IncomingCallListener(child: LastMileStaffScreen());
             }
             if (role == 'VAN_CHUYEN') {
               return const TransportDriverHomeScreen();

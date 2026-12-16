@@ -1,16 +1,13 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 import 'package:latlong2/latlong.dart';
-
-import '../../widgets/vietnam_island_markers.dart';
-import '../../widgets/google_maps_launcher_icon.dart';
-import '../../widgets/dots_loading_indicator.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/constants/app_colors.dart';
@@ -18,6 +15,11 @@ import '../../services/cloudinary_service.dart';
 import '../../services/customer_auth_service.dart';
 import '../../services/evidence_image_service.dart';
 import '../../services/last_mile_staff_service.dart';
+import '../../widgets/dots_loading_indicator.dart';
+import '../../widgets/google_maps_launcher_icon.dart';
+import '../../widgets/vietnam_island_markers.dart';
+import '../shared/agora_voice_call_screen.dart';
+import '../shipper/widgets/shipper_design.dart';
 
 class PickupNavigationScreen extends StatefulWidget {
   const PickupNavigationScreen({
@@ -39,55 +41,88 @@ class _PickupNavigationScreenState extends State<PickupNavigationScreen> {
   final _cloudinaryService = CloudinaryService();
   final _evidenceImageService = EvidenceImageService();
   final _imagePicker = ImagePicker();
+
   StreamSubscription<Position>? _positionSubscription;
   Timer? _simulationTimer;
+
   LatLng? _current;
+  LatLng? _warehousePoint;
   LatLng? _destination;
+  LatLng? _simulatedArrivalPosition;
   List<LatLng> _route = [];
+
   double? _distanceKm;
   double? _durationMinutes;
+  double? _nextTurnMeters;
+  String? _turnModifier;
+  String _instruction = 'Đi theo tuyến đường được đề xuất';
+
   bool _loading = true;
+  bool _loadingRoute = false;
+  bool _navigationStarted = false;
+  bool _detailsExpanded = true;
   bool _simulating = false;
   bool _usingSimulatedPosition = false;
   bool _preparingSimulation = false;
   bool _confirming = false;
   String? _error;
+
   String? _warehouseAddress;
+  String? _warehouseWard;
+  String? _warehouseProvince;
+  DateTime? _lastLocationSyncAt;
 
-  String get _address => '${widget.order['dia_chi'] ?? ''}';
-  String get _phone => '${widget.order['so_dien_thoai'] ?? ''}';
+  String get _address => '${widget.order['dia_chi'] ?? ''}'.trim();
+  String get _phone => '${widget.order['so_dien_thoai'] ?? ''}'.trim();
+  String get _contactName =>
+      '${widget.order['ten_khach'] ?? (widget.isDelivery ? 'Người nhận' : 'Người gửi')}'
+          .trim();
+  String get _warehouseName => '${widget.order['ten_kho'] ?? ''}'.trim();
   String get _employeeName =>
-      '${CustomerAuthService.currentEmployee?['ho_ten'] ?? 'Nhân viên lấy hàng'}';
+      '${CustomerAuthService.currentEmployee?['ho_ten'] ?? (widget.isDelivery ? 'Nhân viên giao hàng' : 'Nhân viên lấy hàng')}';
 
-  double? get _metersToPickup {
-    final current = _current;
+  bool get _isClaimed => widget.isDelivery || widget.order['da_nhan'] == true;
+  bool get _isDelivering => widget.order['trang_thai'] == 'DANG_GIAO_HANG';
+
+  double? get _metersToTarget {
+    final current = _simulatedArrivalPosition ?? _current;
     final destination = _destination;
     if (current == null || destination == null) return null;
-    return Geolocator.distanceBetween(
-      current.latitude,
-      current.longitude,
-      destination.latitude,
-      destination.longitude,
-    );
+    return const Distance().as(LengthUnit.Meter, current, destination);
   }
 
-  bool get _canCaptureEvidence => (_metersToPickup ?? double.infinity) <= 500;
+  bool get _canCaptureEvidence => (_metersToTarget ?? double.infinity) <= 500;
 
-  Future<void> _openGoogleMaps() async {
-    final destination = _destination;
-    if (destination == null) return;
-    final uri = Uri.parse(
-      'https://www.google.com/maps/dir/?api=1'
-      '&destination=${destination.latitude},${destination.longitude}'
-      '&travelmode=driving',
-    );
-    await launchUrl(uri, mode: LaunchMode.externalApplication);
+  IconData get _turnIcon {
+    final modifier = _turnModifier ?? '';
+    if (modifier.contains('left')) return Icons.turn_left_rounded;
+    if (modifier.contains('right')) return Icons.turn_right_rounded;
+    if (modifier == 'uturn') return Icons.u_turn_left_rounded;
+    return Icons.straight_rounded;
   }
 
   @override
   void initState() {
     super.initState();
     _prepare();
+  }
+
+  @override
+  void reassemble() {
+    super.reassemble();
+    // Khi Hot Reload trong lúc đang mở màn hình, tự động tính lại vị trí khu vực đi/đến.
+    final current = _current;
+    final destination = _destination;
+    if (current != null && destination != null) {
+      final meters = const Distance().as(
+        LengthUnit.Meter,
+        current,
+        destination,
+      );
+      if (meters > 25000) {
+        _prepare();
+      }
+    }
   }
 
   @override
@@ -98,9 +133,17 @@ class _PickupNavigationScreenState extends State<PickupNavigationScreen> {
   }
 
   Future<void> _prepare() async {
+    _positionSubscription?.cancel();
+    _simulationTimer?.cancel();
+    if (mounted) {
+      setState(() {
+        _loading = true;
+        _error = null;
+        _simulating = false;
+        _simulatedArrivalPosition = null;
+      });
+    }
     try {
-      final permission = await _locationPermission();
-      if (!permission) throw Exception('Cần cấp quyền vị trí để chỉ đường');
       final destination = await _pickupCoordinates();
       if (destination == null) {
         throw Exception(
@@ -109,73 +152,103 @@ class _PickupNavigationScreenState extends State<PickupNavigationScreen> {
               : 'Đơn hàng chưa có tọa độ điểm lấy. Vui lòng chọn lại địa chỉ lấy hàng.',
         );
       }
-      final results = await Future.wait([
-        Geolocator.getCurrentPosition(
-          locationSettings: const LocationSettings(
-            accuracy: LocationAccuracy.high,
-          ),
-        ),
-      ]);
-      final position = results[0];
-      _current = LatLng(position.latitude, position.longitude);
       _destination = destination;
-      await _loadRoute();
-      _positionSubscription =
-          Geolocator.getPositionStream(
+
+      // Tọa độ Kho cấp 2 tại khu vực đi (hoặc khu vực đến).
+      final warehouseOrigin = await _originAreaStartPoint(destination);
+      _warehousePoint = warehouseOrigin;
+
+      LatLng? initialCurrent;
+      final permission = await _locationPermission();
+      if (permission) {
+        try {
+          final position = await Geolocator.getCurrentPosition(
             locationSettings: const LocationSettings(
               accuracy: LocationAccuracy.high,
-              distanceFilter: 15,
+              timeLimit: Duration(seconds: 8),
             ),
-          ).listen((position) {
-            // Sau khi mô phỏng đã tới điểm lấy, giữ nguyên vị trí đó đến khi
-            // nhân viên chụp ảnh và xác nhận; không để GPS thật kéo về chỗ cũ.
-            if (!mounted || _simulating || _usingSimulatedPosition) return;
-            _current = LatLng(position.latitude, position.longitude);
-            _loadRoute(moveMap: false);
-          });
+          );
+          final gpsPoint = LatLng(position.latitude, position.longitude);
+          final distanceToTargetMeters = const Distance().as(
+            LengthUnit.Meter,
+            gpsPoint,
+            destination,
+          );
+          // Chỉ dùng GPS thật nếu thiết bị thực sự nằm trong khu vực phụ trách (<= 25 km).
+          // Nếu đang test trên thiết bị ở tỉnh/thành khác (ví dụ TP.HCM xem đơn Đà Nẵng),
+          // đặt điểm xuất phát của nhân viên ngay tại Kho cấp 2 ở khu vực đi/đến.
+          if (distanceToTargetMeters <= 25000) {
+            initialCurrent = gpsPoint;
+            _usingSimulatedPosition = false;
+          }
+        } catch (_) {
+          // Không lấy kịp GPS thật, dùng tọa độ Kho cấp 2 ở khu vực đi/đến.
+        }
+      }
+
+      if (initialCurrent == null) {
+        initialCurrent = warehouseOrigin;
+        _usingSimulatedPosition = true;
+      }
+
+      _current = initialCurrent;
+      _syncLiveLocation(initialCurrent, force: true);
+      await _loadRoute();
+
+      if (permission && !_usingSimulatedPosition) {
+        _positionSubscription =
+            Geolocator.getPositionStream(
+              locationSettings: const LocationSettings(
+                accuracy: LocationAccuracy.high,
+                distanceFilter: 20,
+              ),
+            ).listen((position) {
+              if (!mounted ||
+                  _simulating ||
+                  _usingSimulatedPosition ||
+                  _simulatedArrivalPosition != null) {
+                return;
+              }
+              final pos = LatLng(position.latitude, position.longitude);
+              final distMeters = const Distance().as(
+                LengthUnit.Meter,
+                pos,
+                destination,
+              );
+              if (distMeters > 25000) return;
+              setState(() => _current = pos);
+              _syncLiveLocation(pos);
+              if (_navigationStarted && !_loadingRoute) {
+                unawaited(_loadRoute(moveMap: false));
+              }
+            });
+      }
     } catch (error) {
       if (!mounted) return;
       setState(() {
         _loading = false;
+        _loadingRoute = false;
         _error = error.toString().replaceFirst('Exception: ', '');
       });
     }
   }
 
-  bool get _isDelivering => widget.order['trang_thai'] == 'DANG_GIAO_HANG';
-
-  Future<void> _confirmDeliveryStep() async {
-    final id = (widget.order['id'] as num?)?.toInt();
-    if (id == null) return;
-    setState(() => _confirming = true);
-    try {
-      await _service.confirm(id);
-      if (!mounted) return;
-      final wasDelivering = _isDelivering;
-      if (wasDelivering) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Đã xác nhận giao hàng thành công'),
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
-        Navigator.of(context).pop(true);
-      } else {
-        setState(() => widget.order['trang_thai'] = 'DANG_GIAO_HANG');
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Đã bắt đầu giao hàng'),
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
-      }
-    } catch (error) {
-      if (mounted) {
-        _showMessage(error.toString().replaceFirst('Exception: ', ''));
-      }
-    } finally {
-      if (mounted) setState(() => _confirming = false);
+  void _syncLiveLocation(LatLng point, {bool force = false}) {
+    if (!_isClaimed) return;
+    final now = DateTime.now();
+    if (!force &&
+        _lastLocationSyncAt != null &&
+        now.difference(_lastLocationSyncAt!) <
+            const Duration(milliseconds: 2000)) {
+      return;
     }
+    _lastLocationSyncAt = now;
+    unawaited(
+      _service.updateLocation(
+        latitude: point.latitude,
+        longitude: point.longitude,
+      ),
+    );
   }
 
   Future<LatLng?> _pickupCoordinates() async {
@@ -202,21 +275,26 @@ class _PickupNavigationScreenState extends State<PickupNavigationScreen> {
           ? await _service.deliveryCoordinates(id)
           : await _service.pickupCoordinates(id);
       final warehouseAddress = '${fromDatabase?['kho_dia_chi'] ?? ''}'.trim();
+      final warehouseWard = '${fromDatabase?['kho_phuong_xa'] ?? ''}'.trim();
+      final warehouseProvince = '${fromDatabase?['kho_tinh_thanh'] ?? ''}'
+          .trim();
       if (warehouseAddress.isNotEmpty) _warehouseAddress = warehouseAddress;
+      if (warehouseWard.isNotEmpty) _warehouseWard = warehouseWard;
+      if (warehouseProvince.isNotEmpty) _warehouseProvince = warehouseProvince;
       final coordinates = fromDatabase == null ? null : parse(fromDatabase);
-      _warehouseAddress ??= await _service.currentWarehouseAddress();
+      try {
+        _warehouseAddress ??= await _service.currentWarehouseAddress();
+      } catch (_) {}
       if (fromTask != null || coordinates != null) {
         return fromTask ?? coordinates;
       }
     } catch (_) {
-      // Địa chỉ vẫn được dùng làm phương án dự phòng cho đơn cũ.
+      // Dự phòng geocode từ địa chỉ đơn.
     }
     if (_warehouseAddress == null) {
       try {
         _warehouseAddress = await _service.currentWarehouseAddress();
-      } catch (_) {
-        // RPC vẫn là nguồn chính nếu RLS không cho phép đọc trực tiếp kho.
-      }
+      } catch (_) {}
     }
     if (fromTask != null) return fromTask;
     return _geocode(_address);
@@ -232,7 +310,64 @@ class _PickupNavigationScreenState extends State<PickupNavigationScreen> {
         permission == LocationPermission.whileInUse;
   }
 
+  Future<LatLng> _originAreaStartPoint(LatLng destination) async {
+    final warehouse = await _resolveWarehouseCoordinates(near: destination);
+    if (warehouse != null) {
+      final meters = const Distance().as(
+        LengthUnit.Meter,
+        warehouse,
+        destination,
+      );
+      if (meters >= 80) return warehouse;
+    }
+    // Nếu địa chỉ kho và điểm lấy cùng geocode về đúng 1 tâm phường (< 80 m),
+    // đặt vị trí xuất phát của Kho cấp 2 cách ~900 m trong cùng khu vực đi.
+    return LatLng(destination.latitude - 0.0065, destination.longitude - 0.005);
+  }
+
+  Future<LatLng?> _resolveWarehouseCoordinates({LatLng? near}) async {
+    try {
+      _warehouseAddress ??= await _service.currentWarehouseAddress();
+    } catch (_) {}
+
+    final candidates = <String>[
+      if ((_warehouseAddress ?? '').trim().isNotEmpty)
+        _warehouseAddress!.trim(),
+      if ((_warehouseWard ?? '').isNotEmpty &&
+          (_warehouseProvince ?? '').isNotEmpty)
+        '$_warehouseWard, $_warehouseProvince',
+    ];
+    for (final sourceAddr in [_warehouseAddress ?? '', _address]) {
+      final trimmed = sourceAddr.trim();
+      if (trimmed.contains(',')) {
+        final parts = trimmed
+            .split(',')
+            .map((e) => e.trim())
+            .where((e) => e.isNotEmpty)
+            .toList();
+        if (parts.length >= 2) {
+          candidates.add(parts.sublist(parts.length - 2).join(', '));
+        }
+      }
+    }
+
+    final seen = <String>{};
+    for (final candidate in candidates) {
+      final key = candidate.toLowerCase();
+      if (!seen.add(key)) continue;
+      final found = await _geocode(candidate);
+      if (found == null) continue;
+      if (near != null) {
+        final distMeters = const Distance().as(LengthUnit.Meter, found, near);
+        if (distMeters > 40000) continue;
+      }
+      return found;
+    }
+    return null;
+  }
+
   Future<LatLng?> _geocode(String address) async {
+    if (address.trim().isEmpty) return null;
     final query = '$address, Việt Nam';
     try {
       final photonUri = Uri.https('photon.komoot.io', '/api/', {
@@ -241,7 +376,7 @@ class _PickupNavigationScreenState extends State<PickupNavigationScreen> {
       });
       final response = await http
           .get(photonUri)
-          .timeout(const Duration(seconds: 12));
+          .timeout(const Duration(seconds: 10));
       if (response.statusCode == 200) {
         final body = jsonDecode(utf8.decode(response.bodyBytes));
         final features = (body as Map<String, dynamic>)['features'] as List?;
@@ -256,9 +391,9 @@ class _PickupNavigationScreenState extends State<PickupNavigationScreen> {
           }
         }
       }
-    } catch (_) {
-      // Thử nhà cung cấp thứ hai bên dưới.
-    }
+    } catch (_) {}
+
+    if (kIsWeb) return null;
 
     try {
       final nominatimUri = Uri.https('nominatim.openstreetmap.org', '/search', {
@@ -268,8 +403,11 @@ class _PickupNavigationScreenState extends State<PickupNavigationScreen> {
         'limit': '1',
       });
       final response = await http
-          .get(nominatimUri)
-          .timeout(const Duration(seconds: 12));
+          .get(
+            nominatimUri,
+            headers: const {'User-Agent': 'VinExpress/1.0 (com.vinexpress.app)'},
+          )
+          .timeout(const Duration(seconds: 10));
       if (response.statusCode != 200) return null;
       final list = jsonDecode(utf8.decode(response.bodyBytes)) as List;
       if (list.isEmpty) return null;
@@ -286,180 +424,496 @@ class _PickupNavigationScreenState extends State<PickupNavigationScreen> {
     final current = _current;
     final destination = _destination;
     if (current == null || destination == null) return;
-    final path =
-        '/route/v1/driving/'
-        '${current.longitude},${current.latitude};'
-        '${destination.longitude},${destination.latitude}';
-    final uri = Uri.https('router.project-osrm.org', path, {
-      'overview': 'full',
-      'geometries': 'geojson',
-      'steps': 'true',
-    });
-    final response = await http.get(uri);
-    if (response.statusCode != 200) {
-      throw Exception('Không tải được tuyến đường');
+    if (mounted) {
+      setState(() {
+        _loadingRoute = true;
+      });
     }
-    final data = jsonDecode(utf8.decode(response.bodyBytes));
-    final routes = (data as Map<String, dynamic>)['routes'] as List;
-    if (routes.isEmpty) throw Exception('Không tìm thấy tuyến đường phù hợp');
-    final route = routes.first as Map<String, dynamic>;
-    final coordinates =
-        ((route['geometry'] as Map<String, dynamic>)['coordinates'] as List)
-            .map((point) {
-              final values = point as List;
-              return LatLng(
-                (values[1] as num).toDouble(),
-                (values[0] as num).toDouble(),
-              );
-            })
-            .toList();
+    try {
+      final path =
+          '/route/v1/driving/'
+          '${current.longitude},${current.latitude};'
+          '${destination.longitude},${destination.latitude}';
+      final uri = Uri.https('router.project-osrm.org', path, {
+        'overview': 'full',
+        'geometries': 'geojson',
+        'steps': 'true',
+      });
+      final response = await http.get(uri).timeout(const Duration(seconds: 18));
+      if (response.statusCode != 200) {
+        throw Exception('Không tải được tuyến đường');
+      }
+      final data = jsonDecode(utf8.decode(response.bodyBytes));
+      final routes = (data as Map<String, dynamic>)['routes'] as List;
+      if (routes.isEmpty) {
+        throw Exception('Không tìm thấy tuyến đường phù hợp');
+      }
+      final route = routes.first as Map<String, dynamic>;
+      final legs = route['legs'] as List?;
+      final steps = legs == null || legs.isEmpty
+          ? const <dynamic>[]
+          : ((legs.first as Map<String, dynamic>)['steps'] as List? ??
+                const <dynamic>[]);
+      final currentStep = steps.isEmpty
+          ? null
+          : Map<String, dynamic>.from(steps.first as Map);
+
+      final coordinates =
+          ((route['geometry'] as Map<String, dynamic>)['coordinates'] as List)
+              .map((point) {
+                final values = point as List;
+                return LatLng(
+                  (values[1] as num).toDouble(),
+                  (values[0] as num).toDouble(),
+                );
+              })
+              .toList();
+
+      if (!mounted) return;
+      setState(() {
+        if (_usingSimulatedPosition && !_simulating && coordinates.isNotEmpty) {
+          _current = coordinates.first;
+          _warehousePoint ??= coordinates.first;
+        }
+        _route = coordinates;
+        _distanceKm = (route['distance'] as num).toDouble() / 1000;
+        _durationMinutes = (route['duration'] as num).toDouble() / 60;
+        if (currentStep != null) {
+          final maneuver = Map<String, dynamic>.from(
+            currentStep['maneuver'] as Map? ?? const {},
+          );
+          _turnModifier = maneuver['modifier'] as String?;
+          _nextTurnMeters = (currentStep['distance'] as num?)?.toDouble();
+          _instruction = _instructionForStep(currentStep, maneuver);
+        }
+        _loading = false;
+        _loadingRoute = false;
+        _error = null;
+      });
+      if (moveMap) _fitRoute();
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _loadingRoute = false;
+        if (_route.isEmpty) {
+          _error = error.toString().replaceFirst('Exception: ', '');
+        }
+      });
+    }
+  }
+
+  String _instructionForStep(
+    Map<String, dynamic> step,
+    Map<String, dynamic> maneuver,
+  ) {
+    final type = '${maneuver['type'] ?? ''}';
+    final modifier = '${maneuver['modifier'] ?? ''}';
+    final road = '${step['name'] ?? ''}'.trim();
+    final roadText = road.isEmpty ? '' : ' vào $road';
+    if (type == 'arrive') {
+      return widget.isDelivery
+          ? 'Sắp đến địa chỉ người nhận'
+          : 'Sắp đến điểm lấy hàng';
+    }
+    if (type == 'roundabout' || type == 'rotary') {
+      return 'Đi vào vòng xuyến$roadText';
+    }
+    if (modifier.contains('left')) return 'Rẽ trái$roadText';
+    if (modifier.contains('right')) return 'Rẽ phải$roadText';
+    if (modifier == 'uturn') return 'Quay đầu$roadText';
+    return road.isEmpty ? 'Đi thẳng theo tuyến đường' : 'Đi thẳng trên $road';
+  }
+
+  void _fitRoute() {
+    final current = _current;
+    final destination = _destination;
+    if (current == null || destination == null) return;
+    final pts = <LatLng>[current, destination, ..._route];
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _mapController.fitCamera(
+        CameraFit.coordinates(
+          coordinates: pts,
+          padding: EdgeInsets.fromLTRB(
+            42,
+            _navigationStarted ? 150 : 90,
+            42,
+            _detailsExpanded ? 390 : 175,
+          ),
+          maxZoom: 18.5,
+        ),
+      );
+    });
+  }
+
+  Future<void> _startNavigation() async {
+    if (_current == null) {
+      _showMessage('Chưa xác định được vị trí xuất phát.');
+      return;
+    }
+    setState(() {
+      _navigationStarted = true;
+      _detailsExpanded = false;
+    });
+    await _loadRoute();
+  }
+
+  double _polylineMeters(List<LatLng> points) {
+    if (points.length < 2) return 0;
+    var meters = 0.0;
+    const distance = Distance();
+    for (var i = 1; i < points.length; i++) {
+      meters += distance.as(LengthUnit.Meter, points[i - 1], points[i]);
+    }
+    return meters;
+  }
+
+  void _stopSimulation({bool reachedDestination = false}) {
+    _simulationTimer?.cancel();
+    _simulationTimer = null;
     if (!mounted) return;
     setState(() {
-      _route = coordinates;
-      _distanceKm = (route['distance'] as num).toDouble() / 1000;
-      _durationMinutes = (route['duration'] as num).toDouble() / 60;
-      _loading = false;
-      _error = null;
+      _simulating = false;
+      _usingSimulatedPosition = true;
+      if (reachedDestination && _destination != null) {
+        _current = _destination;
+        _simulatedArrivalPosition = _destination;
+        _route = [_destination!];
+        _distanceKm = 0;
+        _durationMinutes = 0;
+        _nextTurnMeters = 0;
+        _instruction = widget.isDelivery
+            ? 'Đã đến địa chỉ người nhận'
+            : 'Đã đến điểm lấy hàng';
+      }
     });
-    if (moveMap && coordinates.isNotEmpty) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
-        _mapController.fitCamera(
-          CameraFit.coordinates(
-            coordinates: coordinates,
-            padding: const EdgeInsets.fromLTRB(42, 130, 42, 330),
+    if (reachedDestination) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            widget.isDelivery
+                ? 'Giả lập đã đến địa chỉ người nhận'
+                : 'Giả lập đã đến điểm lấy hàng',
           ),
-        );
-      });
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
     }
   }
 
   Future<void> _toggleSimulation() async {
     if (_simulating) {
-      _simulationTimer?.cancel();
-      setState(() {
-        _simulating = false;
-        _usingSimulatedPosition = false;
-      });
+      _stopSimulation();
       return;
     }
     if (_preparingSimulation) return;
-    final warehouseAddress = _warehouseAddress;
-    if (warehouseAddress == null || warehouseAddress.isEmpty) {
-      _showMessage('Chưa lấy được địa chỉ kho cấp 2 của nhân viên');
-      return;
-    }
+    final destination = _destination;
+    if (destination == null) return;
+
     setState(() => _preparingSimulation = true);
     _usingSimulatedPosition = true;
-    final warehouse = await _geocode(warehouseAddress);
+    final warehouse =
+        _warehousePoint ?? await _originAreaStartPoint(destination);
+    _warehousePoint = warehouse;
     if (!mounted) return;
-    if (warehouse == null) {
-      setState(() => _preparingSimulation = false);
-      _showMessage('Không tìm thấy tọa độ kho cấp 2 để bắt đầu giả lập');
-      return;
-    }
-    try {
+
+    // Nếu đang ở sát đích hoặc chưa có tuyến đường thì đặt lại về Kho cấp 2 để chạy mô phỏng.
+    if (_route.length < 2 || _simulatedArrivalPosition != null) {
+      _simulatedArrivalPosition = null;
       _current = warehouse;
+      _syncLiveLocation(warehouse, force: true);
       await _loadRoute();
-    } catch (error) {
-      if (!mounted) return;
-      setState(() => _preparingSimulation = false);
-      _showMessage(error.toString().replaceFirst('Exception: ', ''));
-      return;
     }
     if (!mounted) return;
     setState(() => _preparingSimulation = false);
-    if (_route.length < 2) return;
+
+    if (_route.length < 2) {
+      _stopSimulation(reachedDestination: true);
+      return;
+    }
+
+    final simulationRoute = List<LatLng>.from(_route);
     var index = 0;
-    final originalDistance = _distanceKm ?? 0;
-    final originalDuration = _durationMinutes ?? 0;
-    final fullRoute = List<LatLng>.from(_route);
-    const maximumSimulationSteps = 70;
-    final step = (fullRoute.length / maximumSimulationSteps).ceil();
-    final points = <LatLng>[
-      for (var index = 0; index < fullRoute.length; index += step)
-        fullRoute[index],
-      if (fullRoute.last != _destination) _destination!,
-    ];
-    setState(() => _simulating = true);
-    _simulationTimer = Timer.periodic(const Duration(milliseconds: 550), (
-      timer,
-    ) {
-      index++;
-      if (!mounted || index >= points.length) {
-        timer.cancel();
+    var cameraTick = 0;
+    final pointsPerTick = (simulationRoute.length / 100)
+        .ceil()
+        .clamp(1, 20)
+        .toInt();
+
+    setState(() {
+      _navigationStarted = true;
+      _simulating = true;
+      _simulatedArrivalPosition = null;
+      _detailsExpanded = false;
+    });
+
+    _simulationTimer?.cancel();
+    _simulationTimer = Timer.periodic(const Duration(milliseconds: 500), (_) {
+      if (!mounted) return;
+      index = (index + pointsPerTick)
+          .clamp(0, simulationRoute.length - 1)
+          .toInt();
+      final remainingRoute = simulationRoute.sublist(index);
+      final current = simulationRoute[index];
+      final remainingMeters = _polylineMeters(remainingRoute);
+      setState(() {
+        _current = current;
+        _route = remainingRoute;
+        _distanceKm = remainingMeters / 1000;
+        _durationMinutes = remainingMeters / 1000 / 25 * 60;
+        _nextTurnMeters = remainingMeters;
+        _instruction = remainingMeters < 80
+            ? (widget.isDelivery
+                  ? 'Sắp đến địa chỉ người nhận'
+                  : 'Sắp đến điểm lấy hàng')
+            : 'Tiếp tục đi theo tuyến đường';
+      });
+      _syncLiveLocation(current);
+      cameraTick++;
+      if (cameraTick == 1 || cameraTick % 4 == 0) {
+        _fitRoute();
+      }
+      if (index >= simulationRoute.length - 1) {
+        _syncLiveLocation(destination, force: true);
+        _stopSimulation(reachedDestination: true);
+      }
+    });
+  }
+
+  Future<void> _openGoogleMaps() async {
+    final destination = _destination;
+    if (destination == null) {
+      _showError('Chưa có tọa độ điểm đến để mở Google Maps.');
+      return;
+    }
+    final navigationUri = Uri.parse(
+      'google.navigation:q=${destination.latitude},${destination.longitude}&mode=d',
+    );
+    if (!kIsWeb &&
+        await launchUrl(navigationUri, mode: LaunchMode.externalApplication)) {
+      return;
+    }
+    final uri = Uri.parse(
+      'https://www.google.com/maps/dir/?api=1'
+      '&destination=${destination.latitude},${destination.longitude}'
+      '&travelmode=driving',
+    );
+    await launchUrl(uri, mode: LaunchMode.externalApplication);
+  }
+
+  Future<void> _startInAppCall() async {
+    final orderId = (widget.order['id'] as num?)?.toInt();
+    if (orderId == null) {
+      _showError('Không xác định được đơn hàng để gọi.');
+      return;
+    }
+    // Tự động nhận đơn nếu đang ở chế độ xem trước để liên kết nhân viên vào kênh gọi Agora.
+    if (!widget.isDelivery && !_isClaimed) {
+      setState(() => _confirming = true);
+      try {
+        await _service.claimPickup(orderId);
+        if (!mounted) return;
+        setState(() {
+          widget.order['da_nhan'] = true;
+        });
+        if (_current != null) {
+          _syncLiveLocation(_current!, force: true);
+        }
+      } catch (error) {
         if (mounted) {
-          setState(() {
-            _simulating = false;
-            _usingSimulatedPosition = true;
-            _current = _destination;
-            _route = [_destination!];
-            _distanceKm = 0;
-            _durationMinutes = 0;
-          });
+          _showError(error.toString().replaceFirst('Exception: ', ''));
         }
         return;
+      } finally {
+        if (mounted) setState(() => _confirming = false);
       }
-      final remainingRatio = (points.length - index - 1) / (points.length - 1);
-      setState(() {
-        _current = points[index];
-        _route = points.sublist(index);
-        _distanceKm = originalDistance * remainingRatio;
-        _durationMinutes = originalDuration * remainingRatio;
-      });
-      _mapController.move(points[index], 16);
-    });
+    }
+    if (!mounted) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => AgoraVoiceCallScreen(
+          orderId: orderId,
+          contactName: _contactName,
+          orderCode: '${widget.order['ma_van_don'] ?? ''}',
+        ),
+      ),
+    );
+  }
+
+  Future<void> _callPhone(String phone) async {
+    final normalized = phone.replaceAll(RegExp(r'[^0-9+]'), '');
+    if (normalized.isEmpty) {
+      _showError('Khách hàng chưa có số điện thoại liên hệ.');
+      return;
+    }
+    final opened = await launchUrl(
+      Uri(scheme: 'tel', path: normalized),
+      mode: LaunchMode.externalApplication,
+    );
+    if (!opened && mounted) {
+      _showError('Không thể mở ứng dụng gọi điện trên thiết bị này.');
+    }
   }
 
   void _showMessage(String message) {
     if (!mounted) return;
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(message)));
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message), behavior: SnackBarBehavior.floating),
+    );
+  }
+
+  void _showError(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        backgroundColor: AppColors.error,
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+  }
+
+  Future<void> _claimOrderHere() async {
+    final id = (widget.order['id'] as num?)?.toInt();
+    if (id == null) return;
+    setState(() => _confirming = true);
+    try {
+      await _service.claimPickup(id);
+      if (!mounted) return;
+      setState(() {
+        widget.order['da_nhan'] = true;
+      });
+      if (_current != null) {
+        _syncLiveLocation(_current!, force: true);
+      }
+      _showMessage('Đã nhận đơn! Hãy di chuyển đến điểm lấy hàng.');
+    } catch (error) {
+      _showError(error.toString().replaceFirst('Exception: ', ''));
+    } finally {
+      if (mounted) setState(() => _confirming = false);
+    }
+  }
+
+  Future<void> _confirmDeliveryStep() async {
+    final id = (widget.order['id'] as num?)?.toInt();
+    if (id == null) return;
+    _stopSimulation();
+    setState(() => _confirming = true);
+    try {
+      await _service.confirm(id);
+      if (!mounted) return;
+      final wasDelivering = _isDelivering;
+      if (wasDelivering) {
+        _showMessage('Đã xác nhận giao hàng thành công');
+        Navigator.of(context).pop(true);
+      } else {
+        setState(() => widget.order['trang_thai'] = 'DANG_GIAO_HANG');
+        _showMessage('Đã bắt đầu giao hàng');
+      }
+    } catch (error) {
+      _showError(error.toString().replaceFirst('Exception: ', ''));
+    } finally {
+      if (mounted) setState(() => _confirming = false);
+    }
+  }
+
+  Future<ImageSource?> _chooseEvidenceSource() async {
+    final isDesktop =
+        !kIsWeb &&
+        (defaultTargetPlatform == TargetPlatform.windows ||
+            defaultTargetPlatform == TargetPlatform.macOS ||
+            defaultTargetPlatform == TargetPlatform.linux);
+    if (isDesktop) return ImageSource.gallery;
+    return showModalBottomSheet<ImageSource>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetContext) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Ảnh minh chứng đã lấy hàng',
+                style: Theme.of(
+                  sheetContext,
+                ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 12),
+              ListTile(
+                leading: const Icon(Icons.camera_alt_outlined),
+                title: const Text('Chụp ảnh kiện hàng'),
+                onTap: () => Navigator.pop(sheetContext, ImageSource.camera),
+              ),
+              ListTile(
+                leading: const Icon(Icons.photo_library_outlined),
+                title: const Text('Chọn ảnh minh chứng có sẵn'),
+                onTap: () => Navigator.pop(sheetContext, ImageSource.gallery),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<LatLng> _evidencePosition() async {
+    if (_simulatedArrivalPosition != null) return _simulatedArrivalPosition!;
+    if (_usingSimulatedPosition && _current != null) return _current!;
+    final position = await Geolocator.getCurrentPosition(
+      locationSettings: const LocationSettings(
+        accuracy: LocationAccuracy.high,
+        timeLimit: Duration(seconds: 20),
+      ),
+    );
+    return LatLng(position.latitude, position.longitude);
   }
 
   Future<void> _confirmPickedUp() async {
-    final destination = _destination;
-    if (destination == null) {
-      _showMessage('Chưa có tọa độ điểm lấy hàng');
+    if (!_isClaimed) {
+      await _claimOrderHere();
       return;
     }
-    final displayedDistance = _metersToPickup;
+    final destination = _destination;
+    if (destination == null) {
+      _showError('Chưa có tọa độ điểm lấy hàng');
+      return;
+    }
+    final displayedDistance = _metersToTarget;
     if (displayedDistance == null) {
-      _showMessage('Chưa xác định được vị trí hiện tại của nhân viên');
+      _showError('Chưa xác định được vị trí hiện tại của nhân viên');
       return;
     }
     if (displayedDistance > 500) {
-      _showMessage(
-        'Bạn còn cách điểm lấy ${displayedDistance.round()} m. Chỉ được chụp minh chứng trong phạm vi 500 m.',
+      _showError(
+        'Bạn còn cách điểm lấy ${displayedDistance.round()} m. '
+        'Chỉ được xác nhận đã lấy hàng trong phạm vi 500 m.',
       );
       return;
     }
+    _stopSimulation();
+    final source = await _chooseEvidenceSource();
+    if (source == null || !mounted) return;
+
     setState(() => _confirming = true);
     try {
       final evidencePosition = await _evidencePosition();
-      final distanceMeters = Geolocator.distanceBetween(
-        evidencePosition.latitude,
-        evidencePosition.longitude,
-        destination.latitude,
-        destination.longitude,
+      final distanceMeters = const Distance().as(
+        LengthUnit.Meter,
+        evidencePosition,
+        destination,
       );
       if (distanceMeters > 500) {
         throw Exception(
-          'Bạn còn cách điểm lấy ${distanceMeters.round()} m. Chỉ được chụp minh chứng trong phạm vi 500 m.',
+          'Bạn còn cách điểm lấy ${distanceMeters.round()} m. '
+          'Chỉ được chụp minh chứng trong phạm vi 500 m.',
         );
       }
       final orderId = (widget.order['id'] as num).toInt();
-      final wallet = await _service.pickupWalletCheck(orderId);
-      final requiredAmount = (wallet['so_tien_can_doi_soat'] as num?) ?? 0;
-      final balance = (wallet['so_du'] as num?) ?? 0;
-      if (requiredAmount > balance) {
-        throw Exception(
-          'Ví không đủ để nhận tiền mặt phí vận chuyển. Cần ${requiredAmount.round()}đ, số dư ${balance.round()}đ. Vui lòng nạp ví.',
-        );
-      }
       final image = await _imagePicker.pickImage(
-        source: ImageSource.camera,
+        source: source,
         imageQuality: 50,
         maxWidth: 640,
       );
@@ -496,9 +950,9 @@ class _PickupNavigationScreenState extends State<PickupNavigationScreen> {
       if (!mounted) return;
       Navigator.pop(context, true);
     } on CloudinaryUploadException catch (error) {
-      _showMessage(error.message);
+      _showError(error.message);
     } catch (error) {
-      _showMessage(error.toString().replaceFirst('Exception: ', ''));
+      _showError(error.toString().replaceFirst('Exception: ', ''));
     } finally {
       if (mounted) setState(() => _confirming = false);
     }
@@ -619,300 +1073,911 @@ class _PickupNavigationScreenState extends State<PickupNavigationScreen> {
         note: note.isEmpty ? null : note,
       );
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Đã ghi nhận không liên lạc được. Đơn vẫn chờ lấy hàng và không bị trừ ví.',
-          ),
-        ),
+      _showMessage(
+        'Đã ghi nhận không liên lạc được. Đơn vẫn chờ lấy hàng để hẹn lại sau.',
       );
       Navigator.pop(context, true);
     } on CloudinaryUploadException catch (error) {
-      _showMessage(error.message);
+      _showError(error.message);
     } catch (error) {
-      _showMessage(error.toString().replaceFirst('Exception: ', ''));
+      _showError(error.toString().replaceFirst('Exception: ', ''));
     } finally {
       if (mounted) setState(() => _confirming = false);
     }
   }
 
-  Future<LatLng> _evidencePosition() async {
-    if (_usingSimulatedPosition && _current != null) return _current!;
-    final position = await Geolocator.getCurrentPosition(
-      locationSettings: const LocationSettings(
-        accuracy: LocationAccuracy.high,
-        timeLimit: Duration(seconds: 20),
+  Marker _marker(LatLng point, IconData icon, Color color) => Marker(
+    point: point,
+    width: 48,
+    height: 48,
+    child: DecoratedBox(
+      decoration: BoxDecoration(
+        color: color,
+        shape: BoxShape.circle,
+        border: Border.all(color: Colors.white, width: 3),
+        boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 8)],
       ),
-    );
-    return LatLng(position.latitude, position.longitude);
-  }
+      child: Icon(icon, color: Colors.white, size: 22),
+    ),
+  );
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text('${widget.order['ma_van_don']}')),
-    body: _loading
-        ? const Center(child: DotsLoadingIndicator())
-        : _error != null
-        ? Center(
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Column(
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final stageBadgeLabel = widget.isDelivery
+        ? (_isDelivering ? 'Đang giao hàng' : 'Chuẩn bị giao')
+        : (_isClaimed ? 'Đang lấy hàng' : 'Chờ nhận đơn');
+
+    return Scaffold(
+      appBar: AppBar(
+        backgroundColor: ShipperUi.jadePrimary,
+        foregroundColor: Colors.white,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        toolbarHeight: 62,
+        automaticallyImplyLeading: false,
+        flexibleSpace: Container(
+          decoration: const BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                ShipperUi.jadeDeep,
+                ShipperUi.jadePrimary,
+                ShipperUi.jadeDeep,
+              ],
+            ),
+          ),
+        ),
+        titleSpacing: 14,
+        title: Row(
+          children: [
+            Material(
+              color: ShipperUi.jadeDeep.withValues(alpha: 0.9),
+              shape: CircleBorder(
+                side: BorderSide(color: Colors.white.withValues(alpha: 0.25)),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: () => Navigator.of(context).maybePop(),
+                child: const SizedBox(
+                  width: 36,
+                  height: 36,
+                  child: Icon(
+                    Icons.arrow_back_rounded,
+                    size: 19,
+                    color: Colors.white,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                '${widget.order['ma_van_don'] ?? 'Đơn hàng'}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontFamily: 'monospace',
+                  color: Colors.white,
+                  fontWeight: FontWeight.w800,
+                  fontSize: 15,
+                  letterSpacing: 0.3,
+                  fontFeatures: [FontFeature.tabularFigures()],
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
+              decoration: BoxDecoration(
+                color: ShipperUi.jadeDeep.withValues(alpha: 0.9),
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(color: Colors.white.withValues(alpha: 0.25)),
+              ),
+              child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Icon(Icons.map_outlined, size: 58),
-                  const SizedBox(height: 12),
-                  Text(_error!, textAlign: TextAlign.center),
-                  const SizedBox(height: 12),
-                  OutlinedButton.icon(
-                    onPressed: () {
-                      setState(() {
-                        _loading = true;
-                        _error = null;
-                      });
-                      _prepare();
-                    },
-                    icon: const Icon(Icons.refresh),
-                    label: const Text('Thử lại'),
+                  Container(
+                    width: 6.5,
+                    height: 6.5,
+                    decoration: BoxDecoration(
+                      color: _isClaimed
+                          ? ShipperUi.jadeBright
+                          : const Color(0xFFFDE68A),
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    stageBadgeLabel,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ],
               ),
             ),
-          )
-        : Stack(
-            children: [
-              FlutterMap(
-                mapController: _mapController,
-                options: MapOptions(initialCenter: _current!, initialZoom: 15),
-                children: [
-                  TileLayer(
-                    urlTemplate:
-                        'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                    fallbackUrl:
-                        'https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}',
-                    userAgentPackageName: 'com.example.vinexpress',
-                    maxZoom: 19,
+          ],
+        ),
+      ),
+      body: _loading
+          ? const Center(child: DotsLoadingIndicator())
+          : (_error != null && (_current == null || _destination == null))
+          ? Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: ShipperConstrained(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      ShipperEmptyStateCard(
+                        icon: Icons.location_off_outlined,
+                        title: 'Không tải được bản đồ dẫn đường',
+                        message: _error!,
+                        accentColor: AppColors.error,
+                      ),
+                      const SizedBox(height: 14),
+                      OutlinedButton.icon(
+                        onPressed: _prepare,
+                        icon: const Icon(Icons.refresh_rounded),
+                        label: const Text('Thử lại'),
+                      ),
+                    ],
                   ),
-                  if (_route.isNotEmpty)
-                    PolylineLayer(
-                      polylines: [
-                        Polyline(
-                          points: _route,
-                          strokeWidth: 6,
-                          color: AppColors.primary,
-                        ),
+                ),
+              ),
+            )
+          : Stack(
+              children: [
+                FlutterMap(
+                  mapController: _mapController,
+                  options: MapOptions(
+                    initialCenter: _current ?? _destination!,
+                    initialZoom: 15,
+                  ),
+                  children: [
+                    TileLayer(
+                      urlTemplate:
+                          'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                      fallbackUrl:
+                          'https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}',
+                      userAgentPackageName: 'com.vinexpress.app',
+                      maxZoom: 19,
+                    ),
+                    if (_route.isNotEmpty)
+                      PolylineLayer(
+                        polylines: [
+                          Polyline(
+                            points: _route,
+                            strokeWidth: 6.5,
+                            color: ShipperUi.jadeBright,
+                            borderStrokeWidth: 2.5,
+                            borderColor: Colors.white,
+                          ),
+                        ],
+                      ),
+                    MarkerLayer(
+                      markers: [
+                        ...vietnamIslandMarkers,
+                        if (_warehousePoint != null)
+                          _marker(
+                            _warehousePoint!,
+                            Icons.warehouse_rounded,
+                            const Color(0xFF0284C7),
+                          ),
+                        if (_destination != null)
+                          _marker(
+                            _destination!,
+                            widget.isDelivery
+                                ? Icons.flag_rounded
+                                : Icons.inventory_2_rounded,
+                            widget.isDelivery
+                                ? AppColors.error
+                                : AppColors.warning,
+                          ),
+                        if (_current != null)
+                          _marker(
+                            _current!,
+                            Icons.delivery_dining_rounded,
+                            ShipperUi.jadePrimary,
+                          ),
                       ],
                     ),
-                  MarkerLayer(
-                    markers: [
-                      ...vietnamIslandMarkers,
-                      Marker(
-                        point: _destination!,
-                        width: 54,
-                        height: 54,
-                        child: const Icon(
-                          Icons.location_on,
-                          color: Colors.red,
-                          size: 48,
+                  ],
+                ),
+                if (_loadingRoute)
+                  const Positioned.fill(
+                    child: Center(child: DotsLoadingIndicator()),
+                  ),
+                if (_navigationStarted)
+                  Positioned(
+                    top: 12,
+                    left: 14,
+                    right: 14,
+                    child: SafeArea(
+                      bottom: false,
+                      child: Container(
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          gradient: ShipperUi.heroGradient,
+                          borderRadius: BorderRadius.circular(20),
+                          boxShadow: [
+                            BoxShadow(
+                              color: ShipperUi.jadeDeep.withValues(alpha: 0.34),
+                              blurRadius: 18,
+                              offset: const Offset(0, 8),
+                            ),
+                          ],
+                        ),
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 48,
+                              height: 48,
+                              decoration: BoxDecoration(
+                                color: Colors.white.withValues(alpha: 0.18),
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                              child: Icon(
+                                _turnIcon,
+                                color: Colors.white,
+                                size: 30,
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    _instruction,
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.w800,
+                                      fontSize: 15.5,
+                                    ),
+                                  ),
+                                  if (_nextTurnMeters != null) ...[
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      _nextTurnMeters! >= 1000
+                                          ? 'Còn ${(_nextTurnMeters! / 1000).toStringAsFixed(1)} km'
+                                          : 'Còn ${_nextTurnMeters!.round()} m',
+                                      style: const TextStyle(
+                                        color: Colors.white70,
+                                        fontWeight: FontWeight.w600,
+                                        fontSize: 13,
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                      Marker(
-                        point: _current!,
-                        width: 54,
-                        height: 54,
-                        child: Container(
-                          decoration: const BoxDecoration(
-                            color: Colors.blue,
-                            shape: BoxShape.circle,
+                    ),
+                  ),
+                Positioned(
+                  top: _navigationStarted ? 104 : 14,
+                  right: 14,
+                  child: Column(
+                    children: [
+                      Tooltip(
+                        message: 'Chỉ đường bằng Google Maps',
+                        child: Material(
+                          color: Theme.of(context).brightness == Brightness.dark
+                              ? const Color(0xFF111F1D)
+                              : Colors.white,
+                          elevation: 4,
+                          shadowColor: Colors.black26,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                            side: BorderSide(
+                              color:
+                                  Theme.of(context).brightness ==
+                                      Brightness.dark
+                                  ? const Color(0xFF1F3834)
+                                  : ShipperUi.jadeBorder,
+                            ),
                           ),
-                          child: const Icon(
-                            Icons.delivery_dining,
-                            color: Colors.white,
+                          clipBehavior: Clip.antiAlias,
+                          child: InkWell(
+                            onTap: _openGoogleMaps,
+                            child: const SizedBox(
+                              width: 42,
+                              height: 42,
+                              child: Center(
+                                child: GoogleMapsLauncherIcon(size: 22),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Tooltip(
+                        message: 'Căn giữa tuyến đường',
+                        child: Material(
+                          color: ShipperUi.jadePrimary,
+                          elevation: 4,
+                          shadowColor: Colors.black26,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          clipBehavior: Clip.antiAlias,
+                          child: InkWell(
+                            onTap: _fitRoute,
+                            child: const SizedBox(
+                              width: 42,
+                              height: 42,
+                              child: Icon(
+                                Icons.my_location_rounded,
+                                size: 21,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 680),
+                      child: _bottomSheetCard(colors),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+    );
+  }
+
+  Widget _bottomSheetCard(ColorScheme colors) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final border = isDark ? const Color(0xFF1F3834) : ShipperUi.jadeBorder;
+    final cardBg = isDark ? const Color(0xFF111F1D) : Colors.white;
+    final tintSoft = isDark ? const Color(0xFF172926) : const Color(0xFFF2FAFA);
+    final tintBg = isDark
+        ? ShipperUi.jadePrimary.withValues(alpha: 0.2)
+        : ShipperUi.jadeTint;
+    final subtleBg = isDark ? const Color(0xFF172926) : ShipperUi.surfaceSubtle;
+    final accentText = isDark ? ShipperUi.jadeBright : ShipperUi.jadeDeep;
+
+    final stageTitle = widget.isDelivery
+        ? (_isDelivering
+              ? 'Đang giao tới người nhận'
+              : 'Chuẩn bị giao hàng từ kho')
+        : (_isClaimed ? 'Đang đến lấy hàng' : 'Xem trước điểm lấy hàng');
+
+    return Container(
+      decoration: BoxDecoration(
+        color: cardBg,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+        border: Border(top: BorderSide(color: border)),
+        boxShadow: [
+          BoxShadow(
+            color: ShipperUi.jadeDeep.withValues(alpha: isDark ? 0.35 : 0.1),
+            blurRadius: 24,
+            offset: const Offset(0, -6),
+          ),
+        ],
+      ),
+      child: SafeArea(
+        top: false,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.sizeOf(context).height * 0.56,
+          ),
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    margin: const EdgeInsets.only(bottom: 12),
+                    decoration: BoxDecoration(
+                      color: border,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                  ),
+                ),
+                Row(
+                  children: [
+                    Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(
+                        color: tintBg,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: border),
+                      ),
+                      child: Icon(
+                        widget.isDelivery
+                            ? Icons.local_shipping_rounded
+                            : Icons.inventory_2_rounded,
+                        color: accentText,
+                        size: 20,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            stageTitle,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w800,
+                              fontSize: 15.5,
+                            ),
+                          ),
+                          if (_distanceKm != null && _durationMinutes != null)
+                            Text(
+                              '${_distanceKm!.toStringAsFixed(1)} km • '
+                              '${_durationMinutes!.ceil()} phút',
+                              style: TextStyle(
+                                color: accentText,
+                                fontWeight: FontWeight.w700,
+                                fontSize: 12.5,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                    Material(
+                      color: tintSoft,
+                      shape: CircleBorder(side: BorderSide(color: border)),
+                      clipBehavior: Clip.antiAlias,
+                      child: InkWell(
+                        onTap: () {
+                          setState(() => _detailsExpanded = !_detailsExpanded);
+                          _fitRoute();
+                        },
+                        child: SizedBox(
+                          width: 36,
+                          height: 36,
+                          child: Icon(
+                            _detailsExpanded
+                                ? Icons.keyboard_arrow_down_rounded
+                                : Icons.keyboard_arrow_up_rounded,
+                            color: accentText,
+                            size: 21,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                _AreaStepBar(
+                  isDelivery: widget.isDelivery,
+                  arrived: _canCaptureEvidence,
+                ),
+                if (_address.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(
+                        Icons.location_on_outlined,
+                        size: 17,
+                        color: accentText,
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          _address,
+                          maxLines: _detailsExpanded ? 2 : 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: colors.onSurfaceVariant,
+                            fontSize: 12.5,
+                            height: 1.35,
                           ),
                         ),
                       ),
                     ],
                   ),
                 ],
-              ),
-              Positioned(
-                left: 16,
-                right: 16,
-                top: 16,
-                child: Card(
-                  color: const Color(0xFF00796B),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16),
+                if (_warehouseName.isNotEmpty) ...[
+                  const SizedBox(height: 6),
+                  Row(
+                    children: [
+                      Icon(
+                        Icons.warehouse_outlined,
+                        size: 16,
+                        color: accentText,
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          widget.isDelivery
+                              ? 'Xuất phát: $_warehouseName'
+                              : 'Kho tập kết khu vực đi: $_warehouseName',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: accentText,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                  child: Padding(
-                    padding: const EdgeInsets.all(14),
+                ],
+                if (_detailsExpanded) ...[
+                  const SizedBox(height: 12),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 11,
+                    ),
+                    decoration: BoxDecoration(
+                      color: tintSoft,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: border),
+                    ),
                     child: Row(
                       children: [
-                        const Icon(Icons.navigation_rounded, color: Colors.white),
-                        const SizedBox(width: 12),
+                        Container(
+                          width: 40,
+                          height: 40,
+                          decoration: BoxDecoration(
+                            color: tintBg,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: border),
+                          ),
+                          child: Icon(
+                            Icons.person_outline_rounded,
+                            color: accentText,
+                            size: 20,
+                          ),
+                        ),
+                        const SizedBox(width: 11),
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                widget.isDelivery
-                                    ? 'Đi theo tuyến đường đến điểm giao hàng'
-                                    : 'Đi theo tuyến đường đến điểm lấy hàng',
+                                _contactName,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(
-                                  color: Colors.white,
-                                  fontWeight: FontWeight.w700,
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 14,
                                 ),
                               ),
-                              Text(
-                                'Còn ${(_distanceKm ?? 0).toStringAsFixed(1)} km',
-                                style: const TextStyle(color: Colors.white70),
+                              InkWell(
+                                onTap: _phone.isEmpty
+                                    ? null
+                                    : () => _callPhone(_phone),
+                                borderRadius: BorderRadius.circular(6),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 2,
+                                  ),
+                                  child: Text(
+                                    _phone.isEmpty
+                                        ? 'Chưa có số điện thoại'
+                                        : _phone,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontFamily: 'monospace',
+                                      color: _phone.isEmpty
+                                          ? colors.onSurfaceVariant
+                                          : accentText,
+                                      fontWeight: _phone.isEmpty
+                                          ? null
+                                          : FontWeight.w700,
+                                      fontSize: 12.5,
+                                      fontFeatures: const [
+                                        FontFeature.tabularFigures(),
+                                      ],
+                                    ),
+                                  ),
+                                ),
                               ),
                             ],
                           ),
                         ),
+                        if (_phone.isNotEmpty) ...[
+                          IconButton.filledTonal(
+                            tooltip: widget.isDelivery
+                                ? 'Gọi số điện thoại người nhận'
+                                : 'Gọi số điện thoại người gửi',
+                            onPressed: () => _callPhone(_phone),
+                            style: IconButton.styleFrom(
+                              backgroundColor: tintBg,
+                              foregroundColor: accentText,
+                            ),
+                            icon: const Icon(Icons.call_outlined, size: 19),
+                          ),
+                          const SizedBox(width: 6),
+                        ],
+                        FilledButton.icon(
+                          onPressed: _confirming ? null : _startInAppCall,
+                          style: FilledButton.styleFrom(
+                            backgroundColor: ShipperUi.jadePrimary,
+                            foregroundColor: Colors.white,
+                            elevation: 0,
+                            minimumSize: const Size(0, 38),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 8,
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
+                          icon: const Icon(
+                            Icons.phone_in_talk_rounded,
+                            size: 17,
+                          ),
+                          label: const Text(
+                            'Gọi app',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w800,
+                              fontSize: 12.5,
+                            ),
+                          ),
+                        ),
                       ],
                     ),
                   ),
-                ),
-              ),
-              Positioned(
-                top: 88,
-                right: 16,
-                child: Tooltip(
-                  message: 'Mở chỉ đường bằng Google Maps',
-                  child: Material(
-                    color: Colors.white,
-                    elevation: 6,
-                    shape: const CircleBorder(),
-                    child: InkWell(
-                      customBorder: const CircleBorder(),
-                      onTap: _openGoogleMaps,
-                      child: const Padding(
-                        padding: EdgeInsets.all(10),
-                        child: GoogleMapsLauncherIcon(size: 27),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: _loadingRoute ? null : _startNavigation,
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: accentText,
+                            backgroundColor: cardBg,
+                            side: BorderSide(color: border),
+                            minimumSize: const Size(0, 44),
+                            padding: const EdgeInsets.symmetric(horizontal: 10),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(16),
+                            ),
+                          ),
+                          icon: Icon(
+                            _navigationStarted
+                                ? Icons.navigation_rounded
+                                : Icons.directions_rounded,
+                            size: 18,
+                          ),
+                          label: Text(
+                            _navigationStarted ? 'Cập nhật đường' : 'Chỉ đường',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: _loadingRoute || _preparingSimulation
+                              ? null
+                              : _toggleSimulation,
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: accentText,
+                            backgroundColor: cardBg,
+                            side: BorderSide(color: border),
+                            minimumSize: const Size(0, 44),
+                            padding: const EdgeInsets.symmetric(horizontal: 10),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(16),
+                            ),
+                          ),
+                          icon: Icon(
+                            _preparingSimulation
+                                ? Icons.hourglass_top_rounded
+                                : _simulating
+                                ? Icons.pause_circle_outline_rounded
+                                : Icons.play_circle_outline_rounded,
+                            size: 18,
+                          ),
+                          label: Text(
+                            _preparingSimulation
+                                ? 'Đang tạo tuyến...'
+                                : _simulating
+                                ? 'Dừng giả lập'
+                                : 'Giả lập đi',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.icon(
+                      onPressed: _loadingRoute || _confirming
+                          ? null
+                          : widget.isDelivery
+                          ? _confirmDeliveryStep
+                          : !_isClaimed
+                          ? _claimOrderHere
+                          : _confirmPickedUp,
+                      style: FilledButton.styleFrom(
+                        backgroundColor: ShipperUi.jadePrimary,
+                        foregroundColor: Colors.white,
+                        elevation: 0,
+                        minimumSize: const Size(0, 50),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                      ),
+                      icon: Icon(
+                        _confirming
+                            ? Icons.hourglass_top_rounded
+                            : widget.isDelivery
+                            ? (_isDelivering
+                                  ? Icons.check_circle_rounded
+                                  : Icons.delivery_dining_rounded)
+                            : !_isClaimed
+                            ? Icons.pan_tool_alt_outlined
+                            : Icons.inventory_2_rounded,
+                        size: 19,
+                      ),
+                      label: Text(
+                        _confirming
+                            ? 'Đang xử lý...'
+                            : widget.isDelivery
+                            ? (_isDelivering
+                                  ? 'Đã giao hàng'
+                                  : 'Bắt đầu giao hàng')
+                            : !_isClaimed
+                            ? 'Nhận đơn này'
+                            : 'Đã lấy hàng',
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 14.5,
+                        ),
                       ),
                     ),
                   ),
-                ),
-              ),
-              Positioned(
-                left: 16,
-                right: 16,
-                bottom: 16,
-                child: Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          widget.isDelivery
-                              ? 'Đang đến giao hàng'
-                              : 'Đang đến lấy hàng',
-                          style: Theme.of(context).textTheme.titleMedium
-                              ?.copyWith(fontWeight: FontWeight.w800),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(_address),
-                        const SizedBox(height: 8),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                '${(_distanceKm ?? 0).toStringAsFixed(1)} km • ${(_durationMinutes ?? 0).ceil()} phút',
-                                style: const TextStyle(
-                                  color: AppColors.primary,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ),
-                            IconButton.filled(
-                              tooltip: widget.isDelivery
-                                  ? 'Gọi người nhận'
-                                  : 'Gọi người gửi',
-                              onPressed: _phone.isEmpty
-                                  ? null
-                                  : () => launchUrl(
-                                      Uri(scheme: 'tel', path: _phone),
-                                    ),
-                              icon: const Icon(Icons.call),
-                            ),
-                          ],
-                        ),
-                        OutlinedButton.icon(
-                          onPressed: _preparingSimulation
-                              ? null
-                              : _toggleSimulation,
-                          icon: Icon(
-                            _preparingSimulation
-                                ? Icons.hourglass_top
-                                : _simulating
-                                ? Icons.pause_circle
-                                : Icons.play_circle,
-                          ),
-                          label: Text(
-                            _preparingSimulation
-                                ? 'Đang tạo tuyến từ kho cấp 2...'
-                                : _simulating
-                                ? 'Dừng giả lập'
-                                : 'Giả lập từ kho cấp 2',
+                  if (!widget.isDelivery && _isClaimed) ...[
+                    const SizedBox(height: 8),
+                    SizedBox(
+                      width: double.infinity,
+                      child: TextButton.icon(
+                        onPressed: _loadingRoute || _confirming
+                            ? null
+                            : _reportCannotContactSender,
+                        style: TextButton.styleFrom(
+                          foregroundColor: const Color(0xFFDC2626),
+                          backgroundColor: subtleBg,
+                          minimumSize: const Size(0, 44),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(16),
                           ),
                         ),
-                        if (!widget.isDelivery) ...[
-                          const SizedBox(height: 6),
-                          OutlinedButton.icon(
-                            onPressed: _confirming
-                                ? null
-                                : _reportCannotContactSender,
-                            icon: const Icon(Icons.phone_disabled_outlined),
-                            label: const Text('Không liên lạc được'),
-                          ),
-                        ],
-                        const SizedBox(height: 6),
-                        if (widget.isDelivery)
-                          FilledButton.icon(
-                            onPressed: _confirming
-                                ? null
-                                : _confirmDeliveryStep,
-                            style: FilledButton.styleFrom(
-                              backgroundColor: const Color(0xFF00796B),
-                              foregroundColor: Colors.white,
-                            ),
-                            icon: Icon(
-                              _confirming
-                                  ? Icons.hourglass_top_rounded
-                                  : _isDelivering
-                                  ? Icons.check_circle_outline_rounded
-                                  : Icons.delivery_dining_rounded,
-                            ),
-                            label: Text(
-                              _confirming
-                                  ? 'Đang xử lý...'
-                                  : _isDelivering
-                                  ? 'Xác nhận đã giao hàng'
-                                  : 'Bắt đầu giao hàng',
-                            ),
-                          )
-                        else
-                          FilledButton.icon(
-                            onPressed: _confirming ? null : _confirmPickedUp,
-                            icon: Icon(
-                              _canCaptureEvidence
-                                ? Icons.camera_alt_outlined
-                                : Icons.location_searching,
-                          ),
-                          label: Text(
-                            _confirming
-                                ? 'Đang lưu minh chứng...'
-                                : 'Xác nhận lấy hàng',
+                        icon: const Icon(
+                          Icons.report_problem_outlined,
+                          size: 18,
+                        ),
+                        label: const Text(
+                          'Không liên lạc được người gửi',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w700,
                           ),
                         ),
-                      ],
+                      ),
                     ),
-                  ),
-                ),
-              ),
-            ],
+                  ],
+                ],
+              ],
+            ),
           ),
-  );
+        ),
+      ),
+    );
+  }
+}
+
+class _AreaStepBar extends StatelessWidget {
+  const _AreaStepBar({required this.isDelivery, required this.arrived});
+
+  final bool isDelivery;
+  final bool arrived;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Row(
+      children: [
+        _stepItem(
+          label: 'Kho cấp 2',
+          active: !arrived,
+          done: true,
+          colors: colors,
+        ),
+        Expanded(
+          child: Container(
+            height: 2,
+            margin: const EdgeInsets.symmetric(horizontal: 8),
+            decoration: BoxDecoration(
+              color: arrived
+                  ? ShipperUi.jadePrimary
+                  : colors.outlineVariant.withValues(alpha: 0.7),
+              borderRadius: BorderRadius.circular(999),
+            ),
+          ),
+        ),
+        _stepItem(
+          label: isDelivery ? 'Điểm giao hàng' : 'Điểm lấy hàng',
+          active: true,
+          done: arrived,
+          colors: colors,
+        ),
+      ],
+    );
+  }
+
+  Widget _stepItem({
+    required String label,
+    required bool active,
+    required bool done,
+    required ColorScheme colors,
+  }) {
+    final color = done || active
+        ? ShipperUi.jadePrimary
+        : colors.onSurfaceVariant;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(
+          done
+              ? Icons.check_circle_rounded
+              : active
+              ? Icons.radio_button_checked_rounded
+              : Icons.radio_button_unchecked_rounded,
+          size: 16,
+          color: color,
+        ),
+        const SizedBox(width: 5),
+        Text(
+          label,
+          style: TextStyle(
+            color: color,
+            fontSize: 12,
+            fontWeight: done || active ? FontWeight.w700 : FontWeight.w500,
+          ),
+        ),
+      ],
+    );
+  }
 }

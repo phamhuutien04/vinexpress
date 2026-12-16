@@ -9,6 +9,7 @@ import '../../widgets/account_settings_card.dart';
 import '../../widgets/dots_loading_indicator.dart';
 import '../../widgets/vinexpress_logo.dart';
 import '../auth/login_screen.dart';
+import '../shared/agora_voice_call_screen.dart';
 import '../shared/support_chat_screen.dart';
 import 'pickup_navigation_screen.dart';
 
@@ -643,7 +644,7 @@ class _LastMileStaffScreenState extends State<LastMileStaffScreen> {
             children: [
               Expanded(
                 child: OutlinedButton.icon(
-                  onPressed: phone.isEmpty ? null : () => _call(phone),
+                  onPressed: busy ? null : () => _callInApp(item),
                   style: OutlinedButton.styleFrom(
                     foregroundColor: _jadePrimary,
                     side: BorderSide(color: border),
@@ -652,34 +653,55 @@ class _LastMileStaffScreenState extends State<LastMileStaffScreen> {
                     ),
                     padding: const EdgeInsets.symmetric(vertical: 11),
                   ),
-                  icon: const Icon(Icons.call_outlined, size: 18),
+                  icon: const Icon(Icons.phone_in_talk_rounded, size: 18),
                   label: const Text(
-                    'Gọi khách',
+                    'Gọi qua app',
                     style: TextStyle(fontWeight: FontWeight.w700),
                   ),
                 ),
               ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: address.isEmpty
-                      ? null
-                      : () => _openInAppNavigation(item),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: _jadePrimary,
-                    side: BorderSide(color: border),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
+              if (phone.isNotEmpty) ...[
+                const SizedBox(width: 8),
+                Tooltip(
+                  message: 'Gọi số điện thoại',
+                  child: OutlinedButton(
+                    onPressed: () => _call(phone),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: _jadePrimary,
+                      side: BorderSide(color: border),
+                      minimumSize: const Size(44, 42),
+                      padding: EdgeInsets.zero,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
                     ),
-                    padding: const EdgeInsets.symmetric(vertical: 11),
-                  ),
-                  icon: const Icon(Icons.map_outlined, size: 18),
-                  label: const Text(
-                    'Chỉ đường',
-                    style: TextStyle(fontWeight: FontWeight.w700),
+                    child: const Icon(Icons.call_outlined, size: 18),
                   ),
                 ),
-              ),
+              ],
+              if (!_pickup || !claimed) ...[
+                const SizedBox(width: 8),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: address.isEmpty
+                        ? null
+                        : () => _openInAppNavigation(item),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: _jadePrimary,
+                      side: BorderSide(color: border),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      padding: const EdgeInsets.symmetric(vertical: 11),
+                    ),
+                    icon: const Icon(Icons.map_outlined, size: 18),
+                    label: Text(
+                      _pickup ? 'Xem bản đồ' : 'Chỉ đường',
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                ),
+              ],
             ],
           ),
           const SizedBox(height: 8),
@@ -704,6 +726,8 @@ class _LastMileStaffScreenState extends State<LastMileStaffScreen> {
                   ? Icons.hourglass_top_rounded
                   : _pickup && !claimed
                   ? Icons.pan_tool_alt_outlined
+                  : _pickup
+                  ? Icons.navigation_rounded
                   : delivering
                   ? Icons.check_circle_outline_rounded
                   : Icons.delivery_dining_rounded,
@@ -714,8 +738,8 @@ class _LastMileStaffScreenState extends State<LastMileStaffScreen> {
                   ? 'Đang xử lý...'
                   : _pickup
                   ? claimed
-                        ? 'Mở chỉ đường lấy hàng'
-                        : 'Nhận đơn này'
+                        ? 'Chỉ đường & lấy hàng'
+                        : 'Nhận đơn & chỉ đường'
                   : delivering
                   ? 'Xác nhận đã giao'
                   : 'Bắt đầu giao hàng',
@@ -733,6 +757,7 @@ class _LastMileStaffScreenState extends State<LastMileStaffScreen> {
     try {
       await _service.claimPickup(id);
       if (!mounted) return;
+      setState(() => _showMyOrders = true);
       final claimedOrder = Map<String, dynamic>.from(item)..['da_nhan'] = true;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -835,6 +860,46 @@ class _LastMileStaffScreenState extends State<LastMileStaffScreen> {
       }
     } finally {
       if (mounted) setState(() => _busyOrderIds.remove(id));
+    }
+  }
+
+  Future<void> _callInApp(Map<String, dynamic> item) async {
+    final id = (item['id'] as num?)?.toInt();
+    if (id == null) return;
+    final claimed = item['da_nhan'] == true;
+    // Tự động nhận đơn trước khi gọi để gán nhan_vien_hien_tai_id cho kênh gọi Agora.
+    if (_pickup && !claimed) {
+      setState(() => _busyOrderIds.add(id));
+      try {
+        await _service.claimPickup(id);
+        if (!mounted) return;
+        setState(() {
+          item['da_nhan'] = true;
+          _showMyOrders = true;
+        });
+      } catch (e) {
+        if (mounted) {
+          _showActionError(e.toString().replaceFirst('Exception: ', ''));
+        }
+        return;
+      } finally {
+        if (mounted) setState(() => _busyOrderIds.remove(id));
+      }
+    }
+    if (!mounted) return;
+    final contactName =
+        '${item['ten_khach'] ?? (_pickup ? 'Người gửi' : 'Người nhận')}';
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => AgoraVoiceCallScreen(
+          orderId: id,
+          contactName: contactName,
+          orderCode: '${item['ma_van_don'] ?? ''}',
+        ),
+      ),
+    );
+    if (mounted && _pickup && !claimed) {
+      await _load();
     }
   }
 

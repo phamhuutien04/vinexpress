@@ -1387,7 +1387,7 @@ class _DeliveryNavigationScreenState extends State<DeliveryNavigationScreen> {
                     'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
                 fallbackUrl:
                     'https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}',
-                userAgentPackageName: 'com.example.vinexpress',
+                userAgentPackageName: 'com.vinexpress.app',
                 maxZoom: 19,
               ),
               if (_route.isNotEmpty)

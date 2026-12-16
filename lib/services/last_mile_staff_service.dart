@@ -109,9 +109,28 @@ class LastMileStaffService {
         .select('dia_chi,cap_kho')
         .eq('id', warehouseId)
         .maybeSingle();
-    if (warehouse == null || warehouse['cap_kho'] != 2) return null;
+    if (warehouse == null) return null;
     final address = '${warehouse['dia_chi'] ?? ''}'.trim();
     return address.isEmpty ? null : address;
+  }
+
+  Future<void> updateLocation({
+    required double latitude,
+    required double longitude,
+    double? accuracyMeters,
+  }) async {
+    try {
+      await _client.rpc(
+        'cap_nhat_vi_tri_nhan_vien_chang_cuoi',
+        params: {
+          'p_vi_do': latitude,
+          'p_kinh_do': longitude,
+          'p_do_chinh_xac_met': accuracyMeters,
+        },
+      );
+    } catch (_) {
+      // Bỏ qua nếu kết nối gián đoạn hoặc DB chưa chạy bản vá mới nhất.
+    }
   }
 
   Future<int> scanDeliveryParcel(String code) async {

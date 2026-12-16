@@ -80,7 +80,7 @@ class _SessionGateState extends State<_SessionGate> {
           return const IncomingCallListener(child: DeliveryHomeScreen());
         }
         if (role == 'NHAN_VIEN_LAY_HANG' || role == 'NHAN_VIEN_GIAO_HANG') {
-          return const LastMileStaffScreen();
+          return const IncomingCallListener(child: LastMileStaffScreen());
         }
         if (role == 'VAN_CHUYEN') return const TransportDriverHomeScreen();
         if (role == 'QUAN_LY_KHO') return const WarehouseManagerHomeScreen();

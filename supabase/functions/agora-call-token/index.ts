@@ -51,7 +51,7 @@ Deno.serve(async (req) => {
 
     const { data: order, error: orderError } = await admin
       .from("don_hang")
-      .select("id, ma_van_don, khach_hang_id, nhan_vien_hien_tai_id")
+      .select("id, ma_van_don, khach_hang_id, nhan_vien_hien_tai_id, nhan_vien_lay_hang_id, nhan_vien_giao_hang_id")
       .eq("id", parsedOrderId)
       .maybeSingle();
     if (orderError || !order) throw new Error("Không tìm thấy đơn hàng.");
@@ -59,8 +59,13 @@ Deno.serve(async (req) => {
     const userId = authData.user.id;
     const [{ data: customer }, { data: employee }] = await Promise.all([
       admin.from("khach_hang").select("id, ho_ten").eq("auth_user_id", userId).maybeSingle(),
-      admin.from("nhan_vien").select("id, ho_ten").eq("auth_user_id", userId).maybeSingle(),
+      admin.from("nhan_vien").select("id, ho_ten, vai_tro").eq("auth_user_id", userId).maybeSingle(),
     ]);
+
+    const assignedEmployeeId =
+      order.nhan_vien_hien_tai_id ??
+      order.nhan_vien_lay_hang_id ??
+      order.nhan_vien_giao_hang_id;
 
     let uid = 0;
     let callerRole = "";
@@ -68,15 +73,22 @@ Deno.serve(async (req) => {
     if (customer?.id === order.khach_hang_id) {
       uid = 1;
       callerRole = "KHACH_HANG";
-      const { data: recipient } = await admin
-        .from("nhan_vien")
-        .select("auth_user_id")
-        .eq("id", order.nhan_vien_hien_tai_id)
-        .maybeSingle();
-      recipientAuthUserId = recipient?.auth_user_id ?? "";
-    } else if (employee?.id === order.nhan_vien_hien_tai_id) {
+      if (assignedEmployeeId) {
+        const { data: recipient } = await admin
+          .from("nhan_vien")
+          .select("auth_user_id")
+          .eq("id", assignedEmployeeId)
+          .maybeSingle();
+        recipientAuthUserId = recipient?.auth_user_id ?? "";
+      }
+    } else if (
+      employee &&
+      (employee.id === order.nhan_vien_hien_tai_id ||
+        employee.id === order.nhan_vien_lay_hang_id ||
+        employee.id === order.nhan_vien_giao_hang_id)
+    ) {
       uid = 2;
-      callerRole = "SHIPPER";
+      callerRole = employee.vai_tro ?? "SHIPPER";
       const { data: recipient } = await admin
         .from("khach_hang")
         .select("auth_user_id")

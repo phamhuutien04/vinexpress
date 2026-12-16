@@ -5773,15 +5773,43 @@ class _CreateEmployeeDialogState extends State<_CreateEmployeeDialog> {
   bool get _isAreaEmployee =>
       _role == 'NHAN_VIEN_LAY_HANG' || _role == 'NHAN_VIEN_GIAO_HANG';
 
+  List<Map<String, dynamic>> get _eligibleWarehouses => _isAreaEmployee
+      ? widget.warehouses
+            .where((item) => (item['cap_kho'] as num?)?.toInt() == 2)
+            .toList()
+      : widget.warehouses;
+
   void _syncWarehouseRegion() {
     if (_warehouseId == null) {
       _regionId = null;
       return;
     }
-    final warehouse = widget.warehouses.firstWhere(
-      (item) => (item['id'] as num).toInt() == _warehouseId,
-    );
-    _regionId = (warehouse['khu_vuc_id'] as num?)?.toInt();
+    final warehouse = _eligibleWarehouses
+        .where((item) => (item['id'] as num).toInt() == _warehouseId)
+        .firstOrNull;
+    if (warehouse == null) {
+      _warehouseId = null;
+      _regionId = null;
+      return;
+    }
+    final directId = (warehouse['khu_vuc_id'] as num?)?.toInt();
+    if (directId != null) {
+      _regionId = directId;
+      return;
+    }
+    final address = '${warehouse['dia_chi'] ?? ''}'.toLowerCase();
+    final wardName = '${warehouse['phuong_xa'] ?? ''}'.toLowerCase();
+    final provinceName = '${warehouse['tinh_thanh'] ?? ''}'.toLowerCase();
+    final match = widget.regions.where((region) {
+      final ward = '${region['phuong_xa'] ?? ''}'.toLowerCase();
+      final province = '${region['tinh_thanh'] ?? ''}'.toLowerCase();
+      if (ward.isEmpty || province.isEmpty) return false;
+      if (wardName.isNotEmpty && provinceName.isNotEmpty) {
+        return ward == wardName && province == provinceName;
+      }
+      return address.contains(ward) && address.contains(province);
+    }).firstOrNull;
+    _regionId = (match?['id'] as num?)?.toInt();
   }
 
   @override
@@ -5861,13 +5889,16 @@ class _CreateEmployeeDialogState extends State<_CreateEmployeeDialog> {
                   _role == 'NHAN_VIEN_GIAO_HANG') ...[
                 const SizedBox(height: 12),
                 DropdownButtonFormField<int>(
+                  key: ValueKey('${_role}_$_warehouseId'),
                   initialValue: _warehouseId,
                   isExpanded: true,
-                  decoration: const InputDecoration(
-                    labelText: 'Kho làm việc',
-                    prefixIcon: Icon(Icons.warehouse_outlined),
+                  decoration: InputDecoration(
+                    labelText: _isAreaEmployee
+                        ? 'Kho cấp 2 phụ trách'
+                        : 'Kho làm việc',
+                    prefixIcon: const Icon(Icons.warehouse_outlined),
                   ),
-                  items: widget.warehouses.map((warehouse) {
+                  items: _eligibleWarehouses.map((warehouse) {
                     return DropdownMenuItem(
                       value: (warehouse['id'] as num).toInt(),
                       child: Text(

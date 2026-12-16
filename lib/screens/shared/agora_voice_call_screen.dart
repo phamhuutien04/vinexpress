@@ -47,9 +47,21 @@ class _AgoraVoiceCallScreenState extends State<AgoraVoiceCallScreen> {
 
   Future<void> _start() async {
     _stage = 'xin quyền micro';
-    if (!await Permission.microphone.request().isGranted) {
-      if (mounted) setState(() => _error = 'Cần cho phép micro để gọi thoại.');
-      return;
+    final checkMicWithPlugin =
+        !kIsWeb &&
+        (defaultTargetPlatform == TargetPlatform.android ||
+            defaultTargetPlatform == TargetPlatform.iOS);
+    if (checkMicWithPlugin) {
+      try {
+        if (!await Permission.microphone.request().isGranted) {
+          if (mounted) {
+            setState(() => _error = 'Cần cho phép micro để gọi thoại.');
+          }
+          return;
+        }
+      } catch (_) {
+        // Trên nền tảng không hỗ trợ permission_handler, để Agora SDK tự xin quyền micro.
+      }
     }
     try {
       _stage = 'tạo token';
