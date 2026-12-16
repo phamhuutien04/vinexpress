@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../core/config/supabase_config.dart';
+import 'wallet_service.dart';
 
 class ShipperServiceException implements Exception {
   const ShipperServiceException(this.message);
@@ -191,7 +192,7 @@ class ShipperService {
   Future<List<Map<String, dynamic>>> getWalletTransactions() async {
     try {
       final data = await _client.rpc('lich_su_giao_dich_vi');
-      return List<Map<String, dynamic>>.from(data as List);
+      return WalletService.sanitizeTransactions(data as List);
     } on PostgrestException catch (error) {
       throw ShipperServiceException(error.message);
     }

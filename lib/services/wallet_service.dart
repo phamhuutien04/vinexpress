@@ -92,6 +92,34 @@ class WalletService {
     return future;
   }
 
+  static String sanitizeTransactionNote(dynamic raw) {
+    final text = '${raw ?? ''}'.trim();
+    if (text.isEmpty) return '';
+    final lower = text.toLowerCase();
+    if (lower.contains('nạp tiền') && lower.contains('payos')) {
+      return 'Nạp tiền qua mã QR ngân hàng';
+    }
+    if (lower.contains('hủy') && lower.contains('payos')) {
+      return 'Đã hủy giao dịch nạp ví qua mã QR';
+    }
+    return text.replaceAll(
+      RegExp('payos', caseSensitive: false),
+      'mã QR ngân hàng',
+    );
+  }
+
+  static List<Map<String, dynamic>> sanitizeTransactions(
+    Iterable<dynamic> rows,
+  ) {
+    return rows.map((raw) {
+      final map = Map<String, dynamic>.from(raw as Map);
+      if (map['noi_dung'] != null) {
+        map['noi_dung'] = sanitizeTransactionNote(map['noi_dung']);
+      }
+      return map;
+    }).toList();
+  }
+
   Future<List<Map<String, dynamic>>> getTransactions({
     bool forceRefresh = false,
   }) async {
@@ -111,7 +139,7 @@ class WalletService {
     Future<List<Map<String, dynamic>>> run() async {
       try {
         final data = await _client.rpc('lich_su_giao_dich_vi');
-        final list = List<Map<String, dynamic>>.from(data as List);
+        final list = sanitizeTransactions(data as List);
         if (_clientOverride == null && uid != null) {
           _cachedUid = uid;
           _cachedTx = list;

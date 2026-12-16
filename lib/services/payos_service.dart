@@ -27,6 +27,15 @@ class PayosService {
   final SupabaseClient? _clientOverride;
   SupabaseClient get _client => _clientOverride ?? SupabaseConfig.client;
 
+  String _cleanMsg(dynamic raw, String fallback) {
+    final text = '${raw ?? ''}'.trim();
+    if (text.isEmpty) return fallback;
+    return text.replaceAll(
+      RegExp('payos', caseSensitive: false),
+      'hệ thống thanh toán QR',
+    );
+  }
+
   Future<PayosCheckout> createWalletTopUp({required int amount}) async {
     try {
       final result = await _client.functions.invoke(
@@ -36,7 +45,7 @@ class PayosService {
       final data = Map<String, dynamic>.from(result.data as Map);
       if (data['error'] != null || data['checkout_url'] == null) {
         throw PayosServiceException(
-          '${data['error'] ?? 'Không tạo được liên kết thanh toán'}',
+          _cleanMsg(data['error'], 'Không tạo được liên kết thanh toán'),
         );
       }
       return PayosCheckout(
@@ -48,7 +57,9 @@ class PayosService {
     } on FunctionException catch (error) {
       final details = error.details;
       final message = details is Map ? details['error'] : null;
-      throw PayosServiceException('${message ?? 'Không kết nối được dịch vụ thanh toán'}');
+      throw PayosServiceException(
+        _cleanMsg(message, 'Không kết nối được dịch vụ thanh toán'),
+      );
     } catch (error) {
       if (error is PayosServiceException) rethrow;
       throw const PayosServiceException(
@@ -77,9 +88,13 @@ class PayosService {
     } on FunctionException catch (error) {
       final details = error.details;
       final message = details is Map ? details['error'] : null;
-      throw PayosServiceException('${message ?? 'Không kiểm tra được thanh toán'}');
+      throw PayosServiceException(
+        _cleanMsg(message, 'Không kiểm tra được thanh toán'),
+      );
     } on PostgrestException catch (error) {
-      throw PayosServiceException(error.message);
+      throw PayosServiceException(
+        _cleanMsg(error.message, 'Không kiểm tra được thanh toán'),
+      );
     }
   }
 
@@ -92,14 +107,14 @@ class PayosService {
       final data = Map<String, dynamic>.from(result.data as Map);
       if (data['error'] != null || data['ok'] != true) {
         throw PayosServiceException(
-          '${data['error'] ?? 'Không thể hủy giao dịch thanh toán'}',
+          _cleanMsg(data['error'], 'Không thể hủy giao dịch thanh toán'),
         );
       }
     } on FunctionException catch (error) {
       final details = error.details;
       final message = details is Map ? details['error'] : null;
       throw PayosServiceException(
-        '${message ?? 'Không thể hủy giao dịch thanh toán'}',
+        _cleanMsg(message, 'Không thể hủy giao dịch thanh toán'),
       );
     }
   }

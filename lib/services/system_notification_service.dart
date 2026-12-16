@@ -7,6 +7,7 @@ import 'package:permission_handler/permission_handler.dart';
 import '../core/config/supabase_config.dart';
 import 'system_notification_stub.dart'
     if (dart.library.js_interop) 'system_notification_web.dart';
+import 'wallet_service.dart';
 
 enum SystemNotificationDelivery {
   nativeAndroidStatusBar,
@@ -139,7 +140,7 @@ class SystemNotificationService {
     if (amount <= 0) return null;
     final money = formatMoney(amount);
     final code = '${tx['ma_van_don'] ?? ''}'.trim();
-    final note = '${tx['noi_dung'] ?? ''}'.trim();
+    final note = WalletService.sanitizeTransactionNote(tx['noi_dung']);
     final detail = [
       if (code.isNotEmpty) 'Đơn $code',
       if (note.isNotEmpty) note,
