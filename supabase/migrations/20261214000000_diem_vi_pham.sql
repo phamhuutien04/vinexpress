@@ -1,5 +1,6 @@
 -- VINEXPRESS - Hệ thống điểm vi phạm nhân viên (Cách 2: Cột tổng + Bảng lịch sử vi_pham)
 -- • Tự động cộng +1 điểm khi Shipper từ chối đơn hàng.
+-- • Tự động cộng +1 điểm khi Shipper nhận đánh giá 1 sao.
 -- • Tự động trừ -1 điểm khi Shipper nhận đánh giá 5 sao (nếu đang có > 0 điểm vi phạm).
 -- • Ưu tiên điều phối đơn cho Shipper chặng ngắn có ít điểm vi phạm hơn khi gần nhau (chênh lệch <= 5 km).
 -- • Tự động tạm khóa tài khoản (trang_thai = 'TAM_KHOA') khi đạt >= 10 điểm vi phạm.
@@ -25,6 +26,7 @@ CREATE TABLE IF NOT EXISTS public.vi_pham (
       'THAI_DO',
       'SAI_QUY_TRINH',
       'KHAC',
+      'DANH_GIA_1_SAO',
       'THUONG_5_SAO'
     )),
   so_diem INTEGER NOT NULL CHECK (so_diem BETWEEN -5 AND 10 AND so_diem <> 0),
@@ -46,6 +48,7 @@ ALTER TABLE public.vi_pham
     'THAI_DO',
     'SAI_QUY_TRINH',
     'KHAC',
+    'DANH_GIA_1_SAO',
     'THUONG_5_SAO'
   ));
 
@@ -157,7 +160,7 @@ CREATE TRIGGER trg_vi_pham_tu_choi_don
   FOR EACH ROW
   EXECUTE FUNCTION public.ghi_nhan_vi_pham_tu_choi_don();
 
--- 4b. Trigger tự động giảm -1 điểm vi phạm khi Shipper nhận đánh giá 5 sao
+-- 4b. Trigger tự động cộng +1 điểm khi nhận đánh giá 1 sao và giảm -1 điểm khi nhận đánh giá 5 sao
 CREATE OR REPLACE FUNCTION public.ghi_nhan_tru_diem_5_sao()
 RETURNS TRIGGER
 LANGUAGE plpgsql
@@ -167,39 +170,73 @@ AS $$
 DECLARE
   v_diem_hien_tai INTEGER;
   v_ma_van_don TEXT;
+  v_ly_do TEXT;
 BEGIN
-  IF NEW.diem_danh_gia <> 5 OR NEW.nhan_vien_id IS NULL THEN
+  IF NEW.nhan_vien_id IS NULL THEN
     RETURN NEW;
   END IF;
 
-  SELECT COALESCE(nv.diem_vi_pham, 0)
-  INTO v_diem_hien_tai
-  FROM public.nhan_vien nv
-  WHERE nv.id = NEW.nhan_vien_id;
+  -- Đánh giá 1 sao -> tự động cộng +1 điểm vi phạm
+  IF NEW.diem_danh_gia = 1 THEN
+    IF NOT EXISTS (
+      SELECT 1 FROM public.vi_pham vp
+      WHERE vp.nhan_vien_id = NEW.nhan_vien_id
+        AND vp.don_hang_id = NEW.don_hang_id
+        AND vp.loai_vi_pham = 'DANH_GIA_1_SAO'
+    ) THEN
+      SELECT dh.ma_van_don INTO v_ma_van_don
+      FROM public.don_hang dh
+      WHERE dh.id = NEW.don_hang_id;
 
-  IF COALESCE(v_diem_hien_tai, 0) <= 0 THEN
+      v_ly_do := 'Nhận đánh giá 1 sao đơn ' || COALESCE(v_ma_van_don, '#' || NEW.don_hang_id::TEXT);
+      IF COALESCE(TRIM(NEW.binh_luan), '') <> '' THEN
+        v_ly_do := v_ly_do || ' (' || TRIM(NEW.binh_luan) || ')';
+      END IF;
+
+      INSERT INTO public.vi_pham (
+        nhan_vien_id, don_hang_id, loai_vi_pham, so_diem, ly_do
+      ) VALUES (
+        NEW.nhan_vien_id,
+        NEW.don_hang_id,
+        'DANH_GIA_1_SAO',
+        1,
+        v_ly_do
+      );
+    END IF;
     RETURN NEW;
   END IF;
 
-  IF NOT EXISTS (
-    SELECT 1 FROM public.vi_pham vp
-    WHERE vp.nhan_vien_id = NEW.nhan_vien_id
-      AND vp.don_hang_id = NEW.don_hang_id
-      AND vp.loai_vi_pham = 'THUONG_5_SAO'
-  ) THEN
-    SELECT dh.ma_van_don INTO v_ma_van_don
-    FROM public.don_hang dh
-    WHERE dh.id = NEW.don_hang_id;
+  -- Đánh giá 5 sao -> giảm -1 điểm vi phạm (nếu đang có > 0 điểm)
+  IF NEW.diem_danh_gia = 5 THEN
+    SELECT COALESCE(nv.diem_vi_pham, 0)
+    INTO v_diem_hien_tai
+    FROM public.nhan_vien nv
+    WHERE nv.id = NEW.nhan_vien_id;
 
-    INSERT INTO public.vi_pham (
-      nhan_vien_id, don_hang_id, loai_vi_pham, so_diem, ly_do
-    ) VALUES (
-      NEW.nhan_vien_id,
-      NEW.don_hang_id,
-      'THUONG_5_SAO',
-      -1,
-      'Nhận đánh giá 5 sao đơn ' || COALESCE(v_ma_van_don, '#' || NEW.don_hang_id::TEXT) || ' (giảm 1 điểm vi phạm)'
-    );
+    IF COALESCE(v_diem_hien_tai, 0) <= 0 THEN
+      RETURN NEW;
+    END IF;
+
+    IF NOT EXISTS (
+      SELECT 1 FROM public.vi_pham vp
+      WHERE vp.nhan_vien_id = NEW.nhan_vien_id
+        AND vp.don_hang_id = NEW.don_hang_id
+        AND vp.loai_vi_pham = 'THUONG_5_SAO'
+    ) THEN
+      SELECT dh.ma_van_don INTO v_ma_van_don
+      FROM public.don_hang dh
+      WHERE dh.id = NEW.don_hang_id;
+
+      INSERT INTO public.vi_pham (
+        nhan_vien_id, don_hang_id, loai_vi_pham, so_diem, ly_do
+      ) VALUES (
+        NEW.nhan_vien_id,
+        NEW.don_hang_id,
+        'THUONG_5_SAO',
+        -1,
+        'Nhận đánh giá 5 sao đơn ' || COALESCE(v_ma_van_don, '#' || NEW.don_hang_id::TEXT) || ' (giảm 1 điểm vi phạm)'
+      );
+    END IF;
   END IF;
 
   RETURN NEW;
@@ -208,9 +245,34 @@ $$;
 
 DROP TRIGGER IF EXISTS trg_tru_diem_vi_pham_5_sao ON public.danh_gia;
 CREATE TRIGGER trg_tru_diem_vi_pham_5_sao
-  AFTER INSERT ON public.danh_gia
+  AFTER INSERT OR UPDATE OF diem_danh_gia ON public.danh_gia
   FOR EACH ROW
   EXECUTE FUNCTION public.ghi_nhan_tru_diem_5_sao();
+
+-- Đồng bộ các đánh giá 1 sao đã tồn tại trước đó vào bảng vi_pham (không tạo trùng)
+INSERT INTO public.vi_pham (nhan_vien_id, don_hang_id, loai_vi_pham, so_diem, ly_do, ngay_tao)
+SELECT
+  dg.nhan_vien_id,
+  dg.don_hang_id,
+  'DANH_GIA_1_SAO',
+  1,
+  'Nhận đánh giá 1 sao đơn ' || COALESCE(dh.ma_van_don, '#' || dg.don_hang_id::TEXT)
+    || CASE
+         WHEN COALESCE(TRIM(dg.binh_luan), '') <> ''
+           THEN ' (' || TRIM(dg.binh_luan) || ')'
+         ELSE ''
+       END,
+  COALESCE(dg.ngay_tao, NOW())
+FROM public.danh_gia dg
+LEFT JOIN public.don_hang dh ON dh.id = dg.don_hang_id
+WHERE dg.diem_danh_gia = 1
+  AND dg.nhan_vien_id IS NOT NULL
+  AND NOT EXISTS (
+    SELECT 1 FROM public.vi_pham vp
+    WHERE vp.nhan_vien_id = dg.nhan_vien_id
+      AND vp.don_hang_id = dg.don_hang_id
+      AND vp.loai_vi_pham = 'DANH_GIA_1_SAO'
+  );
 
 -- 4c. Cập nhật phân đơn shipper chặng ngắn:
 -- Nếu có nhiều shipper gần nhau (chênh lệch <= 5 km so với shipper gần điểm lấy nhất),

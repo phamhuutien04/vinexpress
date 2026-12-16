@@ -437,7 +437,11 @@ class _AdminEmployeesTableState extends State<AdminEmployeesTable> {
                                               'Hoạt động',
                                               const Color(0xFF059669),
                                             ));
-                                final isAdminRow = item['vai_tro'] == 'ADMIN';
+                                final rowRole = '${item['vai_tro'] ?? ''}';
+                                final isAdminRow =
+                                    rowRole == 'ADMIN' ||
+                                    rowRole == 'NHAN_VIEN_LAY_HANG' ||
+                                    rowRole == 'NHAN_VIEN_GIAO_HANG';
                                 final violationPoints =
                                     (item['diem_vi_pham'] as num?)?.toInt() ??
                                     0;

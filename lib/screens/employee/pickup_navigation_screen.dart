@@ -20,9 +20,14 @@ import '../../services/evidence_image_service.dart';
 import '../../services/last_mile_staff_service.dart';
 
 class PickupNavigationScreen extends StatefulWidget {
-  const PickupNavigationScreen({super.key, required this.order});
+  const PickupNavigationScreen({
+    super.key,
+    required this.order,
+    this.isDelivery = false,
+  });
 
   final Map<String, dynamic> order;
+  final bool isDelivery;
 
   @override
   State<PickupNavigationScreen> createState() => _PickupNavigationScreenState();
@@ -99,7 +104,9 @@ class _PickupNavigationScreenState extends State<PickupNavigationScreen> {
       final destination = await _pickupCoordinates();
       if (destination == null) {
         throw Exception(
-          'Đơn hàng chưa có tọa độ điểm lấy. Vui lòng chọn lại địa chỉ lấy hàng.',
+          widget.isDelivery
+              ? 'Đơn hàng chưa có tọa độ điểm giao. Vui lòng kiểm tra lại địa chỉ người nhận.'
+              : 'Đơn hàng chưa có tọa độ điểm lấy. Vui lòng chọn lại địa chỉ lấy hàng.',
         );
       }
       final results = await Future.wait([
@@ -135,10 +142,50 @@ class _PickupNavigationScreenState extends State<PickupNavigationScreen> {
     }
   }
 
+  bool get _isDelivering => widget.order['trang_thai'] == 'DANG_GIAO_HANG';
+
+  Future<void> _confirmDeliveryStep() async {
+    final id = (widget.order['id'] as num?)?.toInt();
+    if (id == null) return;
+    setState(() => _confirming = true);
+    try {
+      await _service.confirm(id);
+      if (!mounted) return;
+      final wasDelivering = _isDelivering;
+      if (wasDelivering) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Đã xác nhận giao hàng thành công'),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+        Navigator.of(context).pop(true);
+      } else {
+        setState(() => widget.order['trang_thai'] = 'DANG_GIAO_HANG');
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Đã bắt đầu giao hàng'),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+    } catch (error) {
+      if (mounted) {
+        _showMessage(error.toString().replaceFirst('Exception: ', ''));
+      }
+    } finally {
+      if (mounted) setState(() => _confirming = false);
+    }
+  }
+
   Future<LatLng?> _pickupCoordinates() async {
     LatLng? parse(Map<String, dynamic> source) {
-      final latitude = source['nguoi_gui_vi_do'];
-      final longitude = source['nguoi_gui_kinh_do'];
+      final latitude = widget.isDelivery
+          ? (source['nguoi_nhan_vi_do'] ?? source['vi_do'])
+          : source['nguoi_gui_vi_do'];
+      final longitude = widget.isDelivery
+          ? (source['nguoi_nhan_kinh_do'] ?? source['kinh_do'])
+          : source['nguoi_gui_kinh_do'];
       final lat = latitude is num
           ? latitude.toDouble()
           : double.tryParse('$latitude');
@@ -151,7 +198,9 @@ class _PickupNavigationScreenState extends State<PickupNavigationScreen> {
     final fromTask = parse(widget.order);
     try {
       final id = (widget.order['id'] as num).toInt();
-      final fromDatabase = await _service.pickupCoordinates(id);
+      final fromDatabase = widget.isDelivery
+          ? await _service.deliveryCoordinates(id)
+          : await _service.pickupCoordinates(id);
       final warehouseAddress = '${fromDatabase?['kho_dia_chi'] ?? ''}'.trim();
       if (warehouseAddress.isNotEmpty) _warehouseAddress = warehouseAddress;
       final coordinates = fromDatabase == null ? null : parse(fromDatabase);
@@ -637,8 +686,10 @@ class _PickupNavigationScreenState extends State<PickupNavigationScreen> {
                 children: [
                   TileLayer(
                     urlTemplate:
-                        'https://a.tile.openstreetmap.fr/hot/{z}/{x}/{y}.png',
-                    userAgentPackageName: 'com.vinexpress.app',
+                        'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                    fallbackUrl:
+                        'https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}',
+                    userAgentPackageName: 'com.example.vinexpress',
                     maxZoom: 19,
                   ),
                   if (_route.isNotEmpty)
@@ -688,20 +739,25 @@ class _PickupNavigationScreenState extends State<PickupNavigationScreen> {
                 right: 16,
                 top: 16,
                 child: Card(
-                  color: const Color(0xFF1769E0),
+                  color: const Color(0xFF00796B),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16),
+                  ),
                   child: Padding(
                     padding: const EdgeInsets.all(14),
                     child: Row(
                       children: [
-                        const Icon(Icons.navigation, color: Colors.white),
+                        const Icon(Icons.navigation_rounded, color: Colors.white),
                         const SizedBox(width: 12),
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              const Text(
-                                'Đi theo tuyến đường đến điểm lấy hàng',
-                                style: TextStyle(
+                              Text(
+                                widget.isDelivery
+                                    ? 'Đi theo tuyến đường đến điểm giao hàng'
+                                    : 'Đi theo tuyến đường đến điểm lấy hàng',
+                                style: const TextStyle(
                                   color: Colors.white,
                                   fontWeight: FontWeight.w700,
                                 ),
@@ -750,7 +806,9 @@ class _PickupNavigationScreenState extends State<PickupNavigationScreen> {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Text(
-                          'Đang đến lấy hàng',
+                          widget.isDelivery
+                              ? 'Đang đến giao hàng'
+                              : 'Đang đến lấy hàng',
                           style: Theme.of(context).textTheme.titleMedium
                               ?.copyWith(fontWeight: FontWeight.w800),
                         ),
@@ -769,7 +827,9 @@ class _PickupNavigationScreenState extends State<PickupNavigationScreen> {
                               ),
                             ),
                             IconButton.filled(
-                              tooltip: 'Gọi người gửi',
+                              tooltip: widget.isDelivery
+                                  ? 'Gọi người nhận'
+                                  : 'Gọi người gửi',
                               onPressed: _phone.isEmpty
                                   ? null
                                   : () => launchUrl(
@@ -798,19 +858,46 @@ class _PickupNavigationScreenState extends State<PickupNavigationScreen> {
                                 : 'Giả lập từ kho cấp 2',
                           ),
                         ),
+                        if (!widget.isDelivery) ...[
+                          const SizedBox(height: 6),
+                          OutlinedButton.icon(
+                            onPressed: _confirming
+                                ? null
+                                : _reportCannotContactSender,
+                            icon: const Icon(Icons.phone_disabled_outlined),
+                            label: const Text('Không liên lạc được'),
+                          ),
+                        ],
                         const SizedBox(height: 6),
-                        OutlinedButton.icon(
-                          onPressed: _confirming
-                              ? null
-                              : _reportCannotContactSender,
-                          icon: const Icon(Icons.phone_disabled_outlined),
-                          label: const Text('Không liên lạc được'),
-                        ),
-                        const SizedBox(height: 6),
-                        FilledButton.icon(
-                          onPressed: _confirming ? null : _confirmPickedUp,
-                          icon: Icon(
-                            _canCaptureEvidence
+                        if (widget.isDelivery)
+                          FilledButton.icon(
+                            onPressed: _confirming
+                                ? null
+                                : _confirmDeliveryStep,
+                            style: FilledButton.styleFrom(
+                              backgroundColor: const Color(0xFF00796B),
+                              foregroundColor: Colors.white,
+                            ),
+                            icon: Icon(
+                              _confirming
+                                  ? Icons.hourglass_top_rounded
+                                  : _isDelivering
+                                  ? Icons.check_circle_outline_rounded
+                                  : Icons.delivery_dining_rounded,
+                            ),
+                            label: Text(
+                              _confirming
+                                  ? 'Đang xử lý...'
+                                  : _isDelivering
+                                  ? 'Xác nhận đã giao hàng'
+                                  : 'Bắt đầu giao hàng',
+                            ),
+                          )
+                        else
+                          FilledButton.icon(
+                            onPressed: _confirming ? null : _confirmPickedUp,
+                            icon: Icon(
+                              _canCaptureEvidence
                                 ? Icons.camera_alt_outlined
                                 : Icons.location_searching,
                           ),

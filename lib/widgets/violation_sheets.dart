@@ -16,6 +16,7 @@ const Map<String, String> _violationTypeLabels = {
   'THAI_DO': 'Thái độ phục vụ',
   'SAI_QUY_TRINH': 'Sai quy trình',
   'KHAC': 'Vi phạm khác',
+  'DANH_GIA_1_SAO': 'Đánh giá 1 sao',
   'THUONG_5_SAO': 'Đánh giá 5 sao',
 };
 
@@ -187,7 +188,7 @@ class _MyViolationsSheetState extends State<_MyViolationsSheet> {
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    'Từ chối đơn +1 điểm • Đánh giá 5★ giảm -1 điểm • Khi 2 shipper gần nhau (≤ 5 km), hệ thống ưu tiên người ít điểm vi phạm hơn • Đủ $_threshold điểm tự động tạm khóa.',
+                    'Từ chối đơn +1 điểm • Đánh giá 1★ +1 điểm • Đánh giá 5★ giảm -1 điểm • Khi 2 shipper gần nhau (≤ 5 km), ưu tiên người ít điểm vi phạm hơn • Đủ $_threshold điểm tự động tạm khóa.',
                     style: TextStyle(
                       fontSize: 12,
                       color: colors.onSurfaceVariant,
@@ -767,7 +768,12 @@ class _AdminViolationsViewState extends State<AdminViolationsView> {
 
   Future<void> _pickEmployeeToRecord() async {
     final candidates = widget.employees
-        .where((e) => e['vai_tro'] != 'ADMIN')
+        .where(
+          (e) =>
+              e['vai_tro'] != 'ADMIN' &&
+              e['vai_tro'] != 'NHAN_VIEN_LAY_HANG' &&
+              e['vai_tro'] != 'NHAN_VIEN_GIAO_HANG',
+        )
         .toList();
     if (candidates.isEmpty) return;
 
@@ -856,7 +862,12 @@ class _AdminViolationsViewState extends State<AdminViolationsView> {
     final muted = isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
 
     final nonAdmins = widget.employees
-        .where((e) => e['vai_tro'] != 'ADMIN')
+        .where(
+          (e) =>
+              e['vai_tro'] != 'ADMIN' &&
+              e['vai_tro'] != 'NHAN_VIEN_LAY_HANG' &&
+              e['vai_tro'] != 'NHAN_VIEN_GIAO_HANG',
+        )
         .toList();
     final withViolations = nonAdmins
         .where((e) => ((e['diem_vi_pham'] as num?)?.toInt() ?? 0) > 0)

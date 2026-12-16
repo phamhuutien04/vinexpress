@@ -14,6 +14,22 @@ class LastMileStaffService {
     return List<Map<String, dynamic>>.from(data as List);
   }
 
+  Future<List<Map<String, dynamic>>> deliveryHistory(int? employeeId) async {
+    if (employeeId == null) return const [];
+    try {
+      final rows = await _client
+          .from('don_hang')
+          .select('id, ma_van_don, nguoi_nhan_dia_chi, ngay_giao_hang')
+          .eq('nhan_vien_hien_tai_id', employeeId)
+          .eq('trang_thai', 'DA_GIAO_HANG')
+          .order('ngay_giao_hang', ascending: false)
+          .limit(200);
+      return List<Map<String, dynamic>>.from(rows as List);
+    } catch (_) {
+      return const [];
+    }
+  }
+
   Future<String> confirm(int orderId) async =>
       '${await _client.rpc('nhan_vien_chang_cuoi_xac_nhan', params: {'p_don_hang_id': orderId})}';
 
@@ -63,6 +79,19 @@ class LastMileStaffService {
         .eq('id', orderId)
         .maybeSingle();
     return row == null ? null : Map<String, dynamic>.from(row);
+  }
+
+  Future<Map<String, dynamic>?> deliveryCoordinates(int orderId) async {
+    try {
+      final row = await _client
+          .from('don_hang')
+          .select('nguoi_nhan_vi_do,nguoi_nhan_kinh_do')
+          .eq('id', orderId)
+          .maybeSingle();
+      return row == null ? null : Map<String, dynamic>.from(row);
+    } catch (_) {
+      return null;
+    }
   }
 
   Future<String?> currentWarehouseAddress() async {

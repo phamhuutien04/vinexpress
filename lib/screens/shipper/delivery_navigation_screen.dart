@@ -1384,8 +1384,10 @@ class _DeliveryNavigationScreenState extends State<DeliveryNavigationScreen> {
             children: [
               TileLayer(
                 urlTemplate:
-                    'https://a.tile.openstreetmap.fr/hot/{z}/{x}/{y}.png',
-                userAgentPackageName: 'com.vinexpress.app',
+                    'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                fallbackUrl:
+                    'https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}',
+                userAgentPackageName: 'com.example.vinexpress',
                 maxZoom: 19,
               ),
               if (_route.isNotEmpty)
