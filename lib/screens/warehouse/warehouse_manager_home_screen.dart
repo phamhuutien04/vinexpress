@@ -3528,14 +3528,32 @@ class _CreateTripDialogState extends State<_CreateTripDialog> {
   bool _loadingReturnWarehouse = false;
   String? _returnWarehouseError;
 
+  bool _isSelectableInCurrentTab(Map<String, dynamic> item) {
+    final st = '${item['trang_thai'] ?? ''}';
+    return _returnTab ? st == 'CHO_CHANG_VE' : st == 'SAN_SANG';
+  }
+
   List<Map<String, dynamic>> get _homeVehicles => widget.vehicles
-      .where((item) => item['trang_thai'] == 'SAN_SANG')
+      .where(
+        (item) =>
+            item['trang_thai'] == 'SAN_SANG' ||
+            item['trang_thai'] == 'DANG_O_KHO_KHAC' ||
+            item['trang_thai'] == 'DANG_CHAY',
+      )
       .toList();
   List<Map<String, dynamic>> get _returnVehicles => widget.vehicles
       .where((item) => item['trang_thai'] == 'CHO_CHANG_VE')
       .toList();
+  List<Map<String, dynamic>> get _selectableHomeVehicles => _homeVehicles
+      .where((item) => item['trang_thai'] == 'SAN_SANG')
+      .toList();
+  List<Map<String, dynamic>> get _selectableReturnVehicles => _returnVehicles
+      .where((item) => item['trang_thai'] == 'CHO_CHANG_VE')
+      .toList();
   List<Map<String, dynamic>> get _availableVehicles =>
       _returnTab ? _returnVehicles : _homeVehicles;
+  List<Map<String, dynamic>> get _selectableVehicles =>
+      _returnTab ? _selectableReturnVehicles : _selectableHomeVehicles;
   Map<String, dynamic>? get _selectedVehicle => _availableVehicles
       .where((item) => (item['id'] as num).toInt() == _vehicleId)
       .firstOrNull;
@@ -3571,18 +3589,19 @@ class _CreateTripDialogState extends State<_CreateTripDialog> {
       _loadingReturnWarehouse = false;
       _returnWarehouseError = null;
     });
-    if (_availableVehicles.length == 1) {
-      _selectVehicle((_availableVehicles.first['id'] as num).toInt());
+    if (_selectableVehicles.length == 1) {
+      _selectVehicle((_selectableVehicles.first['id'] as num).toInt());
     }
   }
 
   @override
   void initState() {
     super.initState();
-    _returnTab = _homeVehicles.isEmpty && _returnVehicles.isNotEmpty;
+    _returnTab =
+        _selectableHomeVehicles.isEmpty && _selectableReturnVehicles.isNotEmpty;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (_availableVehicles.length == 1) {
-        _selectVehicle((_availableVehicles.first['id'] as num).toInt());
+      if (_selectableVehicles.length == 1) {
+        _selectVehicle((_selectableVehicles.first['id'] as num).toInt());
       }
     });
   }
@@ -3763,7 +3782,7 @@ class _CreateTripDialogState extends State<_CreateTripDialog> {
                           borderRadius: BorderRadius.circular(9),
                         ),
                         child: Text(
-                          'Xe quay về (${_returnVehicles.length})',
+                          'Xe quay về (${_selectableReturnVehicles.length})',
                           style: TextStyle(
                             fontSize: 12.5,
                             fontWeight: FontWeight.w800,
@@ -3789,20 +3808,71 @@ class _CreateTripDialogState extends State<_CreateTripDialog> {
                     : 'Chọn xe thuộc kho',
                 prefixIcon: const Icon(Icons.local_shipping_outlined),
               ),
-              items: _availableVehicles
-                  .map(
-                    (item) => DropdownMenuItem(
-                      value: (item['id'] as num).toInt(),
+              items: _availableVehicles.map((item) {
+                final selectable = _isSelectableInCurrentTab(item);
+                final st = '${item['trang_thai'] ?? ''}';
+                final currentWh = '${item['ten_kho_hien_tai'] ?? 'kho khác'}';
+                final levelLabel =
+                    ((item['tai_trong'] as num?)?.toDouble() ?? 0) >= 5000
+                    ? 'Cấp 1'
+                    : 'Cấp 2';
+                final statusSuffix = switch (st) {
+                  'DANG_O_KHO_KHAC' =>
+                    ' • Đang ở $currentWh (chưa về kho)',
+                  'DANG_CHAY' => ' • Đang chạy chuyến',
+                  'CHO_CHANG_VE' =>
+                    ' • Xe kho khác đang đậu tại đây chờ về ($levelLabel • ${item['tai_trong']} kg)',
+                  _ => ' • $levelLabel (${item['tai_trong']} kg)',
+                };
+                return DropdownMenuItem<int>(
+                  value: (item['id'] as num).toInt(),
+                  enabled: selectable,
+                  child: Opacity(
+                    opacity: selectable ? 1.0 : 0.42,
+                    child: Text(
+                      '${item['bien_so_xe']} • ${item['ten_tai_xe']}$statusSuffix',
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                );
+              }).toList(),
+              onChanged: _saving
+                  ? null
+                  : (v) {
+                      final picked = _availableVehicles
+                          .where((e) => (e['id'] as num).toInt() == v)
+                          .firstOrNull;
+                      if (picked != null && !_isSelectableInCurrentTab(picked)) {
+                        return;
+                      }
+                      _selectVehicle(v);
+                    },
+            ),
+            if (!_returnTab &&
+                _selectableHomeVehicles.isEmpty &&
+                _homeVehicles.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.info_outline_rounded,
+                      size: 16,
+                      color: colors.onSurfaceVariant,
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
                       child: Text(
-                        '${item['bien_so_xe']} • ${item['ten_tai_xe']} • '
-                        '${((item['tai_trong'] as num?)?.toDouble() ?? 0) >= 5000 ? 'Cấp 1' : 'Cấp 2'} (${item['tai_trong']} kg)',
-                        overflow: TextOverflow.ellipsis,
+                        'Xe thuộc kho đang ở kho khác hoặc đang chạy chuyến nên tạm khóa chọn. Chuyến quay về sẽ do kho đang giữ xe tạo.',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: colors.onSurfaceVariant,
+                        ),
                       ),
                     ),
-                  )
-                  .toList(),
-              onChanged: _saving ? null : _selectVehicle,
-            ),
+                  ],
+                ),
+              ),
             const SizedBox(height: 12),
             if (_isReturnAssignment) ...[
               AnimatedContainer(
@@ -4046,9 +4116,12 @@ class _CreateTripDialogState extends State<_CreateTripDialog> {
         FilledButton(
           onPressed:
               _saving ||
+                  _vehicleId == null ||
+                  _selectedVehicle == null ||
+                  !_isSelectableInCurrentTab(_selectedVehicle!) ||
                   _loadingReturnWarehouse ||
                   _returnWarehouseError != null ||
-                  _availableVehicles.isEmpty ||
+                  _selectableVehicles.isEmpty ||
                   _destinations.isEmpty ||
                   _destinationIds.isEmpty
               ? null
