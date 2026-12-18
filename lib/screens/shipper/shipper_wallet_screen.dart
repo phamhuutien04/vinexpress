@@ -1050,19 +1050,25 @@ class _TopUpSheetState extends State<_TopUpSheet> {
   }
 }
 
-bool _isCredit(dynamic type) =>
-    type == 'NAP_TIEN' ||
-    type == 'HOAN_COD' ||
-    type == 'HOAN_RUT' ||
-    type == 'THU_NHAP_GIAO_HANG';
+bool _isCredit(dynamic type) {
+  final t = '${type ?? ''}'.trim().toUpperCase();
+  return t == 'NAP_TIEN' ||
+      t == 'HOAN_COD' ||
+      t == 'HOAN_RUT' ||
+      t == 'NHAN_COD' ||
+      t == 'HOAN_THANH_TOAN_DON_HANG' ||
+      t == 'THU_NHAP_GIAO_HANG';
+}
 
-String _transactionTitle(dynamic type) => switch (type) {
-  'NAP_TIEN' => 'Nạp tiền',
-  'TAM_GIU_COD' => 'Khấu trừ đơn COD',
-  'HOAN_COD' => 'Hoàn tiền COD',
-  'YEU_CAU_RUT' => 'Yêu cầu rút tiền',
-  'RUT_TIEN' => 'Rút tiền',
-  'HOAN_RUT' => 'Hoàn tiền rút bị từ chối',
-  'THU_NHAP_GIAO_HANG' => 'Thu nhập giao hàng',
-  _ => 'Điều chỉnh số dư',
-};
+String _transactionTitle(dynamic type) =>
+    switch ('${type ?? ''}'.trim().toUpperCase()) {
+      'NAP_TIEN' => 'Nạp tiền',
+      'TRU_COD' || 'TAM_GIU_COD' => 'Khấu trừ đơn COD',
+      'TRU_PHI_LAY_HANG' => 'Đối soát phí vận chuyển',
+      'HOAN_COD' => 'Hoàn tiền COD',
+      'YEU_CAU_RUT' => 'Yêu cầu rút tiền',
+      'RUT_TIEN' => 'Rút tiền',
+      'HOAN_RUT' => 'Hoàn tiền rút bị từ chối',
+      'THU_NHAP_GIAO_HANG' => 'Thu nhập giao hàng',
+      _ => 'Điều chỉnh số dư',
+    };

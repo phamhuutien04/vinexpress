@@ -51,9 +51,9 @@ class _TransportIncidentReportScreenState
   Future<void> _pick(ImageSource source) async {
     final image = await _picker.pickImage(
       source: source,
-      imageQuality: 72,
-      maxWidth: 1280,
-      maxHeight: 1280,
+      imageQuality: 65,
+      maxWidth: 640,
+      maxHeight: 640,
     );
     if (image == null) return;
     final bytes = await image.readAsBytes();

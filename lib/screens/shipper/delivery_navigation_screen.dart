@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -17,6 +18,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../core/constants/app_colors.dart';
 import '../shared/agora_voice_call_screen.dart';
 import '../../services/shipper_service.dart';
+import '../../services/wallet_service.dart';
 import '../../services/cloudinary_service.dart';
 import '../../services/evidence_image_service.dart';
 import '../../services/customer_auth_service.dart';
@@ -83,6 +85,8 @@ class _DeliveryNavigationScreenState extends State<DeliveryNavigationScreen> {
           'DANG_GIAO_HANG',
         }.contains(widget.order['trang_thai']) &&
         !_returning;
+    // Tải trước thông tin ví ở nền để khi bấm chụp ảnh không mất thời gian chờ RPC ví
+    unawaited(WalletService().getWalletInfo().then<void>((_) {}, onError: (_) {}));
     _prepareNavigation();
   }
 
@@ -183,8 +187,8 @@ class _DeliveryNavigationScreenState extends State<DeliveryNavigationScreen> {
       if (!mounted) return;
       setState(() {
         _shipper = LatLng(current.latitude, current.longitude);
-        _loadingRoute = false;
       });
+      unawaited(_loadRoute());
       unawaited(
         _syncTrackingLocation(
           _shipper!,
@@ -358,10 +362,10 @@ class _DeliveryNavigationScreenState extends State<DeliveryNavigationScreen> {
   }
 
   Future<void> _switchToDelivery() async {
-    if (!_isWithinActionRange(
+    if (!await _ensureWithinActionRange(
       target: _pickup,
       targetName: 'điểm lấy hàng',
-      actionName: 'xác nhận đã lấy hàng',
+      actionName: 'chụp ảnh xác nhận lấy hàng',
     )) {
       return;
     }
@@ -372,9 +376,9 @@ class _DeliveryNavigationScreenState extends State<DeliveryNavigationScreen> {
 
       final image = await _imagePicker.pickImage(
         source: ImageSource.camera,
-        imageQuality: 50,
-        maxWidth: 640,
-        maxHeight: 640,
+        imageQuality: 65,
+        maxWidth: 600,
+        maxHeight: 600,
       );
       if (image == null) return;
       final capturedPosition = await _evidencePosition();
@@ -411,6 +415,9 @@ class _DeliveryNavigationScreenState extends State<DeliveryNavigationScreen> {
         _toReceiver = true;
         _simulatedThisStage = false;
         _simulatedArrivalPosition = null;
+        _distanceKm = null;
+        _durationMinutes = null;
+        _route = [];
       });
       await _loadRoute();
     } on CloudinaryUploadException catch (error) {
@@ -431,6 +438,9 @@ class _DeliveryNavigationScreenState extends State<DeliveryNavigationScreen> {
             _toReceiver = true;
             _simulatedThisStage = false;
             _simulatedArrivalPosition = null;
+            _distanceKm = null;
+            _durationMinutes = null;
+            _route = [];
           });
           await _loadRoute();
         }
@@ -480,7 +490,7 @@ class _DeliveryNavigationScreenState extends State<DeliveryNavigationScreen> {
     setState(() {
       _navigationStarted = true;
       _simulating = true;
-      _simulatedThisStage = true;
+      _simulatedThisStage = false;
       _simulatedArrivalPosition = null;
       _detailsExpanded = false;
     });
@@ -534,6 +544,7 @@ class _DeliveryNavigationScreenState extends State<DeliveryNavigationScreen> {
     setState(() {
       _simulating = false;
       if (reachedDestination) {
+        _simulatedThisStage = true;
         _simulatedArrivalPosition = _shipper;
         _distanceKm = 0;
         _durationMinutes = 0;
@@ -583,22 +594,23 @@ class _DeliveryNavigationScreenState extends State<DeliveryNavigationScreen> {
   }
 
   Future<void> _completeDelivery() async {
-    if (!_isWithinActionRange(
+    if (!await _ensureWithinActionRange(
       target: _delivery,
       targetName: 'địa chỉ người nhận',
-      actionName: 'xác nhận đã giao hàng',
+      actionName: 'chụp ảnh xác nhận giao hàng',
     )) {
       return;
     }
+    _stopSimulation();
     setState(() => _updatingStatus = true);
     try {
       if (!await _hasEnoughWalletForCod()) return;
 
       final image = await _imagePicker.pickImage(
         source: ImageSource.camera,
-        imageQuality: 50,
-        maxWidth: 640,
-        maxHeight: 640,
+        imageQuality: 65,
+        maxWidth: 600,
+        maxHeight: 600,
       );
       if (image == null) return;
       final capturedPosition = await _evidencePosition();
@@ -653,21 +665,65 @@ class _DeliveryNavigationScreenState extends State<DeliveryNavigationScreen> {
     }
   }
 
-  bool _isWithinActionRange({
-    required LatLng? target,
-    required String targetName,
-    required String actionName,
-  }) {
+  double? _currentDistanceMetersTo(LatLng? target) {
     final shipper = _simulatedArrivalPosition ?? _shipper;
-    if (shipper == null || target == null) {
-      _showError('Chưa xác định được vị trí hiện tại để $actionName.');
-      return false;
-    }
-    final distanceMeters = const Distance().as(
+    if (shipper == null || target == null) return null;
+    final straightMeters = const Distance().as(
       LengthUnit.Meter,
       shipper,
       target,
     );
+    final isCurrentTarget =
+        (_toReceiver ? _delivery : _pickup) == target && _distanceKm != null;
+    if (isCurrentTarget) {
+      return math.max(straightMeters, _distanceKm! * 1000);
+    }
+    return straightMeters;
+  }
+
+  bool get _canCaptureCurrentTarget {
+    final target = _toReceiver ? _delivery : _pickup;
+    final meters = _currentDistanceMetersTo(target);
+    return meters != null && meters <= 500;
+  }
+
+  Future<bool> _ensureWithinActionRange({
+    required LatLng? target,
+    required String targetName,
+    required String actionName,
+  }) async {
+    if (target == null) {
+      _showError('Chưa xác định được tọa độ $targetName.');
+      return false;
+    }
+
+    var distanceMeters = _currentDistanceMetersTo(target);
+    // Nếu luồng GPS trực tiếp đã xác nhận trong bán kính <= 500m thì mở Camera ngay lập tức,
+    // chỉ gọi lấy GPS mới khi chưa có vị trí hoặc vị trí cũ đang báo > 500m.
+    if ((distanceMeters == null || distanceMeters > 500) &&
+        !_simulating &&
+        _simulatedArrivalPosition == null &&
+        !_simulatedThisStage) {
+      try {
+        final fresh = await Geolocator.getCurrentPosition(
+          locationSettings: const LocationSettings(
+            accuracy: LocationAccuracy.medium,
+            timeLimit: Duration(seconds: 4),
+          ),
+        );
+        if (mounted) {
+          setState(() {
+            _shipper = LatLng(fresh.latitude, fresh.longitude);
+          });
+        }
+        distanceMeters = _currentDistanceMetersTo(target);
+      } catch (_) {}
+    }
+
+    if (distanceMeters == null) {
+      _showError('Chưa xác định được vị trí hiện tại để $actionName.');
+      return false;
+    }
     if (distanceMeters <= 500) return true;
     _showError(
       'Bạn còn cách $targetName ${distanceMeters.round()} m. '
@@ -677,6 +733,14 @@ class _DeliveryNavigationScreenState extends State<DeliveryNavigationScreen> {
   }
 
   Future<void> _reportDeliveryFailure() async {
+    if (!await _ensureWithinActionRange(
+      target: _delivery,
+      targetName: 'địa chỉ người nhận',
+      actionName: 'chụp ảnh báo giao thất bại',
+    )) {
+      return;
+    }
+    if (!mounted) return;
     final reasonController = TextEditingController();
     var canContinue = false;
     final confirmed = await showDialog<bool>(
@@ -760,9 +824,9 @@ class _DeliveryNavigationScreenState extends State<DeliveryNavigationScreen> {
     try {
       final image = await _imagePicker.pickImage(
         source: ImageSource.camera,
-        imageQuality: 50,
-        maxWidth: 640,
-        maxHeight: 640,
+        imageQuality: 65,
+        maxWidth: 600,
+        maxHeight: 600,
       );
       if (image == null) return;
       final position = await _evidencePosition();
@@ -827,24 +891,14 @@ class _DeliveryNavigationScreenState extends State<DeliveryNavigationScreen> {
   }
 
   Future<void> _reportPickupFailure() async {
-    final pickup = _pickup;
-    final shipper = _shipper;
-    if (pickup == null || shipper == null) {
-      _showError('Chưa xác định được vị trí lấy hàng.');
+    if (!await _ensureWithinActionRange(
+      target: _pickup,
+      targetName: 'điểm lấy hàng',
+      actionName: 'chụp ảnh báo không nhận được hàng',
+    )) {
       return;
     }
-    final distanceMeters = const Distance().as(
-      LengthUnit.Meter,
-      shipper,
-      pickup,
-    );
-    if (!_simulatedThisStage && distanceMeters > 500) {
-      _showError(
-        'Bạn còn cách điểm lấy ${distanceMeters.round()} m. '
-        'Chỉ được báo không nhận được hàng trong phạm vi 500 m.',
-      );
-      return;
-    }
+    if (!mounted) return;
 
     final reasonController = TextEditingController();
     var canContinue = false;
@@ -912,9 +966,9 @@ class _DeliveryNavigationScreenState extends State<DeliveryNavigationScreen> {
     try {
       final image = await _imagePicker.pickImage(
         source: ImageSource.camera,
-        imageQuality: 50,
-        maxWidth: 640,
-        maxHeight: 640,
+        imageQuality: 65,
+        maxWidth: 600,
+        maxHeight: 600,
       );
       if (image == null) return;
       final position = await _evidencePosition();
@@ -968,22 +1022,11 @@ class _DeliveryNavigationScreenState extends State<DeliveryNavigationScreen> {
   }
 
   Future<void> _completeReturn() async {
-    final pickup = _pickup;
-    final shipper = _simulatedArrivalPosition ?? _shipper;
-    if (pickup == null || shipper == null) {
-      _showError('Chưa xác định được vị trí hoàn hàng.');
-      return;
-    }
-    final distanceMeters = const Distance().as(
-      LengthUnit.Meter,
-      shipper,
-      pickup,
-    );
-    if (!_simulatedThisStage && distanceMeters > 500) {
-      _showError(
-        'Bạn còn cách người gửi ${distanceMeters.round()} m. '
-        'Chỉ được xác nhận hoàn hàng trong phạm vi 500 m.',
-      );
+    if (!await _ensureWithinActionRange(
+      target: _pickup,
+      targetName: 'địa chỉ người gửi',
+      actionName: 'chụp ảnh xác nhận hoàn hàng',
+    )) {
       return;
     }
 
@@ -991,9 +1034,9 @@ class _DeliveryNavigationScreenState extends State<DeliveryNavigationScreen> {
     try {
       final image = await _imagePicker.pickImage(
         source: ImageSource.camera,
-        imageQuality: 50,
-        maxWidth: 640,
-        maxHeight: 640,
+        imageQuality: 65,
+        maxWidth: 600,
+        maxHeight: 600,
       );
       if (image == null) return;
       final position = await _evidencePosition();
@@ -1042,8 +1085,12 @@ class _DeliveryNavigationScreenState extends State<DeliveryNavigationScreen> {
     final cod = (widget.order['cod'] as num?)?.toDouble() ?? 0;
     if (cod <= 0) return true;
 
-    final wallet = await _shipperService.getWalletInfo();
-    final balance = (wallet['so_du'] as num?)?.toDouble() ?? 0;
+    var wallet = await WalletService().getWalletInfo();
+    var balance = (wallet['so_du'] as num?)?.toDouble() ?? 0;
+    if (balance >= cod) return true;
+
+    wallet = await WalletService().getWalletInfo(forceRefresh: true);
+    balance = (wallet['so_du'] as num?)?.toDouble() ?? 0;
     if (balance >= cod) return true;
 
     await _showWalletRequired(
@@ -1088,12 +1135,21 @@ class _DeliveryNavigationScreenState extends State<DeliveryNavigationScreen> {
     final cod = (widget.order['cod'] as num?)?.toDouble() ?? 0;
     if (cod > 0) return true;
 
+    final paymentMethod = '${widget.order['phuong_thuc_thanh_toan'] ?? ''}'
+        .trim()
+        .toUpperCase();
+    if (paymentMethod == 'VI') return true;
+
     final shippingFee =
         (widget.order['phi_van_chuyen'] as num?)?.toDouble() ?? 0;
     if (shippingFee <= 0) return true;
 
-    final wallet = await _shipperService.getWalletInfo();
-    final balance = (wallet['so_du'] as num?)?.toDouble() ?? 0;
+    var wallet = await WalletService().getWalletInfo();
+    var balance = (wallet['so_du'] as num?)?.toDouble() ?? 0;
+    if (balance >= shippingFee) return true;
+
+    wallet = await WalletService().getWalletInfo(forceRefresh: true);
+    balance = (wallet['so_du'] as num?)?.toDouble() ?? 0;
     if (balance >= shippingFee) return true;
 
     await _showWalletRequired(
@@ -1154,10 +1210,16 @@ class _DeliveryNavigationScreenState extends State<DeliveryNavigationScreen> {
   Future<LatLng> _evidencePosition() async {
     final simulatedArrival = _simulatedArrivalPosition;
     if (simulatedArrival != null) return simulatedArrival;
+    // Dùng ngay vị trí GPS đang theo dõi thời gian thực thay vì chờ lấy lại GPS lạnh (3-20s) sau khi đóng Camera
+    if (_shipper != null) return _shipper!;
+    if (!kIsWeb) {
+      final last = await Geolocator.getLastKnownPosition();
+      if (last != null) return LatLng(last.latitude, last.longitude);
+    }
     final position = await Geolocator.getCurrentPosition(
       locationSettings: const LocationSettings(
-        accuracy: LocationAccuracy.high,
-        timeLimit: Duration(seconds: 20),
+        accuracy: LocationAccuracy.medium,
+        timeLimit: Duration(seconds: 5),
       ),
     );
     return LatLng(position.latitude, position.longitude);
@@ -2071,7 +2133,9 @@ class _DeliveryNavigationScreenState extends State<DeliveryNavigationScreen> {
                           ? _completeDelivery
                           : _switchToDelivery,
                       style: FilledButton.styleFrom(
-                        backgroundColor: primaryAccent,
+                        backgroundColor: _canCaptureCurrentTarget
+                            ? primaryAccent
+                            : primaryAccent.withValues(alpha: 0.48),
                         foregroundColor: Colors.white,
                         elevation: 0,
                         minimumSize: const Size(0, 50),
@@ -2080,7 +2144,9 @@ class _DeliveryNavigationScreenState extends State<DeliveryNavigationScreen> {
                         ),
                       ),
                       icon: Icon(
-                        _returning
+                        !_canCaptureCurrentTarget
+                            ? Icons.lock_outline_rounded
+                            : _returning
                             ? Icons.keyboard_return_rounded
                             : _toReceiver
                             ? Icons.check_circle_rounded
@@ -2091,10 +2157,16 @@ class _DeliveryNavigationScreenState extends State<DeliveryNavigationScreen> {
                         _updatingStatus
                             ? 'Đang xử lý ảnh...'
                             : _returning
-                            ? 'Xác nhận đã trả người gửi'
+                            ? (_canCaptureCurrentTarget
+                                  ? 'Xác nhận đã trả người gửi'
+                                  : 'Hoàn hàng (cần ≤ 500m)')
                             : _toReceiver
-                            ? 'Đã giao hàng'
-                            : 'Đã lấy hàng',
+                            ? (_canCaptureCurrentTarget
+                                  ? 'Đã giao hàng'
+                                  : 'Đã giao hàng (cần ≤ 500m)')
+                            : (_canCaptureCurrentTarget
+                                  ? 'Đã lấy hàng'
+                                  : 'Đã lấy hàng (cần ≤ 500m)'),
                         style: const TextStyle(
                           fontWeight: FontWeight.w800,
                           fontSize: 14.5,

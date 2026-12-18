@@ -114,6 +114,18 @@ class _NearbyOrdersScreenState extends State<NearbyOrdersScreen> {
         setState(() {});
       }
 
+      // Tự động gia hạn vị trí GPS mỗi 60 giây để không bị hết hạn 15 phút trên server.
+      if (_locationReady &&
+          _effectiveReceiving == true &&
+          _offerTicks % 60 == 0) {
+        unawaited(
+          _service.updateCurrentLocation().then<void>(
+            (_) {},
+            onError: (_) {},
+          ),
+        );
+      }
+
       // Tự lấy lời mời mới, không bắt shipper phải nhấn cập nhật vị trí.
       if (_locationReady && _offerTicks % 5 == 0) {
         unawaited(_refreshExpiredOffer());
@@ -282,7 +294,34 @@ class _NearbyOrdersScreenState extends State<NearbyOrdersScreen> {
         _orders = _effectiveReceiving == true ? nearby : [];
       });
     } on ShipperServiceException catch (error) {
-      if (mounted) _showError(error.message);
+      if (!mounted) return;
+      if (error.message.toLowerCase().contains('cập nhật vị trí')) {
+        // Vị trí lưu trên server đã quá 15 phút -> tự động cập nhật lại GPS ngầm
+        // thay vì spam SnackBar mỗi 5 giây.
+        try {
+          await _service.updateCurrentLocation().timeout(
+            const Duration(seconds: 12),
+          );
+          if (!mounted) return;
+          final refreshed = await _service.getNearbyOrders();
+          if (!mounted) return;
+          setState(() {
+            _locationReady = true;
+            _locationError = null;
+            _orders = _effectiveReceiving == true ? refreshed : [];
+          });
+        } catch (_) {
+          if (mounted) {
+            setState(() {
+              _locationReady = false;
+            });
+          }
+        }
+        return;
+      }
+      _showError(error.message);
+    } on TimeoutException {
+      // Quét nền quá thời gian thì bỏ qua, đợi chu kỳ tiếp theo.
     }
   }
 
@@ -1414,6 +1453,46 @@ class _NearbyOrderCard extends StatelessWidget {
                     dropoffTitle: 'Điểm giao hàng',
                     dropoffAddress: '${order['nguoi_nhan_dia_chi'] ?? ''}',
                   ),
+
+                  if (((order['tien_giam_voucher'] as num?) ?? 0) > 0) ...[
+                    const SizedBox(height: 12),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 9,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF059669).withValues(alpha: 0.10),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: const Color(0xFF059669).withValues(
+                            alpha: 0.28,
+                          ),
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(
+                            Icons.confirmation_number_outlined,
+                            color: Color(0xFF059669),
+                            size: 18,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'Voucher ${order['ma_voucher'] ?? ''} giảm ${ShipperUi.formatMoney(order['tien_giam_voucher'])} (Sàn trợ giá • Giữ nguyên thu nhập theo phí gốc)',
+                              style: const TextStyle(
+                                color: Color(0xFF065F46),
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
 
                   if (cod > 0) ...[
                     const SizedBox(height: 14),

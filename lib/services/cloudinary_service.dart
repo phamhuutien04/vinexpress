@@ -12,6 +12,9 @@ class CloudinaryUploadException implements Exception {
 }
 
 class CloudinaryService {
+  // Dùng chung HTTP client để tái sử dụng kết nối TCP/TLS keep-alive tới Cloudinary.
+  static final http.Client _sharedClient = http.Client();
+
   Future<String> uploadTransportIncident({
     required Uint8List imageBytes,
     required int tripId,
@@ -21,7 +24,7 @@ class CloudinaryService {
     final safeType = incidentType.replaceAll('|', ' ').replaceAll('=', '-');
     return _upload(
       imageBytes: imageBytes,
-      fileName: '${tripCode}_incident.png',
+      fileName: '${tripCode}_incident.jpg',
       context:
           'trip_id=$tripId|trip_code=$tripCode|type=transport_incident|incident_type=$safeType',
     );
@@ -39,7 +42,7 @@ class CloudinaryService {
     final safeAddress = address.replaceAll('|', ' ').replaceAll('=', '-');
     return _upload(
       imageBytes: imageBytes,
-      fileName: '${trackingCode}_$evidenceType.png',
+      fileName: '${trackingCode}_$evidenceType.jpg',
       context:
           'order_id=$orderId|tracking_code=$trackingCode|type=$evidenceType|'
           'latitude=$latitude|longitude=$longitude|address=$safeAddress',
@@ -65,10 +68,12 @@ class CloudinaryService {
 
     late http.StreamedResponse response;
     try {
-      response = await request.send().timeout(const Duration(seconds: 25));
+      response = await _sharedClient
+          .send(request)
+          .timeout(const Duration(seconds: 20));
     } on TimeoutException {
       throw const CloudinaryUploadException(
-        'Tải ảnh quá 25 giây. Vui lòng kiểm tra mạng và thử lại.',
+        'Tải ảnh quá 20 giây. Vui lòng kiểm tra mạng và thử lại.',
       );
     }
     final body = await response.stream.bytesToString();

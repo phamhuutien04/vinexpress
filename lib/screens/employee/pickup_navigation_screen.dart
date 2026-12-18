@@ -861,11 +861,15 @@ class _PickupNavigationScreenState extends State<PickupNavigationScreen> {
 
   Future<LatLng> _evidencePosition() async {
     if (_simulatedArrivalPosition != null) return _simulatedArrivalPosition!;
-    if (_usingSimulatedPosition && _current != null) return _current!;
+    if (_current != null) return _current!;
+    if (!kIsWeb) {
+      final last = await Geolocator.getLastKnownPosition();
+      if (last != null) return LatLng(last.latitude, last.longitude);
+    }
     final position = await Geolocator.getCurrentPosition(
       locationSettings: const LocationSettings(
-        accuracy: LocationAccuracy.high,
-        timeLimit: Duration(seconds: 20),
+        accuracy: LocationAccuracy.medium,
+        timeLimit: Duration(seconds: 5),
       ),
     );
     return LatLng(position.latitude, position.longitude);
@@ -914,8 +918,9 @@ class _PickupNavigationScreenState extends State<PickupNavigationScreen> {
       final orderId = (widget.order['id'] as num).toInt();
       final image = await _imagePicker.pickImage(
         source: source,
-        imageQuality: 50,
-        maxWidth: 640,
+        imageQuality: 65,
+        maxWidth: 600,
+        maxHeight: 600,
       );
       if (image == null) return;
       final trackingCode = '${widget.order['ma_van_don']}';
@@ -1040,8 +1045,9 @@ class _PickupNavigationScreenState extends State<PickupNavigationScreen> {
     try {
       final image = await _imagePicker.pickImage(
         source: source,
-        imageQuality: 50,
-        maxWidth: 640,
+        imageQuality: 65,
+        maxWidth: 600,
+        maxHeight: 600,
       );
       if (image == null) return;
       final position = await _evidencePosition();

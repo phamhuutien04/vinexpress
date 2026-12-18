@@ -246,17 +246,37 @@ class EmployeeNotificationsScreen extends StatefulWidget {
         amountText: '-$money',
         badgeText: 'Đối soát COD',
       ),
-      _ => _EmpNotificationItem(
+      'TRU_PHI_LAY_HANG' || 'THANH_TOAN_DON_HANG' => _EmpNotificationItem(
         id: stableId,
-        isCredit: amount >= 0,
-        title: 'Biến động số dư ví',
-        subtitle: detail.isEmpty ? 'Cập nhật số dư ví VinExpress.' : detail,
+        isCredit: false,
+        title: 'Trừ ví đối soát phí vận chuyển',
+        subtitle: detail.isEmpty
+            ? 'Đối soát phí vận chuyển tiền mặt shipper đã thu từ người gửi.'
+            : detail,
         timestamp: time,
-        icon: Icons.account_balance_wallet_rounded,
-        color: AppColors.primary,
-        amountText: '${amount >= 0 ? '+' : ''}$money',
-        badgeText: 'Ví',
+        icon: Icons.remove_circle_outline_rounded,
+        color: AppColors.error,
+        amountText: '-$money',
+        badgeText: 'Đối soát phí ship',
       ),
+      _ => () {
+        final isDebit =
+            type.startsWith('TRU_') ||
+            type.startsWith('TAM_GIU_') ||
+            type.contains('RUT') ||
+            amount < 0;
+        return _EmpNotificationItem(
+          id: stableId,
+          isCredit: !isDebit,
+          title: 'Biến động số dư ví',
+          subtitle: detail.isEmpty ? 'Cập nhật số dư ví VinExpress.' : detail,
+          timestamp: time,
+          icon: Icons.account_balance_wallet_rounded,
+          color: isDebit ? AppColors.error : AppColors.primary,
+          amountText: '${isDebit ? '-' : '+'}$money',
+          badgeText: 'Ví',
+        );
+      }(),
     };
   }
 
