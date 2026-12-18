@@ -15,11 +15,14 @@ import '../../services/cloudinary_service.dart';
 import '../../services/customer_auth_service.dart';
 import '../../services/evidence_image_service.dart';
 import '../../services/last_mile_staff_service.dart';
+import '../../services/wallet_service.dart';
 import '../../widgets/dots_loading_indicator.dart';
 import '../../widgets/google_maps_launcher_icon.dart';
+import '../../widgets/last_mile_payment_banner.dart';
 import '../../widgets/vietnam_island_markers.dart';
 import '../shared/agora_voice_call_screen.dart';
 import '../shipper/widgets/shipper_design.dart';
+import 'employee_wallet_screen.dart';
 
 class PickupNavigationScreen extends StatefulWidget {
   const PickupNavigationScreen({
@@ -38,6 +41,7 @@ class PickupNavigationScreen extends StatefulWidget {
 class _PickupNavigationScreenState extends State<PickupNavigationScreen> {
   final _mapController = MapController();
   final _service = LastMileStaffService();
+  final _walletService = WalletService();
   final _cloudinaryService = CloudinaryService();
   final _evidenceImageService = EvidenceImageService();
   final _imagePicker = ImagePicker();
@@ -777,6 +781,19 @@ class _PickupNavigationScreenState extends State<PickupNavigationScreen> {
   Future<void> _claimOrderHere() async {
     final id = (widget.order['id'] as num?)?.toInt();
     if (id == null) return;
+    final paymentInfo = LastMilePaymentInfo.fromOrder(
+      widget.order,
+      isDelivery: false,
+    );
+    if (paymentInfo.hasData && paymentInfo.mustCollectCash) {
+      final accepted = await _confirmCashNoticeDialog(
+        title: 'Lưu ý thu tiền & đối soát ví',
+        headline: 'Khi đến lấy hàng, hãy thu từ người gửi:',
+        info: paymentInfo,
+        confirmLabel: 'Nhận đơn này',
+      );
+      if (accepted != true || !mounted) return;
+    }
     setState(() => _confirming = true);
     try {
       await _service.claimPickup(id);
@@ -787,7 +804,11 @@ class _PickupNavigationScreenState extends State<PickupNavigationScreen> {
       if (_current != null) {
         _syncLiveLocation(_current!, force: true);
       }
-      _showMessage('Đã nhận đơn! Hãy di chuyển đến điểm lấy hàng.');
+      _showMessage(
+        paymentInfo.hasData && paymentInfo.mustCollectCash
+            ? 'Đã nhận đơn • Cần thu ${LastMilePaymentInfo.formatMoney(paymentInfo.amountToCollect)} từ người gửi'
+            : 'Đã nhận đơn! Hãy di chuyển đến điểm lấy hàng.',
+      );
     } catch (error) {
       _showError(error.toString().replaceFirst('Exception: ', ''));
     } finally {
@@ -795,17 +816,194 @@ class _PickupNavigationScreenState extends State<PickupNavigationScreen> {
     }
   }
 
+  Future<({double balance, double requiredAmount})?> _verifyWalletBalance({
+    required int orderId,
+    required double fallbackRequired,
+    required bool isDelivery,
+  }) async {
+    double requiredAmount = fallbackRequired;
+    double balance = 0;
+    try {
+      final result = isDelivery
+          ? await _service.deliveryWalletCheck(orderId)
+          : await _service.pickupWalletCheck(orderId);
+      requiredAmount =
+          (result['so_tien_can_doi_soat'] as num?)?.toDouble() ??
+          fallbackRequired;
+      balance = (result['so_du'] as num?)?.toDouble() ?? 0;
+      if (!result.containsKey('so_du')) {
+        final wallet = await _walletService.getWalletInfo(forceRefresh: true);
+        balance = (wallet['so_du'] as num?)?.toDouble() ?? 0;
+      }
+      return (balance: balance, requiredAmount: requiredAmount);
+    } catch (_) {
+      try {
+        final wallet = await _walletService.getWalletInfo(forceRefresh: true);
+        balance = (wallet['so_du'] as num?)?.toDouble() ?? 0;
+        return (balance: balance, requiredAmount: fallbackRequired);
+      } catch (error) {
+        _showError('Không kiểm tra được số dư ví đối soát: $error');
+        return null;
+      }
+    }
+  }
+
+  Future<bool?> _confirmCashNoticeDialog({
+    required String title,
+    required String headline,
+    required LastMilePaymentInfo info,
+    required String confirmLabel,
+    double? walletBalance,
+    double? deductAmount,
+  }) {
+    final amountToShow = deductAmount ?? info.amountToCollect;
+    final amountText = LastMilePaymentInfo.formatMoney(amountToShow);
+    final footerNote = info.isDelivery
+        ? 'Hệ thống sẽ tự động trừ ví đối soát và chuyển ngay cho người gửi (lương tính theo tháng).'
+        : 'Hệ thống sẽ tự động trừ phí vận chuyển này khỏi Ví đối soát khi xác nhận lấy hàng (lương tính theo tháng).';
+    return showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        icon: const Icon(
+          Icons.payments_rounded,
+          color: Color(0xFFB45309),
+          size: 36,
+        ),
+        title: Text(title),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(headline),
+            const SizedBox(height: 12),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF59E0B).withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: const Color(0xFFF59E0B).withValues(alpha: 0.4),
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    amountText,
+                    style: const TextStyle(
+                      color: Color(0xFFB45309),
+                      fontSize: 22,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                  if (info.hasVoucher)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Text(
+                        'Đã trừ voucher ${info.voucherCode} '
+                        '(-${LastMilePaymentInfo.formatMoney(info.voucherDiscount)} '
+                        'từ phí gốc ${LastMilePaymentInfo.formatMoney(info.originalFee)}).',
+                        style: const TextStyle(fontSize: 12),
+                      ),
+                    ),
+                  if (walletBalance != null) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      'Số dư ví hiện tại: ${LastMilePaymentInfo.formatMoney(walletBalance)}',
+                      style: const TextStyle(fontSize: 12),
+                    ),
+                    Text(
+                      'Còn lại sau đối soát: ${LastMilePaymentInfo.formatMoney(walletBalance - amountToShow)}',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: ShipperUi.jadePrimary,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              footerNote,
+              style: const TextStyle(fontSize: 12.5, height: 1.35),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Quay lại'),
+          ),
+          FilledButton.icon(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            style: FilledButton.styleFrom(
+              backgroundColor: ShipperUi.jadePrimary,
+              foregroundColor: Colors.white,
+            ),
+            icon: const Icon(Icons.check_rounded, size: 18),
+            label: Text(confirmLabel),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _confirmDeliveryStep() async {
     final id = (widget.order['id'] as num?)?.toInt();
     if (id == null) return;
+    double? walletBalance;
+    double? deductAmount;
+    if (_isDelivering) {
+      final info = LastMilePaymentInfo.fromOrder(
+        widget.order,
+        isDelivery: true,
+      );
+      if (info.hasData && info.mustCollectCash) {
+        final check = await _verifyWalletBalance(
+          orderId: id,
+          fallbackRequired: info.amountToCollect,
+          isDelivery: true,
+        );
+        if (check == null || !mounted) return;
+        walletBalance = check.balance;
+        deductAmount = check.requiredAmount;
+        if (walletBalance < deductAmount) {
+          await showInsufficientReconciliationWalletDialog(
+            context,
+            balance: walletBalance,
+            requiredAmount: deductAmount,
+            isDelivery: true,
+            orderCode: '${widget.order['ma_van_don'] ?? '#$id'}',
+          );
+          WalletService.invalidateCache();
+          return;
+        }
+        final accepted = await _confirmCashNoticeDialog(
+          title: 'Xác nhận đã thu COD & trừ ví',
+          headline: 'Trước khi hoàn tất, đảm bảo bạn đã thu đủ COD từ người nhận:',
+          info: info,
+          confirmLabel: 'Đã thu đủ & trừ ví',
+          walletBalance: walletBalance,
+          deductAmount: deductAmount,
+        );
+        if (accepted != true || !mounted) return;
+      }
+    }
     _stopSimulation();
     setState(() => _confirming = true);
     try {
       await _service.confirm(id);
+      WalletService.invalidateCache();
       if (!mounted) return;
       final wasDelivering = _isDelivering;
       if (wasDelivering) {
-        _showMessage('Đã xác nhận giao hàng thành công');
+        final note = deductAmount != null && deductAmount > 0
+            ? ' • Đã trừ ${LastMilePaymentInfo.formatMoney(deductAmount)} ví đối soát'
+            : '';
+        _showMessage('Đã xác nhận giao hàng thành công$note');
         Navigator.of(context).pop(true);
       } else {
         setState(() => widget.order['trang_thai'] = 'DANG_GIAO_HANG');
@@ -897,6 +1095,44 @@ class _PickupNavigationScreenState extends State<PickupNavigationScreen> {
       );
       return;
     }
+    final paymentInfo = LastMilePaymentInfo.fromOrder(
+      widget.order,
+      isDelivery: false,
+    );
+    double? walletBalance;
+    double? deductAmount;
+    final checkOrderId = (widget.order['id'] as num).toInt();
+    if (paymentInfo.hasData && paymentInfo.mustCollectCash) {
+      final check = await _verifyWalletBalance(
+        orderId: checkOrderId,
+        fallbackRequired: paymentInfo.amountToCollect,
+        isDelivery: false,
+      );
+      if (check == null || !mounted) return;
+      walletBalance = check.balance;
+      deductAmount = check.requiredAmount;
+      if (walletBalance < deductAmount) {
+        await showInsufficientReconciliationWalletDialog(
+          context,
+          balance: walletBalance,
+          requiredAmount: deductAmount,
+          isDelivery: false,
+          orderCode: '${widget.order['ma_van_don'] ?? '#$checkOrderId'}',
+        );
+        WalletService.invalidateCache();
+        return;
+      }
+      final confirmedCash = await _confirmCashNoticeDialog(
+        title: 'Xác nhận đã thu tiền mặt & trừ ví',
+        headline:
+            'Đơn trả tiền mặt (không COD). Hãy xác nhận đã thu đủ phí vận chuyển từ người gửi:',
+        info: paymentInfo,
+        confirmLabel: 'Đã thu đủ & trừ ví • Chụp ảnh',
+        walletBalance: walletBalance,
+        deductAmount: deductAmount,
+      );
+      if (confirmedCash != true || !mounted) return;
+    }
     _stopSimulation();
     final source = await _chooseEvidenceSource();
     if (source == null || !mounted) return;
@@ -952,7 +1188,18 @@ class _PickupNavigationScreenState extends State<PickupNavigationScreen> {
         pickupLatitude: destination.latitude,
         pickupLongitude: destination.longitude,
       );
+      WalletService.invalidateCache();
       if (!mounted) return;
+      final deducted = deductAmount ?? paymentInfo.amountToCollect;
+      final cashNote = paymentInfo.hasData && deducted > 0
+          ? ' • Đã trừ ví đối soát ${LastMilePaymentInfo.formatMoney(deducted)}'
+          : '';
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Đã xác nhận lấy hàng$cashNote'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
       Navigator.pop(context, true);
     } on CloudinaryUploadException catch (error) {
       _showError(error.message);
@@ -1630,6 +1877,23 @@ class _PickupNavigationScreenState extends State<PickupNavigationScreen> {
                     ],
                   ),
                 ],
+                Builder(
+                  builder: (_) {
+                    final paymentInfo = LastMilePaymentInfo.fromOrder(
+                      widget.order,
+                      isDelivery: widget.isDelivery,
+                    );
+                    if (!paymentInfo.hasData) return const SizedBox.shrink();
+                    return Padding(
+                      padding: const EdgeInsets.only(top: 10),
+                      child: LastMilePaymentBanner(
+                        info: paymentInfo,
+                        warehouseName: _warehouseName,
+                        compact: !_detailsExpanded,
+                      ),
+                    );
+                  },
+                ),
                 if (_detailsExpanded) ...[
                   const SizedBox(height: 12),
                   Container(

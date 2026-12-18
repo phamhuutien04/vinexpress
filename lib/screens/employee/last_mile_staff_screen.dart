@@ -10,12 +10,15 @@ import '../../services/customer_auth_service.dart';
 import '../../services/last_mile_staff_service.dart';
 import '../../services/support_chat_service.dart';
 import '../../services/system_notification_service.dart';
+import '../../services/wallet_service.dart';
 import '../../widgets/account_settings_card.dart';
 import '../../widgets/dots_loading_indicator.dart';
+import '../../widgets/last_mile_payment_banner.dart';
 import '../../widgets/vinexpress_logo.dart';
 import '../auth/login_screen.dart';
 import '../shared/agora_voice_call_screen.dart';
 import '../shared/support_chat_screen.dart';
+import 'employee_wallet_screen.dart';
 import 'pickup_navigation_screen.dart';
 
 const _jadePrimary = Color(0xFF00796B);
@@ -32,6 +35,7 @@ class LastMileStaffScreen extends StatefulWidget {
 
 class _LastMileStaffScreenState extends State<LastMileStaffScreen> {
   final _service = LastMileStaffService();
+  final _walletService = WalletService();
   final _supportService = SupportChatService();
   final _scaffoldKey = GlobalKey<ScaffoldState>();
   bool _loading = true;
@@ -39,6 +43,7 @@ class _LastMileStaffScreenState extends State<LastMileStaffScreen> {
   List<Map<String, dynamic>> _tasks = [];
   List<Map<String, dynamic>> _pickupHistory = [];
   List<Map<String, dynamic>> _deliveryHistory = [];
+  double? _walletBalance;
   final Set<int> _busyOrderIds = {};
   bool _showMyOrders = false;
   int _tabIndex = 0;
@@ -138,9 +143,19 @@ class _LastMileStaffScreenState extends State<LastMileStaffScreen> {
       final code = '${item['ma_van_don'] ?? '#$id'}';
       final customerName = '${item['ten_khach'] ?? ''}'.trim();
       final address = '${item['dia_chi'] ?? ''}'.trim();
+      final paymentInfo = LastMilePaymentInfo.fromOrder(
+        item,
+        isDelivery: !_pickup,
+      );
+      final cashHint = paymentInfo.hasData && paymentInfo.mustCollectCash
+          ? _pickup
+                ? 'Thu tiền mặt: ${LastMilePaymentInfo.formatMoney(paymentInfo.amountToCollect)}'
+                : 'Thu COD: ${LastMilePaymentInfo.formatMoney(paymentInfo.amountToCollect)}'
+          : '';
       final detail = [
         if (customerName.isNotEmpty) customerName,
         if (address.isNotEmpty) address,
+        if (cashHint.isNotEmpty) cashHint,
       ].join(' • ');
 
       if (_pickup) {
@@ -186,6 +201,13 @@ class _LastMileStaffScreenState extends State<LastMileStaffScreen> {
       final delHistory = _pickup
           ? <Map<String, dynamic>>[]
           : await _service.deliveryHistory(empId);
+      double? balance = _walletBalance;
+      try {
+        final wallet = await _walletService.getWalletInfo(
+          forceRefresh: !silent,
+        );
+        balance = (wallet['so_du'] as num?)?.toDouble() ?? 0;
+      } catch (_) {}
       if (mounted) {
         final firstSeed = !_tasksSeeded;
         _tasksSeeded = true;
@@ -194,6 +216,7 @@ class _LastMileStaffScreenState extends State<LastMileStaffScreen> {
           _tasks = tasks;
           _pickupHistory = history;
           _deliveryHistory = delHistory;
+          _walletBalance = balance;
           if (silent) _error = null;
         });
       }
@@ -225,10 +248,14 @@ class _LastMileStaffScreenState extends State<LastMileStaffScreen> {
     final mineCount = _tasks.where((item) => item['da_nhan'] == true).length;
     final visibleTasks = _visibleTasks;
 
-    final content = _tabIndex == 3
+    final content = _tabIndex == 4 && _pickup
+        ? const EmployeeWalletScreen(isDeliveryOverride: false)
+        : _tabIndex == 3
         ? _PickupAccount(
             pickup: _pickup,
             employee: employee ?? const <String, dynamic>{},
+            walletBalance: _walletBalance,
+            onOpenWallet: _openWallet,
             onLogout: _logout,
           )
         : _tabIndex == 2
@@ -262,6 +289,8 @@ class _LastMileStaffScreenState extends State<LastMileStaffScreen> {
                         ? _pickupHistory.length
                         : _deliveryHistory.length,
                     activeCount: _pickup ? mineCount : _tasks.length,
+                    walletBalance: _walletBalance,
+                    onOpenWallet: _openWallet,
                   ),
                 ),
                 if (_pickup)
@@ -353,7 +382,11 @@ class _LastMileStaffScreenState extends State<LastMileStaffScreen> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
-                    _pickup ? 'Nhân viên lấy hàng' : 'Nhân viên giao hàng',
+                    _tabIndex == 4 && _pickup
+                        ? 'Ví đối soát'
+                        : _pickup
+                        ? 'Nhân viên lấy hàng'
+                        : 'Nhân viên giao hàng',
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
                       fontWeight: FontWeight.w800,
@@ -362,7 +395,9 @@ class _LastMileStaffScreenState extends State<LastMileStaffScreen> {
                     ),
                   ),
                   Text(
-                    _pickup
+                    _tabIndex == 4 && _pickup
+                        ? 'Đối soát phí lấy hàng • Lương tháng'
+                        : _pickup
                         ? 'Nhận hàng khu vực • Lương tháng'
                         : 'Giao hàng chặng cuối • Lương tháng',
                     overflow: TextOverflow.ellipsis,
@@ -376,8 +411,23 @@ class _LastMileStaffScreenState extends State<LastMileStaffScreen> {
             ),
           ],
         ),
-        // Bỏ hoàn toàn chuông thông báo cộng tiền ví (2 vai trò này hưởng lương tháng)
+        // Bỏ hoàn toàn chuông thông báo cộng tiền hoa hồng (2 vai trò này hưởng lương tháng)
         actions: [
+          if (!_pickup) ...[
+            _AppBarBox(
+              child: IconButton(
+                tooltip: 'Ví đối soát',
+                padding: EdgeInsets.zero,
+                icon: const Icon(
+                  Icons.account_balance_wallet_outlined,
+                  size: 20,
+                  color: _jadePrimary,
+                ),
+                onPressed: _openWallet,
+              ),
+            ),
+            const SizedBox(width: 8),
+          ],
           const _AppBarBox(child: SupportChatButton()),
           const SizedBox(width: 8),
           _AppBarBox(
@@ -526,6 +576,13 @@ class _LastMileStaffScreenState extends State<LastMileStaffScreen> {
                             Icons.bar_chart_outlined,
                             Icons.bar_chart_rounded,
                             'Thống kê hiệu suất',
+                          ),
+                          _pickupDrawerItem(
+                            context,
+                            4,
+                            Icons.account_balance_wallet_outlined,
+                            Icons.account_balance_wallet_rounded,
+                            'Ví đối soát',
                           ),
                           const Padding(
                             padding: EdgeInsets.symmetric(vertical: 8),
@@ -733,6 +790,11 @@ class _LastMileStaffScreenState extends State<LastMileStaffScreen> {
           _InfoLine(icon: Icons.phone_outlined, text: phone),
           _InfoLine(icon: Icons.location_on_outlined, text: address),
           const SizedBox(height: 12),
+          LastMilePaymentBanner(
+            info: LastMilePaymentInfo.fromOrder(item, isDelivery: !_pickup),
+            warehouseName: '${item['ten_kho'] ?? ''}'.trim(),
+          ),
+          const SizedBox(height: 10),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
             decoration: BoxDecoration(
@@ -835,7 +897,7 @@ class _LastMileStaffScreenState extends State<LastMileStaffScreen> {
                       ? _claimPickup(item)
                       : _pickup
                       ? _openPickupNavigation(item)
-                      : _confirmWithPrompt(id, claimed: claimed),
+                      : _confirmWithPrompt(item),
             style: FilledButton.styleFrom(
               backgroundColor: _jadePrimary,
               foregroundColor: Colors.white,
@@ -874,17 +936,151 @@ class _LastMileStaffScreenState extends State<LastMileStaffScreen> {
     );
   }
 
+  Future<void> _openWallet({bool push = false}) async {
+    if (_pickup && !push) {
+      setState(() => _tabIndex = 4);
+      return;
+    }
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => EmployeeWalletScreen(
+          showAppBar: true,
+          isDeliveryOverride: !_pickup,
+        ),
+      ),
+    );
+    WalletService.invalidateCache();
+    if (mounted) await _load(silent: true);
+  }
+
   Future<void> _claimPickup(Map<String, dynamic> item) async {
     final id = (item['id'] as num).toInt();
+    final paymentInfo = LastMilePaymentInfo.fromOrder(item, isDelivery: false);
+    if (paymentInfo.hasData && paymentInfo.mustCollectCash) {
+      final currentBalance = _walletBalance;
+      final isShort =
+          currentBalance != null &&
+          currentBalance < paymentInfo.amountToCollect;
+      final decision = await showDialog<String>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          icon: Icon(
+            Icons.payments_rounded,
+            color: isShort ? AppColors.error : const Color(0xFFB45309),
+            size: 36,
+          ),
+          title: const Text('Lưu ý thu tiền & đối soát ví'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Đơn ${item['ma_van_don'] ?? '#$id'} là đơn trả tiền mặt (không COD). '
+                'Khi đến lấy hàng, hãy thu từ người gửi:',
+              ),
+              const SizedBox(height: 12),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 12,
+                ),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF59E0B).withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: const Color(0xFFF59E0B).withValues(alpha: 0.4),
+                  ),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      LastMilePaymentInfo.formatMoney(
+                        paymentInfo.amountToCollect,
+                      ),
+                      style: const TextStyle(
+                        color: Color(0xFFB45309),
+                        fontSize: 22,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                    if (paymentInfo.hasVoucher)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: Text(
+                          'Đã trừ voucher ${paymentInfo.voucherCode} '
+                          '(-${LastMilePaymentInfo.formatMoney(paymentInfo.voucherDiscount)} '
+                          'từ phí gốc ${LastMilePaymentInfo.formatMoney(paymentInfo.originalFee)}).',
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 10),
+              Text(
+                'Khoản phí này sẽ tự động trừ khỏi Ví đối soát khi bạn xác nhận lấy hàng '
+                '(lương vẫn tính theo tháng, không trừ điểm vi phạm).',
+                style: const TextStyle(fontSize: 12.5, height: 1.35),
+              ),
+              if (currentBalance != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  isShort
+                      ? 'Số dư ví hiện tại: ${LastMilePaymentInfo.formatMoney(currentBalance)} (chưa đủ để xác nhận lấy hàng).'
+                      : 'Số dư ví hiện tại: ${LastMilePaymentInfo.formatMoney(currentBalance)}',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: isShort ? AppColors.error : _jadePrimary,
+                  ),
+                ),
+              ],
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, 'cancel'),
+              child: const Text('Để sau'),
+            ),
+            if (isShort)
+              OutlinedButton.icon(
+                onPressed: () => Navigator.pop(dialogContext, 'topup'),
+                icon: const Icon(Icons.qr_code_2_rounded, size: 18),
+                label: const Text('Nạp tiền ví'),
+              ),
+            FilledButton.icon(
+              onPressed: () => Navigator.pop(dialogContext, 'claim'),
+              style: FilledButton.styleFrom(
+                backgroundColor: _jadePrimary,
+                foregroundColor: Colors.white,
+              ),
+              icon: const Icon(Icons.pan_tool_alt_outlined, size: 18),
+              label: const Text('Nhận đơn ngay'),
+            ),
+          ],
+        ),
+      );
+      if (decision == 'topup') {
+        await _openWallet(push: true);
+        return;
+      }
+      if (decision != 'claim' || !mounted) return;
+    }
+
     setState(() => _busyOrderIds.add(id));
     try {
       await _service.claimPickup(id);
       if (!mounted) return;
       setState(() => _showMyOrders = true);
       final claimedOrder = Map<String, dynamic>.from(item)..['da_nhan'] = true;
+      final hint = paymentInfo.hasData && paymentInfo.mustCollectCash
+          ? 'Đã nhận đơn • Cần thu ${LastMilePaymentInfo.formatMoney(paymentInfo.amountToCollect)} từ người gửi'
+          : 'Đã nhận đơn, đang mở chỉ đường';
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Đã nhận đơn, đang mở chỉ đường'),
+        SnackBar(
+          content: Text(hint),
           behavior: SnackBarBehavior.floating,
         ),
       );
@@ -923,8 +1119,122 @@ class _LastMileStaffScreenState extends State<LastMileStaffScreen> {
   Future<void> _openPickupNavigation(Map<String, dynamic> item) =>
       _openInAppNavigation(item);
 
-  Future<void> _confirmWithPrompt(int id, {required bool claimed}) async {
-    if (_pickup && claimed) {
+  Future<void> _confirmWithPrompt(Map<String, dynamic> item) async {
+    final id = (item['id'] as num).toInt();
+    final delivering = item['trang_thai'] == 'DANG_GIAO_HANG';
+    final claimed = item['da_nhan'] == true;
+    final paymentInfo = LastMilePaymentInfo.fromOrder(
+      item,
+      isDelivery: !_pickup,
+    );
+
+    if (!_pickup && delivering && paymentInfo.hasData && paymentInfo.mustCollectCash) {
+      double requiredAmount = paymentInfo.amountToCollect;
+      double balance = 0;
+      try {
+        final walletCheck = await _service.deliveryWalletCheck(id);
+        requiredAmount =
+            (walletCheck['so_tien_can_doi_soat'] as num?)?.toDouble() ??
+            requiredAmount;
+        balance = (walletCheck['so_du'] as num?)?.toDouble() ?? 0;
+      } catch (_) {
+        try {
+          final wallet = await _walletService.getWalletInfo(forceRefresh: true);
+          balance = (wallet['so_du'] as num?)?.toDouble() ?? 0;
+        } catch (error) {
+          _showActionError('Không kiểm tra được số dư ví: $error');
+          return;
+        }
+      }
+      if (!mounted) return;
+      if (balance < requiredAmount) {
+        await showInsufficientReconciliationWalletDialog(
+          context,
+          balance: balance,
+          requiredAmount: requiredAmount,
+          isDelivery: true,
+          orderCode: '${item['ma_van_don'] ?? '#$id'}',
+        );
+        WalletService.invalidateCache();
+        if (mounted) await _load(silent: true);
+        return;
+      }
+      final accepted = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          icon: const Icon(
+            Icons.payments_rounded,
+            color: Color(0xFFB45309),
+            size: 36,
+          ),
+          title: const Text('Xác nhận đã thu COD & trừ ví'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Đơn ${item['ma_van_don'] ?? '#$id'} có tiền thu hộ COD. '
+                'Hệ thống sẽ tự động trừ ví đối soát và chuyển ngay cho người gửi:',
+              ),
+              const SizedBox(height: 12),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF59E0B).withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: const Color(0xFFF59E0B).withValues(alpha: 0.4),
+                  ),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      LastMilePaymentInfo.formatMoney(requiredAmount),
+                      style: const TextStyle(
+                        color: Color(0xFFB45309),
+                        fontSize: 22,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Số dư hiện tại: ${LastMilePaymentInfo.formatMoney(balance)}',
+                      style: const TextStyle(fontSize: 12.5),
+                    ),
+                    Text(
+                      'Còn lại sau đối soát: ${LastMilePaymentInfo.formatMoney(balance - requiredAmount)}',
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                        color: _jadePrimary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Quay lại'),
+            ),
+            FilledButton.icon(
+              style: FilledButton.styleFrom(
+                backgroundColor: _jadePrimary,
+                foregroundColor: Colors.white,
+              ),
+              onPressed: () => Navigator.pop(dialogContext, true),
+              icon: const Icon(Icons.check_rounded, size: 18),
+              label: const Text('Đã thu đủ • Hoàn tất'),
+            ),
+          ],
+        ),
+      );
+      if (accepted != true || !mounted) return;
+    } else if (_pickup && claimed) {
       final accepted = await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
@@ -950,7 +1260,11 @@ class _LastMileStaffScreenState extends State<LastMileStaffScreen> {
     await _runForOrder(
       id,
       () => _service.confirm(id),
-      _pickup ? 'Đã xác nhận lấy hàng' : 'Đã cập nhật trạng thái giao hàng',
+      !_pickup && delivering && paymentInfo.hasData && paymentInfo.mustCollectCash
+          ? 'Đã giao hàng & trừ ${LastMilePaymentInfo.formatMoney(paymentInfo.amountToCollect)} ví đối soát'
+          : _pickup
+          ? 'Đã xác nhận lấy hàng'
+          : 'Đã cập nhật trạng thái giao hàng',
     );
   }
 
@@ -962,6 +1276,7 @@ class _LastMileStaffScreenState extends State<LastMileStaffScreen> {
     setState(() => _busyOrderIds.add(id));
     try {
       await action();
+      WalletService.invalidateCache();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -1113,6 +1428,8 @@ class _StaffHeader extends StatelessWidget {
     required this.pickup,
     required this.completedCount,
     required this.activeCount,
+    required this.walletBalance,
+    required this.onOpenWallet,
   });
 
   final String employeeName;
@@ -1120,6 +1437,8 @@ class _StaffHeader extends StatelessWidget {
   final bool pickup;
   final int completedCount;
   final int activeCount;
+  final double? walletBalance;
+  final VoidCallback onOpenWallet;
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -1233,6 +1552,57 @@ class _StaffHeader extends StatelessWidget {
                 ),
               ],
             ),
+          const SizedBox(height: 10),
+          Material(
+            color: Colors.white.withValues(alpha: 0.14),
+            borderRadius: BorderRadius.circular(14),
+            child: InkWell(
+              onTap: onOpenWallet,
+              borderRadius: BorderRadius.circular(14),
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 10,
+                ),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.2),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.account_balance_wallet_outlined,
+                      color: Colors.white,
+                      size: 19,
+                    ),
+                    const SizedBox(width: 9),
+                    Expanded(
+                      child: Text(
+                        walletBalance == null
+                            ? 'Ví đối soát'
+                            : 'Ví đối soát: ${LastMilePaymentInfo.formatMoney(walletBalance!)}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w800,
+                          fontFeatures: [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ),
+                    const Icon(
+                      Icons.chevron_right_rounded,
+                      color: Colors.white70,
+                      size: 20,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
         ],
       ),
     ),
@@ -1573,6 +1943,83 @@ class _PickupHistory extends StatelessWidget {
                                 fontWeight: FontWeight.w700,
                               ),
                             ),
+                            Builder(
+                              builder: (_) {
+                                final info = LastMilePaymentInfo.fromOrder(
+                                  order,
+                                  isDelivery: !pickup,
+                                );
+                                if (!info.hasData) {
+                                  return const SizedBox.shrink();
+                                }
+                                final collected = pickup
+                                    ? info.amountCollectedAtPickup
+                                    : info.cod;
+                                final Color chipColor;
+                                final String chipLabel;
+                                final IconData chipIcon;
+                                if (collected > 0) {
+                                  chipColor = isDark
+                                      ? const Color(0xFFFBBF24)
+                                      : const Color(0xFFB45309);
+                                  chipLabel = pickup
+                                      ? 'Đã đối soát ví: ${LastMilePaymentInfo.formatMoney(collected)}'
+                                      : 'Đã đối soát COD: ${LastMilePaymentInfo.formatMoney(collected)}';
+                                  chipIcon = Icons.payments_outlined;
+                                } else if (pickup && info.cod > 0) {
+                                  chipColor = isDark
+                                      ? const Color(0xFF38BDF8)
+                                      : const Color(0xFF0369A1);
+                                  chipLabel =
+                                      'Đơn COD ${LastMilePaymentInfo.formatMoney(info.cod)} • 0đ đầu lấy';
+                                  chipIcon = Icons.local_atm_outlined;
+                                } else {
+                                  chipColor = isDark
+                                      ? const Color(0xFF34D399)
+                                      : const Color(0xFF047857);
+                                  chipLabel = info.isWallet
+                                      ? 'Đã trả qua Ví • 0đ'
+                                      : 'Không thu tiền mặt • 0đ';
+                                  chipIcon = Icons.check_circle_outline_rounded;
+                                }
+                                return Padding(
+                                  padding: const EdgeInsets.only(top: 6),
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 4,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: chipColor.withValues(alpha: 0.12),
+                                      borderRadius: BorderRadius.circular(8),
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(
+                                          chipIcon,
+                                          size: 13.5,
+                                          color: chipColor,
+                                        ),
+                                        const SizedBox(width: 5),
+                                        Flexible(
+                                          child: Text(
+                                            chipLabel,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              fontSize: 11.2,
+                                              fontWeight: FontWeight.w800,
+                                              color: chipColor,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
                           ],
                         ),
                       ),
@@ -1600,10 +2047,14 @@ class _PickupAccount extends StatelessWidget {
   const _PickupAccount({
     required this.pickup,
     required this.employee,
+    required this.walletBalance,
+    required this.onOpenWallet,
     required this.onLogout,
   });
   final bool pickup;
   final Map<String, dynamic> employee;
+  final double? walletBalance;
+  final VoidCallback onOpenWallet;
   final Future<void> Function() onLogout;
 
   @override
@@ -1701,6 +2152,21 @@ class _PickupAccount extends StatelessWidget {
                 ),
                 title: const Text('Kho làm việc'),
                 subtitle: Text(warehouse),
+              ),
+              Divider(height: 1, color: border),
+              ListTile(
+                onTap: onOpenWallet,
+                leading: const Icon(
+                  Icons.account_balance_wallet_outlined,
+                  color: _jadePrimary,
+                ),
+                title: const Text('Ví đối soát'),
+                subtitle: Text(
+                  walletBalance == null
+                      ? 'Nạp/rút và xem sao kê đối soát'
+                      : 'Số dư khả dụng: ${LastMilePaymentInfo.formatMoney(walletBalance!)}',
+                ),
+                trailing: const Icon(Icons.chevron_right_rounded),
               ),
             ],
           ),
@@ -1818,6 +2284,9 @@ class _StaffStatsView extends StatelessWidget {
     int todayCount = 0;
     int weekCount = 0;
     int monthCount = 0;
+    double todayCashCollected = 0;
+    double monthCashCollected = 0;
+    bool hasPaymentData = false;
 
     final days = List.generate(
       7,
@@ -1826,11 +2295,21 @@ class _StaffStatsView extends StatelessWidget {
     final dailyCounts = List<int>.filled(7, 0);
 
     for (final row in completedOrders) {
+      final info = LastMilePaymentInfo.fromOrder(row, isDelivery: !pickup);
+      if (info.hasData) hasPaymentData = true;
+      final cashAmount = pickup ? info.amountCollectedAtPickup : info.cod;
+
       final dt = _orderTime(row);
       if (dt == null) continue;
       final d = DateTime(dt.year, dt.month, dt.day);
-      if (d == todayStart) todayCount++;
-      if (!d.isBefore(monthStart)) monthCount++;
+      if (d == todayStart) {
+        todayCount++;
+        todayCashCollected += cashAmount;
+      }
+      if (!d.isBefore(monthStart)) {
+        monthCount++;
+        monthCashCollected += cashAmount;
+      }
       final diff = todayStart.difference(d).inDays;
       if (diff >= 0 && diff < 7) {
         weekCount++;
@@ -2126,6 +2605,68 @@ class _StaffStatsView extends StatelessWidget {
               ],
             ),
           ),
+          if (hasPaymentData) ...[
+            const SizedBox(height: 14),
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: cardBg,
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: border),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Icon(
+                        Icons.payments_outlined,
+                        color: isDark
+                            ? const Color(0xFFFBBF24)
+                            : const Color(0xFFB45309),
+                        size: 20,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          pickup
+                              ? 'Tiền đã đối soát qua ví (phí lấy)'
+                              : 'Tiền COD đã đối soát qua ví',
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w800,
+                            fontSize: 15,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  _StatSummaryRow(
+                    icon: Icons.today_outlined,
+                    label: 'Hôm nay đã đối soát',
+                    value: LastMilePaymentInfo.formatMoney(todayCashCollected),
+                  ),
+                  Divider(height: 18, color: border),
+                  _StatSummaryRow(
+                    icon: Icons.calendar_month_outlined,
+                    label: 'Tháng này đã đối soát',
+                    value: LastMilePaymentInfo.formatMoney(monthCashCollected),
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    pickup
+                        ? 'Đây là phí ship tiền mặt khách trả đã được đối soát trừ từ ví (lương vẫn tính theo tháng, không cộng % hoa hồng theo đơn).'
+                        : 'Đây là tiền COD thu từ người nhận đã đối soát trừ ví và chuyển người gửi (lương vẫn tính theo tháng, không cộng % hoa hồng theo đơn).',
+                    style: TextStyle(
+                      fontSize: 11.8,
+                      color: colors.onSurfaceVariant,
+                      height: 1.35,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ],
       ),
     );

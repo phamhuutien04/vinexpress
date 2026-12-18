@@ -387,16 +387,20 @@ class _ShipperIncomeChartState extends State<ShipperIncomeChart> {
                                 : colors.onSurfaceVariant,
                           ),
                           const SizedBox(width: 5),
-                          Text(
-                            'Từ ngày - đến ngày',
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: _period == ShipperIncomePeriod.custom
-                                  ? FontWeight.w700
-                                  : FontWeight.w600,
-                              color: _period == ShipperIncomePeriod.custom
-                                  ? Colors.white
-                                  : colors.onSurface,
+                          Flexible(
+                            child: Text(
+                              'Từ ngày - đến ngày',
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight:
+                                    _period == ShipperIncomePeriod.custom
+                                    ? FontWeight.w700
+                                    : FontWeight.w600,
+                                color: _period == ShipperIncomePeriod.custom
+                                    ? Colors.white
+                                    : colors.onSurface,
+                              ),
                             ),
                           ),
                         ],

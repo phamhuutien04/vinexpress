@@ -1,6 +1,108 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../core/config/supabase_config.dart';
 
+class LastMilePaymentInfo {
+  const LastMilePaymentInfo({
+    required this.hasData,
+    required this.isDelivery,
+    required this.shippingFee,
+    required this.voucherDiscount,
+    required this.voucherCode,
+    required this.cod,
+    required this.weight,
+    required this.paymentMethod,
+    required this.paymentStatus,
+    required this.amountToCollect,
+    required this.amountCollectedAtPickup,
+  });
+
+  final bool hasData;
+  final bool isDelivery;
+  final double shippingFee;
+  final double voucherDiscount;
+  final String voucherCode;
+  final double cod;
+  final double weight;
+  final String paymentMethod;
+  final String paymentStatus;
+  final double amountToCollect;
+  final double amountCollectedAtPickup;
+
+  double get originalFee => shippingFee + voucherDiscount;
+  bool get hasVoucher => voucherDiscount > 0;
+  bool get isWallet => paymentMethod == 'VI';
+  bool get isAlreadyPaid => paymentStatus == 'DA_THANH_TOAN';
+  bool get mustCollectCash => amountToCollect > 0;
+
+  static String formatMoney(num value) {
+    final rounded = value.round();
+    final formatted = rounded.abs().toString().replaceAllMapped(
+      RegExp(r'(\d)(?=(\d{3})+(?!\d))'),
+      (match) => '${match[1]}.',
+    );
+    return '${rounded < 0 ? '-' : ''}$formattedđ';
+  }
+
+  static LastMilePaymentInfo fromOrder(
+    Map<String, dynamic> order, {
+    required bool isDelivery,
+  }) {
+    final hasData =
+        order.containsKey('phuong_thuc_thanh_toan') ||
+        order.containsKey('phi_van_chuyen') ||
+        order.containsKey('cod') ||
+        order.containsKey('so_tien_can_thu') ||
+        order.containsKey('so_tien_da_thu');
+
+    final shippingFee = (order['phi_van_chuyen'] as num?)?.toDouble() ?? 0;
+    final voucherDiscount =
+        (order['tien_giam_voucher'] as num?)?.toDouble() ?? 0;
+    final voucherCode = '${order['ma_voucher'] ?? ''}'.trim();
+    final cod = (order['cod'] as num?)?.toDouble() ?? 0;
+    final weight = (order['can_nang'] as num?)?.toDouble() ?? 0;
+    final paymentMethod = '${order['phuong_thuc_thanh_toan'] ?? 'TIEN_MAT'}'
+        .trim()
+        .toUpperCase();
+    final paymentStatus =
+        '${order['trang_thai_thanh_toan'] ?? 'CHUA_THANH_TOAN'}'
+            .trim()
+            .toUpperCase();
+
+    final serverCollect = (order['so_tien_can_thu'] as num?)?.toDouble();
+    final computedCollect = serverCollect ??
+        (isDelivery
+            ? (cod > 0 ? cod : 0)
+            : (paymentMethod == 'VI' ||
+                      paymentStatus == 'DA_THANH_TOAN' ||
+                      cod > 0
+                  ? 0
+                  : (shippingFee > 0 ? shippingFee : 0)));
+
+    final serverCollected = (order['so_tien_da_thu'] as num?)?.toDouble();
+    final computedCollected = serverCollected ??
+        (!isDelivery &&
+                paymentMethod == 'TIEN_MAT' &&
+                cod <= 0 &&
+                paymentStatus == 'DA_THANH_TOAN'
+            ? (shippingFee > 0 ? shippingFee : 0)
+            : 0);
+
+    return LastMilePaymentInfo(
+      hasData: hasData,
+      isDelivery: isDelivery,
+      shippingFee: shippingFee < 0 ? 0 : shippingFee,
+      voucherDiscount: voucherDiscount < 0 ? 0 : voucherDiscount,
+      voucherCode: voucherCode,
+      cod: cod < 0 ? 0 : cod,
+      weight: weight < 0 ? 0 : weight,
+      paymentMethod: paymentMethod,
+      paymentStatus: paymentStatus,
+      amountToCollect: computedCollect < 0 ? 0 : computedCollect,
+      amountCollectedAtPickup: computedCollected < 0 ? 0 : computedCollected,
+    );
+  }
+}
+
 class LastMileStaffService {
   SupabaseClient get _client => SupabaseConfig.client;
 
@@ -19,7 +121,11 @@ class LastMileStaffService {
     try {
       final rows = await _client
           .from('don_hang')
-          .select('id, ma_van_don, nguoi_nhan_dia_chi, ngay_giao_hang')
+          .select(
+            'id, ma_van_don, nguoi_nhan_dia_chi, ngay_giao_hang, '
+            'phi_van_chuyen, cod, phuong_thuc_thanh_toan, trang_thai_thanh_toan, '
+            'ma_voucher, tien_giam_voucher',
+          )
           .eq('nhan_vien_hien_tai_id', employeeId)
           .eq('trang_thai', 'DA_GIAO_HANG')
           .order('ngay_giao_hang', ascending: false)
@@ -46,6 +152,14 @@ class LastMileStaffService {
   Future<Map<String, dynamic>> pickupWalletCheck(int orderId) async {
     final data = await _client.rpc(
       'kiem_tra_vi_nhan_vien_lay_hang',
+      params: {'p_don_hang_id': orderId},
+    );
+    return Map<String, dynamic>.from(data as Map);
+  }
+
+  Future<Map<String, dynamic>> deliveryWalletCheck(int orderId) async {
+    final data = await _client.rpc(
+      'kiem_tra_vi_nhan_vien_giao_hang',
       params: {'p_don_hang_id': orderId},
     );
     return Map<String, dynamic>.from(data as Map);

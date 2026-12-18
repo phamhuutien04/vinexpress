@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:geocoding/geocoding.dart' as native_geocoding;
 import 'package:geolocator/geolocator.dart';
 import 'package:http/http.dart' as http;
 import '../core/constants/app_colors.dart';
@@ -53,7 +55,6 @@ class AddressInput extends StatefulWidget {
 
 class _AddressInputState extends State<AddressInput> {
   bool _locating = false;
-  bool _hasAdministrativeSelection = false;
 
   Future<void> _showLocationPermissionHelp({
     required bool permanentlyDenied,
@@ -113,12 +114,24 @@ class _AddressInputState extends State<AddressInput> {
         return;
       }
 
-      final position = await Geolocator.getCurrentPosition(
-        locationSettings: const LocationSettings(
-          accuracy: LocationAccuracy.bestForNavigation,
-          timeLimit: Duration(seconds: 20),
-        ),
-      );
+      Position? position;
+      try {
+        position = await Geolocator.getCurrentPosition(
+          locationSettings: const LocationSettings(
+            accuracy: LocationAccuracy.high,
+            timeLimit: Duration(seconds: 12),
+          ),
+        );
+      } catch (_) {
+        if (!kIsWeb) {
+          position = await Geolocator.getLastKnownPosition();
+        }
+      }
+      if (position == null) {
+        throw Exception(
+          'Chưa lấy được tín hiệu GPS. Hãy bật vị trí chính xác rồi thử lại.',
+        );
+      }
 
       // Lưu tọa độ GPS ngay, không phụ thuộc API đổi tọa độ thành tên đường.
       widget.onCurrentLocationSelected?.call(
@@ -126,19 +139,25 @@ class _AddressInputState extends State<AddressInput> {
         position.longitude,
       );
 
-      final selectedAddress = _hasAdministrativeSelection
-          ? widget.controller.text.trim()
-          : '';
-      final address = selectedAddress.isNotEmpty
-          ? selectedAddress
-          : await _reverseAddressFromPhoton(
-                  position.latitude,
-                  position.longitude,
-                ) ??
-                'Vị trí hiện tại (${position.latitude.toStringAsFixed(6)}, '
-                    '${position.longitude.toStringAsFixed(6)})';
-      widget.controller.text = address;
-      widget.onAddressSelected?.call();
+      final resolvedAddress = await _reverseGeocodeAddress(
+        position.latitude,
+        position.longitude,
+      );
+      if (resolvedAddress != null && resolvedAddress.isNotEmpty) {
+        widget.controller.text = resolvedAddress;
+        widget.onAddressSelected?.call();
+      } else {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                'Đã lấy tọa độ GPS nhưng chưa đổi được tên đường. Hãy chọn Tỉnh/Thành, Phường/Xã.',
+              ),
+            ),
+          );
+        }
+        await _selectAddress();
+      }
     } on PermissionDeniedException {
       await _showLocationPermissionHelp(permanentlyDenied: false);
     } catch (error) {
@@ -154,17 +173,422 @@ class _AddressInputState extends State<AddressInput> {
     }
   }
 
-  Future<String?> _reverseAddressFromPhoton(
+  static bool _isPlusCodeOrNoise(String text) {
+    final trimmed = text.trim();
+    if (trimmed.isEmpty) return true;
+    // Loại bỏ Google Plus Code (VD: "XMPHC+5C", "WGJ9+2P Thủ Dầu Một") hoặc chuỗi toàn mã bưu chính
+    if (RegExp(r'^[23456789CFGHJMPQRVWX]{4,8}\+', caseSensitive: false)
+        .hasMatch(trimmed)) {
+      return true;
+    }
+    if (RegExp(r'^\d{5,6}$').hasMatch(trimmed)) return true;
+    final lower = trimmed.toLowerCase();
+    return lower == 'việt nam' || lower == 'vietnam' || lower == 'vn';
+  }
+
+  static bool _isWardPrefixed(String text) => RegExp(
+    r'^(phường|xã|thị\s*trấn|p\.|x\.|tt\.)\b',
+    caseSensitive: false,
+    unicode: true,
+  ).hasMatch(text.trim());
+
+  static bool _isDistrictPrefixed(String text) => RegExp(
+    r'^(quận|huyện|thị\s*xã|thành\s*phố|tp\.|q\.|tx\.)\b',
+    caseSensitive: false,
+    unicode: true,
+  ).hasMatch(text.trim());
+
+  static bool _isProvincePrefixed(String text) => RegExp(
+    r'^(tỉnh|thành\s*phố|tp\.)\b',
+    caseSensitive: false,
+    unicode: true,
+  ).hasMatch(text.trim());
+
+  Future<String> _composeVietnameseAddress({
+    String street = '',
+    String ward = '',
+    String district = '',
+    String province = '',
+  }) async {
+    final cleanStreet = _isPlusCodeOrNoise(street) ? '' : street.trim();
+    var cleanWard = _isPlusCodeOrNoise(ward) ? '' : ward.trim();
+    final cleanDistrict = _isPlusCodeOrNoise(district) ? '' : district.trim();
+    final cleanProvince = _isPlusCodeOrNoise(province) ? '' : province.trim();
+
+    // Ưu tiên ánh xạ Phường/Xã sang đơn vị hành chính 2 cấp mới (thử cả có và không có chữ "Phường/Xã")
+    String? mappedAdmin;
+    if (cleanWard.isNotEmpty) {
+      mappedAdmin = await _mapLegacyWard(cleanWard);
+    }
+
+    // Nếu chưa khớp API ánh xạ mà tên phường chưa có tiền tố "Phường/Xã", tự bổ sung rõ ràng
+    if (mappedAdmin == null &&
+        cleanWard.isNotEmpty &&
+        !_isWardPrefixed(cleanWard) &&
+        !_isDistrictPrefixed(cleanWard) &&
+        !_isProvincePrefixed(cleanWard)) {
+      final isRural = RegExp(
+        r'^huyện\b',
+        caseSensitive: false,
+        unicode: true,
+      ).hasMatch(cleanDistrict);
+      cleanWard = isRural ? 'Xã $cleanWard' : 'Phường $cleanWard';
+    }
+
+    final parts = <String>[];
+    void addPart(String candidate) {
+      final value = candidate.trim();
+      if (value.isEmpty || _isPlusCodeOrNoise(value)) return;
+      final lower = value.toLowerCase();
+      final alreadyContained = parts.any((existing) {
+        final e = existing.toLowerCase();
+        return e == lower || e.contains(lower);
+      });
+      if (!alreadyContained) {
+        parts.add(value);
+      }
+    }
+
+    addPart(cleanStreet);
+    if (mappedAdmin != null && mappedAdmin.isNotEmpty) {
+      for (final seg in mappedAdmin.split(',')) {
+        addPart(seg);
+      }
+    } else {
+      addPart(cleanWard);
+      addPart(cleanDistrict);
+      addPart(cleanProvince);
+    }
+
+    return parts.join(', ');
+  }
+
+  Future<String?> _reverseGeocodeAddress(
     double latitude,
     double longitude,
   ) async {
+    var bestStreet = '';
+    var bestWard = '';
+    var bestDistrict = '';
+    var bestProvince = '';
+
+    void mergeParts(({String street, String ward, String district, String province})? p) {
+      if (p == null) return;
+      if (bestStreet.isEmpty && p.street.isNotEmpty) bestStreet = p.street;
+      if (bestWard.isEmpty && p.ward.isNotEmpty) bestWard = p.ward;
+      if (bestDistrict.isEmpty && p.district.isNotEmpty) {
+        bestDistrict = p.district;
+      }
+      if (bestProvince.isEmpty && p.province.isNotEmpty) {
+        bestProvince = p.province;
+      }
+    }
+
+    // 1. Lấy tên đường/số nhà từ Geocoder gốc của Android/iOS (nếu có cả Phường thì dùng ngay)
+    mergeParts(await _reversePartsFromDevice(latitude, longitude));
+    if (bestWard.isNotEmpty &&
+        (bestProvince.isNotEmpty || bestDistrict.isNotEmpty)) {
+      return _composeVietnameseAddress(
+        street: bestStreet,
+        ward: bestWard,
+        district: bestDistrict,
+        province: bestProvince,
+      );
+    }
+
+    // 2. Nếu Android ROM (Vivo/Xiaomi/Oppo...) không trả về Phường (subLocality rỗng),
+    //    gọi tiếp Nominatim (zoom=18) để lấy chính xác tên Phường/Xã & Đường.
+    mergeParts(await _reversePartsFromNominatim(latitude, longitude));
+    if (bestWard.isNotEmpty &&
+        (bestProvince.isNotEmpty || bestDistrict.isNotEmpty)) {
+      return _composeVietnameseAddress(
+        street: bestStreet,
+        ward: bestWard,
+        district: bestDistrict,
+        province: bestProvince,
+      );
+    }
+
+    // 3. Dự phòng BigDataCloud (adminLevel 8 = Phường/Xã tiếng Việt, chạy tốt cả Android & Web)
+    mergeParts(await _reversePartsFromBigDataCloud(latitude, longitude));
+    if (bestWard.isNotEmpty &&
+        (bestProvince.isNotEmpty || bestDistrict.isNotEmpty)) {
+      return _composeVietnameseAddress(
+        street: bestStreet,
+        ward: bestWard,
+        district: bestDistrict,
+        province: bestProvince,
+      );
+    }
+
+    // 4. Dự phòng cuối cùng qua Photon
+    mergeParts(await _reversePartsFromPhoton(latitude, longitude));
+    final composed = await _composeVietnameseAddress(
+      street: bestStreet,
+      ward: bestWard,
+      district: bestDistrict,
+      province: bestProvince,
+    );
+    return composed.isEmpty ? null : composed;
+  }
+
+  Future<({String street, String ward, String district, String province})?>
+  _reversePartsFromDevice(double latitude, double longitude) async {
+    if (kIsWeb) return null;
+    try {
+      try {
+        await native_geocoding.setLocaleIdentifier('vi_VN');
+      } catch (_) {}
+      final placemarks = await native_geocoding
+          .placemarkFromCoordinates(latitude, longitude)
+          .timeout(const Duration(seconds: 5));
+      if (placemarks.isEmpty) return null;
+
+      var street = '';
+      var ward = '';
+      var district = '';
+      var province = '';
+
+      for (final place in placemarks) {
+        final subThoroughfare = (place.subThoroughfare ?? '').trim();
+        final thoroughfare = (place.thoroughfare ?? '').trim();
+        if (street.isEmpty) {
+          if (thoroughfare.isNotEmpty && !_isPlusCodeOrNoise(thoroughfare)) {
+            street =
+                subThoroughfare.isNotEmpty &&
+                    !thoroughfare.toLowerCase().startsWith(
+                      subThoroughfare.toLowerCase(),
+                    )
+                ? '$subThoroughfare $thoroughfare'
+                : thoroughfare;
+          } else if ((place.street ?? '').trim().isNotEmpty &&
+              !_isPlusCodeOrNoise(place.street!)) {
+            final rawStreet = place.street!.trim();
+            if (!_isProvincePrefixed(rawStreet) &&
+                !_isDistrictPrefixed(rawStreet)) {
+              street = rawStreet;
+            }
+          }
+        }
+
+        // Một số máy Android nhét "..., Phường X, ..." vào street hoặc name
+        for (final raw in [place.subLocality, place.street, place.name]) {
+          if (ward.isNotEmpty) break;
+          final text = (raw ?? '').trim();
+          if (text.isEmpty) continue;
+          if (raw == place.subLocality && !_isPlusCodeOrNoise(text)) {
+            ward = text;
+            break;
+          }
+          for (final token in text.split(',')) {
+            final seg = token.trim();
+            if (_isWardPrefixed(seg)) {
+              ward = seg;
+              break;
+            }
+          }
+        }
+
+        if (district.isEmpty) {
+          final subAdmin = (place.subAdministrativeArea ?? '').trim();
+          final loc = (place.locality ?? '').trim();
+          district = subAdmin.isNotEmpty ? subAdmin : loc;
+        }
+        if (province.isEmpty) {
+          province = (place.administrativeArea ?? '').trim();
+        }
+        if (ward.isNotEmpty && street.isNotEmpty) break;
+      }
+
+      if (street == ward || street == district || street == province) {
+        street = '';
+      }
+      return (
+        street: street,
+        ward: ward,
+        district: district,
+        province: province,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<({String street, String ward, String district, String province})?>
+  _reversePartsFromNominatim(double latitude, double longitude) async {
+    if (kIsWeb) return null;
+    try {
+      final uri = Uri.https('nominatim.openstreetmap.org', '/reverse', {
+        'lat': latitude.toString(),
+        'lon': longitude.toString(),
+        'zoom': '18',
+        'format': 'jsonv2',
+        'addressdetails': '1',
+        'accept-language': 'vi',
+      });
+      final response = await http
+          .get(
+            uri,
+            headers: const {
+              'User-Agent': 'VinExpress/1.0 (reverse-geocoding)',
+              'Accept-Language': 'vi',
+            },
+          )
+          .timeout(const Duration(seconds: 7));
+      if (response.statusCode != 200) return null;
+      final decoded = jsonDecode(utf8.decode(response.bodyBytes));
+      if (decoded is! Map) return null;
+      final addr = Map<String, dynamic>.from(
+        decoded['address'] as Map? ?? const {},
+      );
+      final house = _firstAddressValue(addr, const ['house_number']);
+      final road = _firstAddressValue(addr, const [
+        'road',
+        'pedestrian',
+        'residential',
+        'street',
+        'amenity',
+      ]);
+      final street = [house, road].where((s) => s.isNotEmpty).join(' ');
+      var ward = _firstAddressValue(addr, const [
+        'suburb',
+        'quarter',
+        'ward',
+        'borough',
+        'city_block',
+        'neighbourhood',
+        'village',
+        'town',
+        'hamlet',
+      ]);
+      final district = _firstAddressValue(addr, const [
+        'city_district',
+        'district',
+        'county',
+        'municipality',
+        'city',
+      ]);
+      final province = _firstAddressValue(addr, const [
+        'state',
+        'province',
+        'city',
+      ]);
+
+      // Nếu key trong address chưa có Phường/Xã, quét trực tiếp từ display_name của OSM
+      final displayName = '${decoded['display_name'] ?? ''}'.trim();
+      if (ward.isEmpty && displayName.isNotEmpty) {
+        final tokens = displayName
+            .split(',')
+            .map((e) => e.trim())
+            .where((e) => !_isPlusCodeOrNoise(e))
+            .toList();
+        for (final token in tokens) {
+          if (_isWardPrefixed(token)) {
+            ward = token;
+            break;
+          }
+        }
+        // Trường hợp OSM ghi tên phường không kèm chữ "Phường" (VD: "..., Phú Hòa, Thành phố Thủ Dầu Một, Tỉnh Bình Dương")
+        if (ward.isEmpty) {
+          for (var i = 0; i < tokens.length - 1; i++) {
+            final next = tokens[i + 1];
+            if (_isDistrictPrefixed(next) &&
+                !_isDistrictPrefixed(tokens[i]) &&
+                !_isProvincePrefixed(tokens[i]) &&
+                tokens[i].toLowerCase() != road.toLowerCase()) {
+              ward = tokens[i];
+              break;
+            }
+          }
+        }
+      }
+
+      return (
+        street: street,
+        ward: ward,
+        district: district,
+        province: province,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<({String street, String ward, String district, String province})?>
+  _reversePartsFromBigDataCloud(double latitude, double longitude) async {
+    try {
+      final uri = Uri.https(
+        'api.bigdatacloud.net',
+        '/data/reverse-geocode-client',
+        {
+          'latitude': latitude.toString(),
+          'longitude': longitude.toString(),
+          'localityLanguage': 'vi',
+        },
+      );
+      final response = await http.get(uri).timeout(const Duration(seconds: 6));
+      if (response.statusCode != 200) return null;
+      final decoded = jsonDecode(utf8.decode(response.bodyBytes));
+      if (decoded is! Map) return null;
+
+      var ward = '';
+      var district = '';
+      var province = '${decoded['principalSubdivision'] ?? ''}'.trim();
+
+      final localityInfo = decoded['localityInfo'];
+      if (localityInfo is Map && localityInfo['administrative'] is List) {
+        final adminList = List<Map<String, dynamic>>.from(
+          (localityInfo['administrative'] as List)
+              .whereType<Map>()
+              .map(Map<String, dynamic>.from),
+        );
+        for (final item in adminList) {
+          final level = (item['adminLevel'] as num?)?.toInt();
+          final name = '${item['name'] ?? ''}'.trim();
+          if (name.isEmpty || _isPlusCodeOrNoise(name)) continue;
+          if (level == 4 && province.isEmpty) {
+            province = name;
+          } else if (level == 6 && district.isEmpty) {
+            district = name;
+          } else if ((level == 8 || level == 9 || level == 7) && ward.isEmpty) {
+            ward = name;
+          }
+        }
+      }
+
+      final locality = '${decoded['locality'] ?? ''}'.trim();
+      if (ward.isEmpty &&
+          locality.isNotEmpty &&
+          locality.toLowerCase() != district.toLowerCase() &&
+          locality.toLowerCase() != province.toLowerCase()) {
+        ward = locality;
+      }
+
+      return (street: '', ward: ward, district: district, province: province);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<({String street, String ward, String district, String province})?>
+  _reversePartsFromPhoton(double latitude, double longitude) async {
     try {
       final uri = Uri.https('photon.komoot.io', '/reverse', {
         'lat': latitude.toString(),
         'lon': longitude.toString(),
         'limit': '1',
       });
-      final response = await http.get(uri).timeout(const Duration(seconds: 10));
+      final response = await http
+          .get(
+            uri,
+            headers: kIsWeb
+                ? null
+                : const {
+                    'User-Agent': 'VinExpress/1.0 (reverse-geocoding)',
+                    'Accept-Language': 'vi',
+                  },
+          )
+          .timeout(const Duration(seconds: 6));
       if (response.statusCode != 200) return null;
       final decoded = jsonDecode(utf8.decode(response.bodyBytes));
       if (decoded is! Map || decoded['features'] is! List) return null;
@@ -174,17 +598,29 @@ class _AddressInputState extends State<AddressInput> {
       final properties = Map<String, dynamic>.from(
         feature['properties'] as Map? ?? const {},
       );
+      final house = _firstAddressValue(properties, const ['housenumber']);
+      final road = _firstAddressValue(properties, const ['street', 'name']);
+      final street = [house, road].where((s) => s.isNotEmpty).join(' ');
       final oldWard = _firstAddressValue(properties, const [
-        'district',
+        'suburb',
+        'quarter',
         'locality',
+      ]);
+      final district = _firstAddressValue(properties, const [
+        'district',
         'city',
+        'county',
       ]);
       final oldProvince = _firstAddressValue(properties, const [
         'state',
         'city',
       ]);
-      if (oldWard.isEmpty || oldProvince.isEmpty) return null;
-      return await _mapLegacyWard(oldWard) ?? '$oldWard, $oldProvince';
+      return (
+        street: street,
+        ward: oldWard,
+        district: district,
+        province: oldProvince,
+      );
     } catch (_) {
       return null;
     }
@@ -198,43 +634,74 @@ class _AddressInputState extends State<AddressInput> {
     return '';
   }
 
-  Future<String?> _mapLegacyWard(String legacyName) async {
-    try {
-      final mappingUri = Uri.https(
-        'provinces.open-api.vn',
-        '/api/v2/w/from-legacy/',
-        {'legacy_name': legacyName},
-      );
-      final mappingResponse = await http
-          .get(mappingUri)
-          .timeout(const Duration(seconds: 10));
-      if (mappingResponse.statusCode != 200) return null;
-      final mappings = jsonDecode(utf8.decode(mappingResponse.bodyBytes));
-      if (mappings is! List || mappings.isEmpty) return null;
-      final mapping = Map<String, dynamic>.from(mappings.first as Map);
-      final wardValue = mapping['ward'];
-      if (wardValue is! Map) return null;
-      final ward = Map<String, dynamic>.from(wardValue);
-      final wardName = '${ward['name'] ?? ''}'.trim();
-      final provinceCode = ward['province_code'];
-      if (wardName.isEmpty || provinceCode == null) return null;
+  static List<Map<String, dynamic>>? _cachedProvinceHeaders;
 
-      final provinceResponse = await http
-          .get(Uri.parse('https://provinces.open-api.vn/api/v2/?depth=1'))
-          .timeout(const Duration(seconds: 10));
-      if (provinceResponse.statusCode != 200) return wardName;
-      final provinces = jsonDecode(utf8.decode(provinceResponse.bodyBytes));
-      if (provinces is! List) return wardName;
-      for (final value in provinces) {
-        final province = Map<String, dynamic>.from(value as Map);
-        if ('${province['code']}' == '$provinceCode') {
-          return '$wardName, ${province['name']}';
+  Future<String?> _mapLegacyWard(String legacyName) async {
+    final trimmed = legacyName.trim();
+    if (trimmed.isEmpty) return null;
+
+    // Thử cả tên gốc lẫn tên có tiền tố Phường / Xã / Thị trấn vì OSM có lúc trả "Phú Hòa" không kèm "Phường"
+    final candidates = <String>[
+      trimmed,
+      if (!_isWardPrefixed(trimmed)) ...[
+        'Phường $trimmed',
+        'Xã $trimmed',
+        'Thị trấn $trimmed',
+      ],
+    ];
+
+    for (final candidate in candidates) {
+      try {
+        final mappingUri = Uri.https(
+          'provinces.open-api.vn',
+          '/api/v2/w/from-legacy/',
+          {'legacy_name': candidate},
+        );
+        final mappingResponse = await http
+            .get(mappingUri)
+            .timeout(const Duration(seconds: 4));
+        if (mappingResponse.statusCode != 200) continue;
+        final mappings = jsonDecode(utf8.decode(mappingResponse.bodyBytes));
+        if (mappings is! List || mappings.isEmpty) continue;
+        final mapping = Map<String, dynamic>.from(mappings.first as Map);
+        final wardValue = mapping['ward'];
+        if (wardValue is! Map) continue;
+        final ward = Map<String, dynamic>.from(wardValue);
+        final wardName = '${ward['name'] ?? ''}'.trim();
+        final provinceCode = ward['province_code'];
+        if (wardName.isEmpty || provinceCode == null) continue;
+
+        var provinces =
+            _AdministrativeAddressPickerState._cachedProvinces ??
+            _cachedProvinceHeaders;
+        if (provinces == null) {
+          final provinceResponse = await http
+              .get(Uri.parse('https://provinces.open-api.vn/api/v2/?depth=1'))
+              .timeout(const Duration(seconds: 5));
+          if (provinceResponse.statusCode == 200) {
+            final decoded = jsonDecode(utf8.decode(provinceResponse.bodyBytes));
+            if (decoded is List) {
+              provinces = decoded
+                  .whereType<Map>()
+                  .map(Map<String, dynamic>.from)
+                  .toList();
+              _cachedProvinceHeaders = provinces;
+            }
+          }
         }
+        if (provinces != null) {
+          for (final province in provinces) {
+            if ('${province['code']}' == '$provinceCode') {
+              return '$wardName, ${province['name']}';
+            }
+          }
+        }
+        return wardName;
+      } catch (_) {
+        continue;
       }
-      return wardName;
-    } catch (_) {
-      return null;
     }
+    return null;
   }
 
   Future<void> _selectAddress() async {
@@ -249,7 +716,6 @@ class _AddressInputState extends State<AddressInput> {
           ),
         );
     if (selection != null && selection.address.isNotEmpty) {
-      _hasAdministrativeSelection = true;
       widget.controller.text = selection.address;
       widget.onAddressChanged?.call();
       widget.onAddressSelected?.call();
@@ -264,10 +730,7 @@ class _AddressInputState extends State<AddressInput> {
       children: [
         TextFormField(
           controller: widget.controller,
-          onChanged: (_) {
-            _hasAdministrativeSelection = false;
-            widget.onAddressChanged?.call();
-          },
+          onChanged: (_) => widget.onAddressChanged?.call(),
           maxLines: 2,
           validator: widget.validator,
           decoration: InputDecoration(
@@ -284,8 +747,18 @@ class _AddressInputState extends State<AddressInput> {
           children: [
             OutlinedButton.icon(
               onPressed: _selectAddress,
-              icon: const Icon(Icons.account_tree_outlined, size: 18),
-              label: const Text('Chọn Tỉnh/Thành, Phường/Xã'),
+              style: OutlinedButton.styleFrom(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 11,
+                  vertical: 10,
+                ),
+                textStyle: const TextStyle(fontSize: 12.5),
+              ),
+              icon: const Icon(Icons.account_tree_outlined, size: 17),
+              label: const Text(
+                'Chọn Tỉnh/Thành, Phường/Xã',
+                overflow: TextOverflow.ellipsis,
+              ),
             ),
             if (widget.allowCurrentLocation)
               OutlinedButton.icon(

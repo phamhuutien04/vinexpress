@@ -24,7 +24,12 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Chào mừng trở lại'), findsOneWidget);
+      expect(
+        find.text(
+          size.width >= 900 ? 'Đăng nhập tài khoản' : 'Chào mừng trở lại',
+        ),
+        findsOneWidget,
+      );
       expect(find.text('Đăng nhập'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });

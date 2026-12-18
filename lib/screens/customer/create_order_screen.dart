@@ -922,14 +922,18 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
                         ),
                         Row(
                           children: [
-                            Text(
-                              _feeCalculated
-                                  ? _money(_finalShippingFee)
-                                  : 'Chưa tính phí',
-                              style: TextStyle(
-                                fontSize: 18,
-                                fontWeight: FontWeight.w800,
-                                color: jadeText,
+                            Flexible(
+                              child: Text(
+                                _feeCalculated
+                                    ? _money(_finalShippingFee)
+                                    : 'Chưa tính phí',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.w800,
+                                  color: jadeText,
+                                ),
                               ),
                             ),
                             if (_feeCalculated && _voucherDiscount > 0) ...[

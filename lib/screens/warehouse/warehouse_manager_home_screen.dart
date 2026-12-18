@@ -3682,8 +3682,56 @@ class _CreateTripDialogState extends State<_CreateTripDialog> {
     if (value != null) setState(() => _expectedAt = value);
   }
 
+  void _toggleDestination(int id, bool selected, {required bool isRequired}) {
+    if (isRequired) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Đây là kho xe trực thuộc (điểm về cuối) nên không thể bỏ khỏi tuyến.',
+          ),
+        ),
+      );
+      return;
+    }
+    setState(() {
+      if (!selected) {
+        _destinationIds.remove(id);
+        return;
+      }
+      _destinationIds.remove(id);
+      final homeId = _requiredReturnWarehouseId;
+      if (_isReturnAssignment &&
+          homeId != null &&
+          _destinationIds.contains(homeId)) {
+        // Chuyến quay về: các kho ghé thêm chạy trước, kho gốc của xe luôn ở cuối tuyến.
+        final homeIndex = _destinationIds.indexOf(homeId);
+        _destinationIds.insert(homeIndex, id);
+      } else {
+        _destinationIds.add(id);
+      }
+    });
+  }
+
+  List<int> _orderedDestinationIds() {
+    final ids = List<int>.from(_destinationIds);
+    final homeId = _requiredReturnWarehouseId;
+    if (_isReturnAssignment && homeId != null && ids.contains(homeId)) {
+      ids.remove(homeId);
+      ids.add(homeId);
+    }
+    return ids;
+  }
+
+  String _warehouseNameById(int id) {
+    final found = widget.warehouses
+        .where((item) => (item['id'] as num).toInt() == id)
+        .firstOrNull;
+    return '${found?['ten_kho'] ?? 'Kho #$id'}';
+  }
+
   Future<void> _submit() async {
-    if (_vehicleId == null || _destinationIds.isEmpty) {
+    final orderedIds = _orderedDestinationIds();
+    if (_vehicleId == null || orderedIds.isEmpty) {
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(const SnackBar(content: Text('Hãy chọn xe và kho đến')));
@@ -3693,7 +3741,7 @@ class _CreateTripDialogState extends State<_CreateTripDialog> {
     try {
       await widget.service.createTrip(
         originWarehouseId: widget.originWarehouseId,
-        destinationWarehouseIds: List<int>.from(_destinationIds),
+        destinationWarehouseIds: orderedIds,
         vehicleId: _vehicleId!,
         expectedAt: _expectedAt,
       );
@@ -3715,21 +3763,63 @@ class _CreateTripDialogState extends State<_CreateTripDialog> {
   Widget build(BuildContext context) {
     final requiredWarehouse = _requiredReturnWarehouse;
     final colors = Theme.of(context).colorScheme;
-    return AlertDialog(
-      title: Text(
-        _isReturnAssignment ? 'Tạo chuyến quay về' : 'Gán xe tạo chuyến',
-      ),
-      content: ConstrainedBox(
+    final orderedIds = _orderedDestinationIds();
+    final canSubmit =
+        !_saving &&
+        _vehicleId != null &&
+        _selectedVehicle != null &&
+        _isSelectableInCurrentTab(_selectedVehicle!) &&
+        !_loadingReturnWarehouse &&
+        _returnWarehouseError == null &&
+        _selectableVehicles.isNotEmpty &&
+        _destinations.isNotEmpty &&
+        orderedIds.isNotEmpty;
+
+    return Dialog(
+      insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+      child: ConstrainedBox(
         constraints: BoxConstraints(
-          maxWidth: 480,
-          maxHeight: MediaQuery.sizeOf(context).height * 0.72,
+          maxWidth: 500,
+          maxHeight: MediaQuery.sizeOf(context).height * 0.86,
         ),
-        child: SizedBox(
-          width: 480,
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(22, 18, 12, 14),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      _isReturnAssignment
+                          ? 'Tạo chuyến quay về'
+                          : 'Gán xe tạo chuyến',
+                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 19,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Đóng',
+                    onPressed: _saving ? null : () => Navigator.pop(context),
+                    icon: const Icon(Icons.close_rounded),
+                  ),
+                ],
+              ),
+            ),
+            Divider(height: 1, color: colors.outlineVariant),
+            Flexible(
+              child: ClipRect(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(22, 16, 22, 16),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
             // Thanh chuyển 2 nhóm: Xe thuộc kho vs Xe chờ quay về
             Container(
               padding: const EdgeInsets.all(4),
@@ -3821,7 +3911,7 @@ class _CreateTripDialogState extends State<_CreateTripDialog> {
                     ' • Đang ở $currentWh (chưa về kho)',
                   'DANG_CHAY' => ' • Đang chạy chuyến',
                   'CHO_CHANG_VE' =>
-                    ' • Xe kho khác đang đậu tại đây chờ về ($levelLabel • ${item['tai_trong']} kg)',
+                    ' • $levelLabel (${item['tai_trong']} kg) • Chờ quay về',
                   _ => ' • $levelLabel (${item['tai_trong']} kg)',
                 };
                 return DropdownMenuItem<int>(
@@ -3954,15 +4044,16 @@ class _CreateTripDialogState extends State<_CreateTripDialog> {
                                   const Row(
                                     children: [
                                       Icon(
-                                        Icons.push_pin_outlined,
+                                        Icons.flag_outlined,
                                         size: 16,
                                         color: AppColors.primary,
                                       ),
                                       SizedBox(width: 5),
                                       Expanded(
                                         child: Text(
-                                          'Điểm về bắt buộc, luôn đứng số 1 trong tuyến',
+                                          'Điểm về bắt buộc, luôn đứng cuối tuyến (sau các kho ghé thêm)',
                                           style: TextStyle(
+                                            fontSize: 12.5,
                                             color: AppColors.textSecondary,
                                           ),
                                         ),
@@ -3981,7 +4072,9 @@ class _CreateTripDialogState extends State<_CreateTripDialog> {
             InputDecorator(
               decoration: InputDecoration(
                 labelText: _isReturnAssignment && !_isLevel1Return
-                    ? 'Chọn thêm kho cấp 2 xe sẽ ghé'
+                    ? 'Chọn thêm kho cấp 2 ghé trước khi về'
+                    : _isReturnAssignment
+                    ? 'Chọn thêm kho cấp 1 ghé trước khi về'
                     : 'Chọn các kho cấp 1 theo thứ tự xe ghé',
                 prefixIcon: const Icon(Icons.route_outlined),
                 alignLabelWithHint: true,
@@ -3993,7 +4086,7 @@ class _CreateTripDialogState extends State<_CreateTripDialog> {
                       runSpacing: 8,
                       children: _destinations.map((item) {
                         final id = (item['id'] as num).toInt();
-                        final selectedIndex = _destinationIds.indexOf(id);
+                        final selectedIndex = orderedIds.indexOf(id);
                         final selected = selectedIndex >= 0;
                         final required = id == _requiredReturnWarehouseId;
                         return FilterChip(
@@ -4018,23 +4111,11 @@ class _CreateTripDialogState extends State<_CreateTripDialog> {
                           ),
                           onSelected: _saving
                               ? null
-                              : required
-                              ? (
-                                  _,
-                                ) => ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(
-                                    content: Text(
-                                      'Đây là kho xe trực thuộc nên không thể bỏ khỏi tuyến.',
-                                    ),
-                                  ),
-                                )
-                              : (value) => setState(() {
-                                  if (value) {
-                                    _destinationIds.add(id);
-                                  } else {
-                                    _destinationIds.remove(id);
-                                  }
-                                }),
+                              : (value) => _toggleDestination(
+                                  id,
+                                  value,
+                                  isRequired: required,
+                                ),
                           avatar: selected
                               ? CircleAvatar(
                                   backgroundColor: const Color(0xFF00796B),
@@ -4042,27 +4123,55 @@ class _CreateTripDialogState extends State<_CreateTripDialog> {
                                   child: Text(
                                     '${selectedIndex + 1}',
                                     style: const TextStyle(
-                                      fontSize: 12,
+                                      fontSize: 11.5,
                                       fontWeight: FontWeight.w800,
                                     ),
                                   ),
                                 )
                               : const Icon(Icons.warehouse_outlined, size: 18),
                           label: Text(
-                            '${item['ten_kho']}${required ? ' • Kho của xe' : ''}',
+                            '${item['ten_kho']}${required ? ' • Điểm về cuối' : ''}',
                           ),
                         );
                       }).toList(),
                     ),
             ),
-            if (_destinationIds.length > 1)
+            if (orderedIds.isNotEmpty)
               Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    'Xe sẽ ghé lần lượt theo số thứ tự trên từng kho.',
-                    style: Theme.of(context).textTheme.bodySmall,
+                padding: const EdgeInsets.only(top: 10),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 9,
+                  ),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF00796B).withValues(alpha: 0.08),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(
+                      color: const Color(0xFF00796B).withValues(alpha: 0.25),
+                    ),
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Icon(
+                        Icons.alt_route_rounded,
+                        size: 16,
+                        color: Color(0xFF00796B),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Thứ tự tài xế chạy: ${orderedIds.asMap().entries.map((e) => '${e.key + 1}. ${_warehouseNameById(e.value)}').join('  →  ')}',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: Color(0xFF005B4F),
+                            height: 1.35,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
@@ -4083,18 +4192,55 @@ class _CreateTripDialogState extends State<_CreateTripDialog> {
                 ),
               ),
             const SizedBox(height: 12),
-            ListTile(
+            Material(
+              color: colors.surface,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(12),
-                side: BorderSide(color: Theme.of(context).colorScheme.outline),
+                side: BorderSide(color: colors.outline),
               ),
-              leading: const Icon(Icons.event_outlined),
-              title: Text(
-                _expectedAt == null
-                    ? 'Chọn ngày dự kiến (không bắt buộc)'
-                    : 'Dự kiến: ${_expectedAt!.day}/${_expectedAt!.month}/${_expectedAt!.year}',
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: _saving ? null : _pickDate,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 13,
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.event_outlined,
+                        size: 20,
+                        color: colors.onSurfaceVariant,
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          _expectedAt == null
+                              ? 'Chọn ngày dự kiến (không bắt buộc)'
+                              : 'Dự kiến: ${_expectedAt!.day}/${_expectedAt!.month}/${_expectedAt!.year}',
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: _expectedAt == null
+                                ? FontWeight.w500
+                                : FontWeight.w700,
+                            color: colors.onSurface,
+                          ),
+                        ),
+                      ),
+                      if (_expectedAt != null)
+                        IconButton(
+                          tooltip: 'Xóa ngày dự kiến',
+                          visualDensity: VisualDensity.compact,
+                          onPressed: _saving
+                              ? null
+                              : () => setState(() => _expectedAt = null),
+                          icon: const Icon(Icons.close_rounded, size: 18),
+                        ),
+                    ],
+                  ),
+                ),
               ),
-              onTap: _saving ? null : _pickDate,
             ),
             if (_availableVehicles.isEmpty)
               const Padding(
@@ -4103,38 +4249,50 @@ class _CreateTripDialogState extends State<_CreateTripDialog> {
                   'Chưa có xe sẵn sàng tại kho. Hãy tải lại sau khi chuyến đến đã dỡ xong.',
                 ),
               ),
-          ],
+                    ],
+                  ),
+                ),
+              ),
             ),
-          ),
+            Divider(height: 1, color: colors.outlineVariant),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 14),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  TextButton(
+                    onPressed: _saving ? null : () => Navigator.pop(context),
+                    child: const Text('Hủy'),
+                  ),
+                  const SizedBox(width: 10),
+                  FilledButton(
+                    onPressed: canSubmit ? _submit : null,
+                    style: FilledButton.styleFrom(
+                      backgroundColor: const Color(0xFF00796B),
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 20,
+                        vertical: 12,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    child: Text(
+                      _saving
+                          ? 'Đang xử lý...'
+                          : _isReturnAssignment
+                          ? 'Tạo chuyến về'
+                          : 'Tạo chuyến',
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
-      actions: [
-        TextButton(
-          onPressed: _saving ? null : () => Navigator.pop(context),
-          child: const Text('Hủy'),
-        ),
-        FilledButton(
-          onPressed:
-              _saving ||
-                  _vehicleId == null ||
-                  _selectedVehicle == null ||
-                  !_isSelectableInCurrentTab(_selectedVehicle!) ||
-                  _loadingReturnWarehouse ||
-                  _returnWarehouseError != null ||
-                  _selectableVehicles.isEmpty ||
-                  _destinations.isEmpty ||
-                  _destinationIds.isEmpty
-              ? null
-              : _submit,
-          child: Text(
-            _saving
-                ? 'Đang xử lý...'
-                : _isReturnAssignment
-                ? 'Tạo chuyến về'
-                : 'Tạo chuyến',
-          ),
-        ),
-      ],
     );
   }
 }
