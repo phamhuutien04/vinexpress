@@ -735,6 +735,7 @@ class _TripScannerState extends State<_TripScanner> {
     final hasTrips = _trips.isNotEmpty;
     final selectedTrip = _selectedTrip;
     final selectedTripSealed = selectedTrip?['da_niem_phong'] == true;
+    final totalOnTruck = (selectedTrip?['so_kien'] as num?)?.toInt() ?? 0;
     final unloadTotal = (selectedTrip?['so_kien_chang'] as num?)?.toInt() ?? 0;
     final unloadScanned =
         (selectedTrip?['so_kien_da_nhap'] as num?)?.toInt() ?? 0;
@@ -1010,6 +1011,7 @@ class _TripScannerState extends State<_TripScanner> {
                                   _UnloadProgress(
                                     scanned: unloadScanned,
                                     total: unloadTotal,
+                                    totalOnTruck: totalOnTruck,
                                   ),
                                   const SizedBox(height: 10),
                                   SizedBox(
@@ -1078,10 +1080,15 @@ class _TripScannerState extends State<_TripScanner> {
 }
 
 class _UnloadProgress extends StatelessWidget {
-  const _UnloadProgress({required this.scanned, required this.total});
+  const _UnloadProgress({
+    required this.scanned,
+    required this.total,
+    this.totalOnTruck = 0,
+  });
 
   final int scanned;
   final int total;
+  final int totalOnTruck;
 
   @override
   Widget build(BuildContext context) {
@@ -1089,6 +1096,12 @@ class _UnloadProgress extends StatelessWidget {
     final remaining = (total - scanned).clamp(0, total);
     final complete = remaining == 0;
     final progress = total == 0 ? 1.0 : (scanned / total).clamp(0.0, 1.0);
+    final transitCount = (totalOnTruck - total).clamp(0, totalOnTruck);
+    final titleText = total == 0 && totalOnTruck > 0
+        ? 'Không có kiện cần dỡ tại kho này ($transitCount kiện đi tiếp)'
+        : complete
+        ? 'Đã quét đủ $scanned/$total kiện cần dỡ'
+        : 'Đã dỡ $scanned/$total kiện, còn $remaining kiện trên xe';
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
@@ -1116,9 +1129,7 @@ class _UnloadProgress extends StatelessWidget {
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
-                  complete
-                      ? 'Đã quét đủ $scanned/$total kiện'
-                      : 'Đã nhập $scanned/$total kiện, còn $remaining kiện',
+                  titleText,
                   style: TextStyle(
                     color: complete ? AppColors.success : colors.onSurface,
                     fontWeight: FontWeight.w800,
@@ -1127,6 +1138,34 @@ class _UnloadProgress extends StatelessWidget {
               ),
             ],
           ),
+          if (totalOnTruck > 0) ...[
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: _UnloadCountChip(
+                    label: 'Tổng trên xe',
+                    value: '$totalOnTruck',
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: _UnloadCountChip(
+                    label: 'Cần dỡ kho này',
+                    value: '$scanned/$total',
+                    highlight: true,
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: _UnloadCountChip(
+                    label: 'Đi chặng sau',
+                    value: '$transitCount',
+                  ),
+                ),
+              ],
+            ),
+          ],
           const SizedBox(height: 10),
           LinearProgressIndicator(
             value: progress,
@@ -1138,12 +1177,64 @@ class _UnloadProgress extends StatelessWidget {
           if (complete) ...[
             const SizedBox(height: 8),
             Text(
-              'Kiểm tra thùng xe rồi xác nhận để kết thúc công đoạn dỡ hàng.',
+              total == 0 && totalOnTruck > 0
+                  ? 'Kiểm tra lại thùng xe còn nguyên $transitCount kiện đi chặng sau rồi xác nhận.'
+                  : 'Kiểm tra thùng xe rồi xác nhận để kết thúc công đoạn dỡ hàng.',
               style: Theme.of(
                 context,
               ).textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant),
             ),
           ],
+        ],
+      ),
+    );
+  }
+}
+
+class _UnloadCountChip extends StatelessWidget {
+  const _UnloadCountChip({
+    required this.label,
+    required this.value,
+    this.highlight = false,
+  });
+
+  final String label;
+  final String value;
+  final bool highlight;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+      decoration: BoxDecoration(
+        color: highlight
+            ? AppColors.primary.withValues(alpha: 0.1)
+            : colors.surface.withValues(alpha: 0.7),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(
+          color: highlight
+              ? AppColors.primary.withValues(alpha: 0.35)
+              : colors.outlineVariant.withValues(alpha: 0.7),
+        ),
+      ),
+      child: Column(
+        children: [
+          Text(
+            value,
+            style: TextStyle(
+              fontWeight: FontWeight.w800,
+              fontSize: 13.5,
+              color: highlight ? AppColors.primary : colors.onSurface,
+            ),
+          ),
+          const SizedBox(height: 1),
+          Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 10.5, color: colors.onSurfaceVariant),
+          ),
         ],
       ),
     );
