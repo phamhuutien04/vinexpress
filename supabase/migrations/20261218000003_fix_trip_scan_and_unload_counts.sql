@@ -280,4 +280,181 @@ WHERE ct.trang_thai = 'DA_DO_HANG'
 ON CONFLICT (chuyen_xe_chang_id, don_hang_id) DO NOTHING;
 
 GRANT EXECUTE ON FUNCTION public.nhan_vien_kho_quet_kien_chuyen(BIGINT, TEXT, TEXT) TO authenticated;
+
+-- Cập nhật hàm tra cứu chuyến theo xe: so_kien chỉ đếm các kiện ĐANG NẰM TRÊN XE (DA_XEP_HANG),
+-- không cộng các kiện đã dỡ xuống các kho trước đó (DA_DO_HANG).
+CREATE OR REPLACE FUNCTION public.nhan_vien_kho_tim_chuyen_theo_xe(
+  p_tu_khoa TEXT
+) RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+STABLE
+SET search_path = public
+AS $$
+DECLARE
+  v_kho_id BIGINT;
+  v_xe public.xe%ROWTYPE;
+  v_tu_khoa TEXT := BTRIM(COALESCE(p_tu_khoa, ''));
+  v_bien_so_chuan TEXT;
+  v_chuyen_xe JSONB;
+BEGIN
+  SELECT nv.kho_hang_id INTO v_kho_id
+  FROM public.nhan_vien nv
+  WHERE nv.auth_user_id = auth.uid()
+    AND nv.vai_tro = 'NHAN_VIEN_KHO'
+    AND nv.trang_thai_duyet = 'DA_DUYET'
+    AND nv.trang_thai = 'HOAT_DONG';
+  IF v_kho_id IS NULL THEN
+    RAISE EXCEPTION 'Nhân viên chưa được gán kho';
+  END IF;
+  IF v_tu_khoa = '' THEN
+    RAISE EXCEPTION 'Hãy nhập ID xe hoặc biển số xe';
+  END IF;
+
+  v_bien_so_chuan := regexp_replace(UPPER(v_tu_khoa), '[^A-Z0-9]', '', 'g');
+  SELECT x.* INTO v_xe
+  FROM public.xe x
+  LEFT JOIN public.nhan_vien tx ON tx.id = x.tai_xe_id
+  WHERE (
+      (v_tu_khoa ~ '^[0-9]+$' AND x.id::TEXT = v_tu_khoa)
+      OR regexp_replace(UPPER(x.bien_so_xe), '[^A-Z0-9]', '', 'g') = v_bien_so_chuan
+    )
+    AND (
+      tx.kho_hang_id = v_kho_id
+      OR EXISTS (
+        SELECT 1 FROM public.chuyen_xe cx
+        JOIN public.chuyen_xe_chang c ON c.chuyen_xe_id = cx.id
+        WHERE cx.xe_id = x.id
+          AND cx.trang_thai NOT IN ('DA_HOAN_THANH', 'DA_HUY')
+          AND (c.kho_di_id = v_kho_id OR c.kho_den_id = v_kho_id)
+      )
+    )
+  ORDER BY CASE WHEN x.id::TEXT = v_tu_khoa THEN 0 ELSE 1 END
+  LIMIT 1;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Không tìm thấy xe trong phạm vi kho với ID hoặc biển số đã nhập';
+  END IF;
+
+  SELECT COALESCE(jsonb_agg(to_jsonb(q) - 'ngay_tao' ORDER BY q.ngay_tao DESC), '[]'::JSONB)
+  INTO v_chuyen_xe
+  FROM (
+    SELECT cx.id, cx.ma_chuyen::VARCHAR, cx.trang_thai::VARCHAR,
+      x.bien_so_xe::VARCHAR, tx.ho_ten::VARCHAR AS ten_tai_xe,
+      c.id AS chang_id, c.thu_tu_chuyen, c.kho_di_id,
+      kd.ten_kho::VARCHAR AS ten_kho_di, c.kho_den_id,
+      kn.ten_kho::VARCHAR AS ten_kho_den,
+      CASE WHEN c.kho_di_id = v_kho_id THEN 'XEP_LEN_XE' ELSE 'NHAP_KHO' END AS thao_tac,
+      EXISTS (
+        SELECT 1 FROM public.niem_phong_xe np
+        WHERE np.chuyen_xe_id = cx.id AND np.trang_thai = 'DA_NIEM_PHONG'
+      ) AS da_niem_phong,
+      (SELECT np.ma_niem_phong FROM public.niem_phong_xe np
+        WHERE np.chuyen_xe_id = cx.id AND np.trang_thai = 'DA_NIEM_PHONG'
+        ORDER BY np.thoi_gian_niem_phong DESC LIMIT 1) AS ma_niem_phong,
+      -- Chỉ đếm số kiện đang thực sự nằm trên xe (gồm đã xếp & đang vận chuyển, loại trừ kiện đã dỡ)
+      (SELECT COUNT(*) FROM public.chi_tiet_chuyen_xe ct
+        WHERE ct.chuyen_xe_id = cx.id
+          AND COALESCE(ct.trang_thai, '') <> 'DA_DO_HANG'
+          AND COALESCE(ct.da_quet_nhap_kho, FALSE) = FALSE)::BIGINT AS so_kien,
+      (SELECT COUNT(*) FROM public.chi_tiet_chuyen_xe ct
+        WHERE ct.chuyen_xe_chang_id = c.id)::BIGINT AS so_kien_chang,
+      (SELECT COUNT(*) FROM public.quet_nhap_kho_chang qn
+        WHERE qn.chuyen_xe_chang_id = c.id)::BIGINT AS so_kien_da_nhap,
+      NOT EXISTS (
+        SELECT 1 FROM public.chi_tiet_chuyen_xe ct
+        WHERE ct.chuyen_xe_chang_id = c.id
+          AND NOT EXISTS (
+            SELECT 1 FROM public.quet_nhap_kho_chang qn
+            WHERE qn.chuyen_xe_chang_id = c.id
+              AND qn.don_hang_id = ct.don_hang_id
+          )
+      ) AS da_do_xong,
+      cx.ngay_tao
+    FROM public.chuyen_xe cx
+    JOIN public.xe x ON x.id = cx.xe_id
+    LEFT JOIN public.nhan_vien tx ON tx.id = x.tai_xe_id
+    JOIN LATERAL (
+      SELECT c0.*
+      FROM public.chuyen_xe_chang c0
+      LEFT JOIN LATERAL (
+        SELECT 1 AS tim_thay
+        FROM public.niem_phong_xe np0
+        WHERE np0.chuyen_xe_id = cx.id
+          AND np0.kho_niem_phong_id = c0.kho_di_id
+          AND np0.trang_thai = 'DA_NIEM_PHONG'
+        LIMIT 1
+      ) niem_phong_chang ON TRUE
+      LEFT JOIN LATERAL (
+        SELECT 1 AS tim_thay
+        FROM public.chi_tiet_chuyen_xe ct0
+        WHERE ct0.chuyen_xe_id = cx.id
+          AND ct0.chuyen_xe_chang_id = c0.id
+          AND NOT EXISTS (
+            SELECT 1 FROM public.quet_nhap_kho_chang qn0
+            WHERE qn0.chuyen_xe_chang_id = c0.id
+              AND qn0.don_hang_id = ct0.don_hang_id
+          )
+        LIMIT 1
+      ) kien_chua_do ON TRUE
+      WHERE c0.chuyen_xe_id = cx.id
+        AND (
+          (
+            c0.kho_den_id = v_kho_id
+            AND c0.trang_thai IN ('DANG_DI', 'DA_DEN')
+            AND (
+              c0.trang_thai = 'DANG_DI'
+              OR cx.trang_thai = 'DA_DEN'
+              OR niem_phong_chang.tim_thay IS NOT NULL
+              OR kien_chua_do.tim_thay IS NOT NULL
+            )
+          )
+          OR (
+            c0.kho_di_id = v_kho_id
+            AND c0.trang_thai = 'CHO_KHOI_HANH'
+            AND cx.trang_thai IN ('CHO_KHOI_HANH', 'DANG_XEP_HANG')
+            AND NOT EXISTS (
+              SELECT 1 FROM public.chuyen_xe_chang truoc
+              WHERE truoc.chuyen_xe_id = cx.id
+                AND truoc.thu_tu_chuyen < c0.thu_tu_chuyen
+                AND truoc.trang_thai <> 'DA_DEN'
+            )
+            AND NOT EXISTS (
+              SELECT 1
+              FROM public.chuyen_xe_chang truoc
+              JOIN public.chi_tiet_chuyen_xe ct_truoc
+                ON ct_truoc.chuyen_xe_id = truoc.chuyen_xe_id
+               AND ct_truoc.chuyen_xe_chang_id = truoc.id
+              WHERE truoc.chuyen_xe_id = c0.chuyen_xe_id
+                AND truoc.thu_tu_chuyen < c0.thu_tu_chuyen
+                AND NOT EXISTS (
+                  SELECT 1 FROM public.quet_nhap_kho_chang qn_truoc
+                  WHERE qn_truoc.chuyen_xe_chang_id = truoc.id
+                    AND qn_truoc.don_hang_id = ct_truoc.don_hang_id
+                )
+            )
+          )
+        )
+      ORDER BY CASE WHEN c0.kho_den_id = v_kho_id THEN 0 ELSE 1 END,
+        c0.thu_tu_chuyen
+      LIMIT 1
+    ) c ON TRUE
+    JOIN public.kho_hang kd ON kd.id = c.kho_di_id
+    JOIN public.kho_hang kn ON kn.id = c.kho_den_id
+    WHERE cx.xe_id = v_xe.id
+      AND cx.trang_thai NOT IN ('DA_HOAN_THANH', 'DA_HUY')
+  ) q;
+
+  RETURN jsonb_build_object(
+    'xe', jsonb_build_object(
+      'id', v_xe.id,
+      'bien_so_xe', v_xe.bien_so_xe,
+      'trang_thai', v_xe.trang_thai,
+      'ten_tai_xe', (SELECT nv.ho_ten FROM public.nhan_vien nv WHERE nv.id = v_xe.tai_xe_id)
+    ),
+    'chuyen_xe', v_chuyen_xe
+  );
+END;
+$$;
+
+GRANT EXECUTE ON FUNCTION public.nhan_vien_kho_tim_chuyen_theo_xe(TEXT) TO authenticated;
 NOTIFY pgrst, 'reload schema';

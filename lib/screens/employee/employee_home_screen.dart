@@ -204,21 +204,20 @@ class _EmployeeHomeScreenState extends State<EmployeeHomeScreen> {
   }
 
   Future<void> _quickScanReceive() async {
-    int scanned = 0;
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
         builder: (_) => _WarehouseQrScanner(
-          title: 'Quét nhập kho liên tục',
+          title: 'Quét nhập kho',
           onScanCode: (code) async {
             await _service.receiveParcel(code);
-            scanned++;
-            return 'Đã nhập kiện vào kho';
+            // Cập nhật dữ liệu nền ngay lập tức sau mỗi mã quét thành công
+            _load();
+            return 'Đã lưu nhập kho';
           },
         ),
       ),
     );
-    if (!mounted || scanned == 0) return;
-    await _load();
+    if (mounted) await _load();
   }
 
   Future<void> _quickManualReceive() async {
@@ -388,21 +387,19 @@ class _TripScannerState extends State<_TripScanner> {
   }
 
   Future<void> _receiveAtWarehouse() async {
-    int scanned = 0;
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
         builder: (_) => _WarehouseQrScanner(
-          title: 'Quét nhập kho liên tục',
+          title: 'Quét nhập kho',
           onScanCode: (code) async {
             await widget.service.receiveParcel(code);
-            scanned++;
-            return 'Đã nhập kiện vào kho';
+            widget.onChanged();
+            return 'Đã lưu nhập kho';
           },
         ),
       ),
     );
-    if (!mounted || scanned == 0) return;
-    await widget.onChanged();
+    if (mounted) await widget.onChanged();
   }
 
   Future<void> _receiveAtWarehouseManual() async {
@@ -480,7 +477,6 @@ class _TripScannerState extends State<_TripScanner> {
     final trip = _selectedTrip;
     final tripId = _tripId!;
     final action = _action;
-    int scanned = 0;
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
         builder: (_) => _WarehouseQrScanner(
@@ -497,15 +493,17 @@ class _TripScannerState extends State<_TripScanner> {
               tripCode: trip?['ma_chuyen']?.toString(),
               plate: trip?['bien_so_xe']?.toString(),
             );
-            scanned++;
+            // Đồng bộ ngay dữ liệu chuyến & lịch sử sau mỗi kiện vừa quét
+            _findVehicle(notifyWhenEmpty: false);
+            widget.onActivityLogged();
             return result == 'DA_XEP_HANG'
-                ? 'Đã xếp kiện lên xe'
-                : 'Đã nhập kiện vào kho';
+                ? 'Đã lưu xếp lên xe'
+                : 'Đã lưu dỡ nhập kho';
           },
         ),
       ),
     );
-    if (!mounted || scanned == 0) return;
+    if (!mounted) return;
     await _findVehicle(notifyWhenEmpty: false);
     await widget.onActivityLogged();
   }
@@ -1904,7 +1902,7 @@ class _WarehouseQrScannerState extends State<_WarehouseQrScanner>
                             const SizedBox(height: 1),
                             Text(
                               _isContinuous
-                                  ? 'Quét liên tục • Đã quét $_successCount kiện'
+                                  ? 'Lưu ngay • Đã quét $_successCount kiện'
                                   : 'Hỗ trợ QR vận đơn & mã vạch',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,

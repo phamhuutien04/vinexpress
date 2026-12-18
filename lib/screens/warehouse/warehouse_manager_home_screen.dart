@@ -3520,33 +3520,39 @@ class _CreateTripDialog extends StatefulWidget {
 
 class _CreateTripDialogState extends State<_CreateTripDialog> {
   int? _vehicleId;
+  bool _returnTab = false;
   final List<int> _destinationIds = [];
   int? _requiredReturnWarehouseId;
   DateTime? _expectedAt;
   bool _saving = false;
   bool _loadingReturnWarehouse = false;
   String? _returnWarehouseError;
-  List<Map<String, dynamic>> get _availableVehicles => widget.vehicles
-      .where(
-        (item) =>
-            item['trang_thai'] == 'SAN_SANG' ||
-            item['trang_thai'] == 'CHO_CHANG_VE',
-      )
+
+  List<Map<String, dynamic>> get _homeVehicles => widget.vehicles
+      .where((item) => item['trang_thai'] == 'SAN_SANG')
       .toList();
+  List<Map<String, dynamic>> get _returnVehicles => widget.vehicles
+      .where((item) => item['trang_thai'] == 'CHO_CHANG_VE')
+      .toList();
+  List<Map<String, dynamic>> get _availableVehicles =>
+      _returnTab ? _returnVehicles : _homeVehicles;
   Map<String, dynamic>? get _selectedVehicle => _availableVehicles
       .where((item) => (item['id'] as num).toInt() == _vehicleId)
       .firstOrNull;
   bool get _isReturnAssignment =>
-      _selectedVehicle?['trang_thai'] == 'CHO_CHANG_VE';
-  Map<String, dynamic>? get _requiredReturnWarehouse => _destinations
+      _returnTab || _selectedVehicle?['trang_thai'] == 'CHO_CHANG_VE';
+  Map<String, dynamic>? get _requiredReturnWarehouse => widget.warehouses
       .where(
         (item) => (item['id'] as num).toInt() == _requiredReturnWarehouseId,
       )
       .firstOrNull;
+  bool get _isLevel1Return =>
+      _isReturnAssignment &&
+      (_requiredReturnWarehouse?['cap_kho'] as num?)?.toInt() == 1;
   List<Map<String, dynamic>> get _destinations {
     return widget.warehouses
         .where(
-          (item) => _isReturnAssignment
+          (item) => _isReturnAssignment && !_isLevel1Return
               ? (item['cap_kho'] as num?)?.toInt() == 2 &&
                     (item['kho_trung_tam_id'] as num?)?.toInt() ==
                         widget.originWarehouseId
@@ -3555,9 +3561,25 @@ class _CreateTripDialogState extends State<_CreateTripDialog> {
         .toList();
   }
 
+  void _switchTab(bool returnTab) {
+    if (_returnTab == returnTab || _saving) return;
+    setState(() {
+      _returnTab = returnTab;
+      _vehicleId = null;
+      _destinationIds.clear();
+      _requiredReturnWarehouseId = null;
+      _loadingReturnWarehouse = false;
+      _returnWarehouseError = null;
+    });
+    if (_availableVehicles.length == 1) {
+      _selectVehicle((_availableVehicles.first['id'] as num).toInt());
+    }
+  }
+
   @override
   void initState() {
     super.initState();
+    _returnTab = _homeVehicles.isEmpty && _returnVehicles.isNotEmpty;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (_availableVehicles.length == 1) {
         _selectVehicle((_availableVehicles.first['id'] as num).toInt());
@@ -3596,12 +3618,18 @@ class _CreateTripDialogState extends State<_CreateTripDialog> {
         return;
       }
       final returnWarehouseId = warehouseId;
-      if (!_destinations.any(
-        (item) => (item['id'] as num).toInt() == returnWarehouseId,
-      )) {
+      final matchedWarehouse = widget.warehouses
+          .where((item) => (item['id'] as num).toInt() == returnWarehouseId)
+          .firstOrNull;
+      final isValidTarget = matchedWarehouse != null &&
+          ((matchedWarehouse['cap_kho'] as num?)?.toInt() == 1 ||
+              ((matchedWarehouse['cap_kho'] as num?)?.toInt() == 2 &&
+                  (matchedWarehouse['kho_trung_tam_id'] as num?)?.toInt() ==
+                      widget.originWarehouseId));
+      if (!isValidTarget) {
         setState(() {
           _returnWarehouseError =
-              'Kho của xe không thuộc danh sách kho cấp 2 được phép.';
+              'Kho gốc của xe không thuộc danh sách kho điểm đến hợp lệ.';
         });
         return;
       }
@@ -3683,20 +3711,92 @@ class _CreateTripDialogState extends State<_CreateTripDialog> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
+            // Thanh chuyển 2 nhóm: Xe thuộc kho vs Xe chờ quay về
+            Container(
+              padding: const EdgeInsets.all(4),
+              decoration: BoxDecoration(
+                color: colors.surfaceContainerHighest.withValues(alpha: 0.6),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: colors.outlineVariant),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: InkWell(
+                      onTap: () => _switchTab(false),
+                      borderRadius: BorderRadius.circular(9),
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 160),
+                        padding: const EdgeInsets.symmetric(vertical: 9),
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: !_returnTab
+                              ? const Color(0xFF00796B)
+                              : Colors.transparent,
+                          borderRadius: BorderRadius.circular(9),
+                        ),
+                        child: Text(
+                          'Xe thuộc kho (${_homeVehicles.length})',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w800,
+                            color: !_returnTab
+                                ? Colors.white
+                                : colors.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    child: InkWell(
+                      onTap: () => _switchTab(true),
+                      borderRadius: BorderRadius.circular(9),
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 160),
+                        padding: const EdgeInsets.symmetric(vertical: 9),
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: _returnTab
+                              ? const Color(0xFF00796B)
+                              : Colors.transparent,
+                          borderRadius: BorderRadius.circular(9),
+                        ),
+                        child: Text(
+                          'Xe quay về (${_returnVehicles.length})',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w800,
+                            color: _returnTab
+                                ? Colors.white
+                                : colors.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
             DropdownButtonFormField<int>(
+              key: ValueKey('veh_${_returnTab}_$_vehicleId'),
               initialValue: _vehicleId,
               isExpanded: true,
-              decoration: const InputDecoration(
-                labelText: 'Xe đang có tại kho',
-                prefixIcon: Icon(Icons.local_shipping_outlined),
+              decoration: InputDecoration(
+                labelText: _returnTab
+                    ? 'Chọn xe chờ quay về'
+                    : 'Chọn xe thuộc kho',
+                prefixIcon: const Icon(Icons.local_shipping_outlined),
               ),
               items: _availableVehicles
                   .map(
                     (item) => DropdownMenuItem(
                       value: (item['id'] as num).toInt(),
                       child: Text(
-                        '${item['bien_so_xe']} • ${item['ten_tai_xe']}'
-                        '${item['trang_thai'] == 'CHO_CHANG_VE' ? ' • Xe cấp 2 quay về' : ' • Xe thuộc kho • ${item['tai_trong']} kg'}',
+                        '${item['bien_so_xe']} • ${item['ten_tai_xe']} • '
+                        '${((item['tai_trong'] as num?)?.toDouble() ?? 0) >= 5000 ? 'Cấp 1' : 'Cấp 2'} (${item['tai_trong']} kg)',
+                        overflow: TextOverflow.ellipsis,
                       ),
                     ),
                   )
@@ -3810,7 +3910,7 @@ class _CreateTripDialogState extends State<_CreateTripDialog> {
             ],
             InputDecorator(
               decoration: InputDecoration(
-                labelText: _isReturnAssignment
+                labelText: _isReturnAssignment && !_isLevel1Return
                     ? 'Chọn thêm kho cấp 2 xe sẽ ghé'
                     : 'Chọn các kho cấp 1 theo thứ tự xe ghé',
                 prefixIcon: const Icon(Icons.route_outlined),
