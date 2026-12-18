@@ -3672,11 +3672,17 @@ class _CreateTripDialogState extends State<_CreateTripDialog> {
       title: Text(
         _isReturnAssignment ? 'Tạo chuyến quay về' : 'Gán xe tạo chuyến',
       ),
-      content: SizedBox(
-        width: 480,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
+      content: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: 480,
+          maxHeight: MediaQuery.sizeOf(context).height * 0.72,
+        ),
+        child: SizedBox(
+          width: 480,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
             DropdownButtonFormField<int>(
               initialValue: _vehicleId,
               isExpanded: true,
@@ -3822,16 +3828,24 @@ class _CreateTripDialogState extends State<_CreateTripDialog> {
                         final required = id == _requiredReturnWarehouseId;
                         return FilterChip(
                           selected: selected,
-                          selectedColor: AppColors.primary.withValues(
-                            alpha: 0.16,
-                          ),
-                          checkmarkColor: AppColors.primary,
-                          side: required
+                          showCheckmark: false,
+                          selectedColor: const Color(
+                            0xFF00796B,
+                          ).withValues(alpha: 0.14),
+                          side: selected || required
                               ? const BorderSide(
-                                  color: AppColors.primary,
-                                  width: 1.5,
+                                  color: Color(0xFF00796B),
+                                  width: 1.4,
                                 )
-                              : null,
+                              : BorderSide(color: colors.outlineVariant),
+                          labelStyle: TextStyle(
+                            color: selected
+                                ? const Color(0xFF005B4F)
+                                : colors.onSurface,
+                            fontWeight: selected
+                                ? FontWeight.w700
+                                : FontWeight.w500,
+                          ),
                           onSelected: _saving
                               ? null
                               : required
@@ -3853,13 +3867,15 @@ class _CreateTripDialogState extends State<_CreateTripDialog> {
                                 }),
                           avatar: selected
                               ? CircleAvatar(
-                                  backgroundColor: required
-                                      ? AppColors.primary
-                                      : colors.surfaceContainerHighest,
-                                  foregroundColor: required
-                                      ? AppColors.white
-                                      : colors.onSurface,
-                                  child: Text('${selectedIndex + 1}'),
+                                  backgroundColor: const Color(0xFF00796B),
+                                  foregroundColor: Colors.white,
+                                  child: Text(
+                                    '${selectedIndex + 1}',
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
                                 )
                               : const Icon(Icons.warehouse_outlined, size: 18),
                           label: Text(
@@ -3918,6 +3934,8 @@ class _CreateTripDialogState extends State<_CreateTripDialog> {
                 ),
               ),
           ],
+            ),
+          ),
         ),
       ),
       actions: [

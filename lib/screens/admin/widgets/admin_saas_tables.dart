@@ -438,10 +438,7 @@ class _AdminEmployeesTableState extends State<AdminEmployeesTable> {
                                               const Color(0xFF059669),
                                             ));
                                 final rowRole = '${item['vai_tro'] ?? ''}';
-                                final isAdminRow =
-                                    rowRole == 'ADMIN' ||
-                                    rowRole == 'NHAN_VIEN_LAY_HANG' ||
-                                    rowRole == 'NHAN_VIEN_GIAO_HANG';
+                                final hasViolations = rowRole == 'SHIPPER';
                                 final violationPoints =
                                     (item['diem_vi_pham'] as num?)?.toInt() ??
                                     0;
@@ -505,7 +502,7 @@ class _AdminEmployeesTableState extends State<AdminEmployeesTable> {
                                       ),
                                     ),
                                     DataCell(
-                                      isAdminRow
+                                      !hasViolations
                                           ? Text(
                                               '---',
                                               style: TextStyle(
@@ -649,28 +646,38 @@ class _AdminEmployeesTableState extends State<AdminEmployeesTable> {
                                           : Row(
                                               mainAxisSize: MainAxisSize.min,
                                               children: [
-                                                if (!isAdminRow)
-                                                  Tooltip(
-                                                    message:
-                                                        'Xem / ghi điểm vi phạm',
-                                                    child: IconButton(
-                                                      onPressed: () =>
-                                                          widget.onAction(
-                                                            item,
-                                                            'violations',
+                                                SizedBox(
+                                                  width: 36,
+                                                  height: 36,
+                                                  child: !hasViolations
+                                                      ? null
+                                                      : Tooltip(
+                                                          message:
+                                                              'Xem / ghi điểm vi phạm',
+                                                          child: IconButton(
+                                                            padding:
+                                                                EdgeInsets.zero,
+                                                            onPressed: () =>
+                                                                widget.onAction(
+                                                                  item,
+                                                                  'violations',
+                                                                ),
+                                                            icon: Icon(
+                                                              Icons
+                                                                  .gavel_rounded,
+                                                              size: 19,
+                                                              color:
+                                                                  violationPoints >=
+                                                                      7
+                                                                  ? AppColors
+                                                                        .error
+                                                                  : AppColors
+                                                                        .primary,
+                                                            ),
                                                           ),
-                                                      icon: Icon(
-                                                        Icons.gavel_rounded,
-                                                        size: 19,
-                                                        color:
-                                                            violationPoints >= 7
-                                                            ? AppColors.error
-                                                            : AppColors.primary,
-                                                      ),
-                                                      visualDensity:
-                                                          VisualDensity.compact,
-                                                    ),
-                                                  ),
+                                                        ),
+                                                ),
+                                                const SizedBox(width: 4),
                                                 Tooltip(
                                                   message: locked
                                                       ? 'Bật để mở khóa tài khoản'

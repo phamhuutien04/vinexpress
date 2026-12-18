@@ -96,12 +96,12 @@ BEGIN
   UPDATE public.nhan_vien
   SET diem_vi_pham = v_tong,
       trang_thai = CASE
-        WHEN v_tong >= 10 AND vai_tro <> 'ADMIN' AND trang_thai = 'HOAT_DONG'
+        WHEN v_tong >= 10 AND vai_tro = 'SHIPPER' AND trang_thai = 'HOAT_DONG'
           THEN 'TAM_KHOA'
         ELSE trang_thai
       END,
       san_sang_nhan_don = CASE
-        WHEN v_tong >= 10 AND vai_tro <> 'ADMIN' THEN FALSE
+        WHEN v_tong >= 10 AND vai_tro = 'SHIPPER' THEN FALSE
         ELSE san_sang_nhan_don
       END,
       ngay_cap_nhat = NOW()
@@ -173,6 +173,14 @@ DECLARE
   v_ly_do TEXT;
 BEGIN
   IF NEW.nhan_vien_id IS NULL THEN
+    RETURN NEW;
+  END IF;
+
+  -- Chỉ áp dụng điểm vi phạm cho Shipper giao chặng ngắn
+  IF NOT EXISTS (
+    SELECT 1 FROM public.nhan_vien nv
+    WHERE nv.id = NEW.nhan_vien_id AND nv.vai_tro = 'SHIPPER'
+  ) THEN
     RETURN NEW;
   END IF;
 
@@ -526,8 +534,8 @@ BEGIN
   IF v_target_role IS NULL THEN
     RAISE EXCEPTION 'Không tìm thấy nhân viên';
   END IF;
-  IF v_target_role = 'ADMIN' THEN
-    RAISE EXCEPTION 'Không thể ghi nhận vi phạm cho tài khoản ADMIN';
+  IF v_target_role <> 'SHIPPER' THEN
+    RAISE EXCEPTION 'Chỉ áp dụng điểm vi phạm cho Shipper giao chặng ngắn';
   END IF;
   IF p_so_diem IS NULL OR p_so_diem < 1 OR p_so_diem > 10 THEN
     RAISE EXCEPTION 'Số điểm vi phạm phải từ 1 đến 10';

@@ -27,15 +27,12 @@ class AdminService {
   Future<List<Map<String, dynamic>>> getEmployees() async {
     final list = await _list('admin_danh_sach_nhan_vien');
     try {
-      final rows = await _client
-          .from('nhan_vien')
-          .select('id, diem_vi_pham');
+      final violations = await getViolations();
       final byId = <int, int>{};
-      for (final row in (rows as List)) {
-        final m = Map<String, dynamic>.from(row as Map);
-        final id = (m['id'] as num?)?.toInt();
-        if (id != null) {
-          byId[id] = (m['diem_vi_pham'] as num?)?.toInt() ?? 0;
+      for (final row in violations) {
+        final id = (row['nhan_vien_id'] as num?)?.toInt();
+        if (id != null && !byId.containsKey(id)) {
+          byId[id] = (row['diem_hien_tai'] as num?)?.toInt() ?? 0;
         }
       }
       for (final emp in list) {

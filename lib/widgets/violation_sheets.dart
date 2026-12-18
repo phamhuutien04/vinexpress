@@ -768,12 +768,7 @@ class _AdminViolationsViewState extends State<AdminViolationsView> {
 
   Future<void> _pickEmployeeToRecord() async {
     final candidates = widget.employees
-        .where(
-          (e) =>
-              e['vai_tro'] != 'ADMIN' &&
-              e['vai_tro'] != 'NHAN_VIEN_LAY_HANG' &&
-              e['vai_tro'] != 'NHAN_VIEN_GIAO_HANG',
-        )
+        .where((e) => e['vai_tro'] == 'SHIPPER')
         .toList();
     if (candidates.isEmpty) return;
 
@@ -862,12 +857,7 @@ class _AdminViolationsViewState extends State<AdminViolationsView> {
     final muted = isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
 
     final nonAdmins = widget.employees
-        .where(
-          (e) =>
-              e['vai_tro'] != 'ADMIN' &&
-              e['vai_tro'] != 'NHAN_VIEN_LAY_HANG' &&
-              e['vai_tro'] != 'NHAN_VIEN_GIAO_HANG',
-        )
+        .where((e) => e['vai_tro'] == 'SHIPPER')
         .toList();
     final withViolations = nonAdmins
         .where((e) => ((e['diem_vi_pham'] as num?)?.toInt() ?? 0) > 0)

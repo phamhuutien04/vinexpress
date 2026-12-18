@@ -3070,7 +3070,7 @@ class _EmployeeListState extends State<_EmployeeList> {
                                     value: 'reject',
                                     child: Text('Từ chối'),
                                   ),
-                                if (item['vai_tro'] != 'ADMIN')
+                                if (item['vai_tro'] == 'SHIPPER')
                                   const PopupMenuItem(
                                     value: 'violations',
                                     child: Text('Điểm vi phạm'),
@@ -5773,11 +5773,7 @@ class _CreateEmployeeDialogState extends State<_CreateEmployeeDialog> {
   bool get _isAreaEmployee =>
       _role == 'NHAN_VIEN_LAY_HANG' || _role == 'NHAN_VIEN_GIAO_HANG';
 
-  List<Map<String, dynamic>> get _eligibleWarehouses => _isAreaEmployee
-      ? widget.warehouses
-            .where((item) => (item['cap_kho'] as num?)?.toInt() == 2)
-            .toList()
-      : widget.warehouses;
+  List<Map<String, dynamic>> get _eligibleWarehouses => widget.warehouses;
 
   void _syncWarehouseRegion() {
     if (_warehouseId == null) {
@@ -5894,7 +5890,7 @@ class _CreateEmployeeDialogState extends State<_CreateEmployeeDialog> {
                   isExpanded: true,
                   decoration: InputDecoration(
                     labelText: _isAreaEmployee
-                        ? 'Kho cấp 2 phụ trách'
+                        ? 'Kho phụ trách (Cấp 1 / Cấp 2)'
                         : 'Kho làm việc',
                     prefixIcon: const Icon(Icons.warehouse_outlined),
                   ),
@@ -5902,7 +5898,7 @@ class _CreateEmployeeDialogState extends State<_CreateEmployeeDialog> {
                     return DropdownMenuItem(
                       value: (warehouse['id'] as num).toInt(),
                       child: Text(
-                        '${warehouse['ten_kho']} (${warehouse['ma_kho']})',
+                        '${warehouse['ten_kho']} (${warehouse['ma_kho']} • Cấp ${warehouse['cap_kho'] ?? 1})',
                         overflow: TextOverflow.ellipsis,
                       ),
                     );

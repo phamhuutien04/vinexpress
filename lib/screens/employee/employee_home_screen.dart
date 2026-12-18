@@ -204,11 +204,21 @@ class _EmployeeHomeScreenState extends State<EmployeeHomeScreen> {
   }
 
   Future<void> _quickScanReceive() async {
-    final code = await Navigator.of(context).push<String>(
-      MaterialPageRoute(builder: (_) => const _WarehouseQrScanner()),
+    int scanned = 0;
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => _WarehouseQrScanner(
+          title: 'Quét nhập kho liên tục',
+          onScanCode: (code) async {
+            await _service.receiveParcel(code);
+            scanned++;
+            return 'Đã nhập kiện vào kho';
+          },
+        ),
+      ),
     );
-    if (code == null || !mounted) return;
-    await _submitQuickReceive(code);
+    if (!mounted || scanned == 0) return;
+    await _load();
   }
 
   Future<void> _quickManualReceive() async {
@@ -378,11 +388,21 @@ class _TripScannerState extends State<_TripScanner> {
   }
 
   Future<void> _receiveAtWarehouse() async {
-    final code = await Navigator.of(context).push<String>(
-      MaterialPageRoute(builder: (_) => const _WarehouseQrScanner()),
+    int scanned = 0;
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => _WarehouseQrScanner(
+          title: 'Quét nhập kho liên tục',
+          onScanCode: (code) async {
+            await widget.service.receiveParcel(code);
+            scanned++;
+            return 'Đã nhập kiện vào kho';
+          },
+        ),
+      ),
     );
-    if (code == null || !mounted) return;
-    await _submitReceiveParcel(code);
+    if (!mounted || scanned == 0) return;
+    await widget.onChanged();
   }
 
   Future<void> _receiveAtWarehouseManual() async {
@@ -457,11 +477,37 @@ class _TripScannerState extends State<_TripScanner> {
 
   Future<void> _scan() async {
     if (!_canScanSelectedTrip()) return;
-    final code = await Navigator.of(context).push<String>(
-      MaterialPageRoute(builder: (_) => const _WarehouseQrScanner()),
+    final trip = _selectedTrip;
+    final tripId = _tripId!;
+    final action = _action;
+    int scanned = 0;
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => _WarehouseQrScanner(
+          title: action == 'XEP_LEN_XE'
+              ? 'Quét xếp kiện lên xe'
+              : 'Quét dỡ kiện nhập kho',
+          onScanCode: (code) async {
+            final result = await widget.service.scanParcel(
+              tripId: tripId,
+              code: code,
+              action: action,
+              staffId: widget.staffId,
+              warehouseId: widget.warehouseId,
+              tripCode: trip?['ma_chuyen']?.toString(),
+              plate: trip?['bien_so_xe']?.toString(),
+            );
+            scanned++;
+            return result == 'DA_XEP_HANG'
+                ? 'Đã xếp kiện lên xe'
+                : 'Đã nhập kiện vào kho';
+          },
+        ),
+      ),
     );
-    if (code == null || !mounted) return;
-    await _submitTripParcel(code);
+    if (!mounted || scanned == 0) return;
+    await _findVehicle(notifyWhenEmpty: false);
+    await widget.onActivityLogged();
   }
 
   Future<void> _scanManual() async {
@@ -1531,7 +1577,14 @@ class _AssignedTripCard extends StatelessWidget {
 }
 
 class _WarehouseQrScanner extends StatefulWidget {
-  const _WarehouseQrScanner();
+  const _WarehouseQrScanner({
+    this.title = 'Quét mã kiện hàng',
+    this.onScanCode,
+  });
+
+  final String title;
+  final Future<String> Function(String code)? onScanCode;
+
   @override
   State<_WarehouseQrScanner> createState() => _WarehouseQrScannerState();
 }
@@ -1549,11 +1602,19 @@ class _WarehouseQrScannerState extends State<_WarehouseQrScanner>
   static const _inkMutedLight = Color(0xFFC7E8E3);
 
   bool _handled = false;
+  bool _processing = false;
   bool _flashOn = false;
   bool _showManual = false;
+  int _successCount = 0;
+  String? _statusMessage;
+  bool _statusIsError = false;
+  String? _lastScannedCode;
+  DateTime? _lastScannedAt;
   String? _manualError;
   final _manualController = TextEditingController();
   late final AnimationController _laserController;
+
+  bool get _isContinuous => widget.onScanCode != null;
 
   final MobileScannerController _controller = MobileScannerController(
     formats: const [BarcodeFormat.qrCode, BarcodeFormat.code128],
@@ -1591,15 +1652,66 @@ class _WarehouseQrScannerState extends State<_WarehouseQrScanner>
     } catch (_) {}
   }
 
+  Future<void> _handleCode(String rawCode, {bool fromManual = false}) async {
+    final code = rawCode.trim();
+    if (code.isEmpty) return;
+
+    if (!_isContinuous) {
+      if (_handled) return;
+      _handled = true;
+      Navigator.pop(context, code);
+      return;
+    }
+
+    if (_processing) return;
+    final now = DateTime.now();
+    if (!fromManual &&
+        _lastScannedCode == code &&
+        _lastScannedAt != null &&
+        now.difference(_lastScannedAt!) < const Duration(milliseconds: 2500)) {
+      return;
+    }
+
+    _lastScannedCode = code;
+    _lastScannedAt = now;
+    setState(() {
+      _processing = true;
+      _manualError = null;
+    });
+
+    try {
+      final msg = await widget.onScanCode!(code);
+      if (!mounted) return;
+      if (fromManual) _manualController.clear();
+      setState(() {
+        _successCount++;
+        _statusIsError = false;
+        _statusMessage = '$msg ($code)';
+      });
+    } on WarehouseEmployeeException catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _statusIsError = true;
+        _statusMessage = error.message;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _statusIsError = true;
+        _statusMessage = error.toString().replaceFirst('Exception: ', '');
+      });
+    } finally {
+      if (mounted) setState(() => _processing = false);
+    }
+  }
+
   void _submitManualCode() {
     final code = _manualController.text.trim().toUpperCase();
     if (code.isEmpty) {
       setState(() => _manualError = 'Vui lòng nhập mã kiện hàng hợp lệ.');
       return;
     }
-    if (_handled) return;
-    _handled = true;
-    Navigator.pop(context, code);
+    _handleCode(code, fromManual: true);
   }
 
   @override
@@ -1616,11 +1728,10 @@ class _WarehouseQrScannerState extends State<_WarehouseQrScanner>
           MobileScanner(
             controller: _controller,
             onDetect: (capture) {
-              if (_handled || capture.barcodes.isEmpty) return;
+              if (capture.barcodes.isEmpty) return;
               final value = capture.barcodes.first.rawValue;
               if (value == null || value.trim().isEmpty) return;
-              _handled = true;
-              Navigator.pop(context, value.trim());
+              _handleCode(value);
             },
           ),
 
@@ -1684,36 +1795,60 @@ class _WarehouseQrScannerState extends State<_WarehouseQrScanner>
                         ),
                       ),
                       const SizedBox(width: 12),
-                      const Expanded(
+                      Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Text(
-                              'Quét mã kiện hàng',
+                              widget.title,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
+                              style: const TextStyle(
                                 color: Colors.white,
-                                fontSize: 16,
+                                fontSize: 15.5,
                                 fontWeight: FontWeight.w800,
                               ),
                             ),
-                            SizedBox(height: 1),
+                            const SizedBox(height: 1),
                             Text(
-                              'Hỗ trợ QR vận đơn & mã vạch',
+                              _isContinuous
+                                  ? 'Quét liên tục • Đã quét $_successCount kiện'
+                                  : 'Hỗ trợ QR vận đơn & mã vạch',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
+                              style: const TextStyle(
                                 color: _inkMutedLight,
                                 fontSize: 11.5,
-                                fontWeight: FontWeight.w500,
+                                fontWeight: FontWeight.w600,
                               ),
                             ),
                           ],
                         ),
                       ),
                       const SizedBox(width: 8),
+                      if (_isContinuous) ...[
+                        FilledButton(
+                          onPressed: () => Navigator.of(context).maybePop(),
+                          style: FilledButton.styleFrom(
+                            backgroundColor: _jadeBright,
+                            foregroundColor: _scannerBg,
+                            minimumSize: const Size(0, 40),
+                            padding: const EdgeInsets.symmetric(horizontal: 14),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
+                          child: const Text(
+                            'Xong',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w800,
+                              fontSize: 13,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                      ],
                       Material(
                         color: _flashOn ? _jadePrimary : _scannerPanel,
                         borderRadius: BorderRadius.circular(12),
@@ -1759,6 +1894,72 @@ class _WarehouseQrScannerState extends State<_WarehouseQrScanner>
               ),
             ),
           ),
+
+          // Continuous Scan Live Status Banner
+          if (_isContinuous && (_processing || _statusMessage != null))
+            Positioned(
+              top: MediaQuery.paddingOf(context).top + 72,
+              left: 16,
+              right: 16,
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 200),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 11,
+                ),
+                decoration: BoxDecoration(
+                  color: _processing
+                      ? _scannerPanel.withValues(alpha: 0.94)
+                      : (_statusIsError
+                            ? const Color(0xFF991B1B).withValues(alpha: 0.95)
+                            : _jadePrimary.withValues(alpha: 0.95)),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: _processing
+                        ? _jadeBright
+                        : (_statusIsError
+                              ? const Color(0xFFFCA5A5)
+                              : _jadeBright),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    if (_processing)
+                      const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: _jadeBright,
+                        ),
+                      )
+                    else
+                      Icon(
+                        _statusIsError
+                            ? Icons.error_outline_rounded
+                            : Icons.check_circle_rounded,
+                        color: Colors.white,
+                        size: 20,
+                      ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        _processing
+                            ? 'Đang xử lý mã kiện hàng...'
+                            : _statusMessage!,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
 
           // Center Viewfinder & Instruction Pill
           IgnorePointer(

@@ -470,6 +470,53 @@ class CustomerAuthService {
     }
   }
 
+  Future<Map<String, dynamic>> updateCustomerProfile({
+    required String fullName,
+    required String phone,
+    required String address,
+  }) async {
+    final user = _client.auth.currentUser;
+    if (user == null) {
+      throw const CustomerAuthException('Vui lòng đăng nhập lại.');
+    }
+    final cleanName = fullName.trim();
+    final cleanPhone = phone.replaceAll(RegExp(r'\s+'), '').trim();
+    final cleanAddress = address.trim();
+    if (cleanName.isEmpty) {
+      throw const CustomerAuthException('Vui lòng nhập họ và tên.');
+    }
+    if (cleanPhone.isNotEmpty && !RegExp(r'^[0-9+]{9,12}$').hasMatch(cleanPhone)) {
+      throw const CustomerAuthException('Số điện thoại không hợp lệ (9–11 số).');
+    }
+    try {
+      final updated = await _client
+          .from('khach_hang')
+          .update({
+            'ho_ten': cleanName,
+            'so_dien_thoai': cleanPhone.isEmpty ? null : cleanPhone,
+            'dia_chi': cleanAddress.isEmpty ? null : cleanAddress,
+          })
+          .eq('auth_user_id', user.id)
+          .select(
+            'id, auth_user_id, ho_ten, so_dien_thoai, email, dia_chi, avt, trang_thai',
+          )
+          .single();
+      final map = Map<String, dynamic>.from(updated);
+      currentCustomer = map;
+      final res = LoginResult(type: AccountType.customer, profile: map);
+      warmSessionResult = res;
+      unawaited(_saveProfileCache(user.id, res));
+      return map;
+    } on PostgrestException catch (error) {
+      if (error.code == '23505') {
+        throw const CustomerAuthException(
+          'Số điện thoại này đã được tài khoản khác sử dụng.',
+        );
+      }
+      throw CustomerAuthException(error.message);
+    }
+  }
+
   Future<void> logout() async {
     final uid = _client.auth.currentUser?.id;
     currentCustomer = null;

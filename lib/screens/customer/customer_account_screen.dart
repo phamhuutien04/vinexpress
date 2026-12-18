@@ -11,7 +11,6 @@ import '../../services/customer_auth_service.dart';
 import '../auth/login_screen.dart';
 import '../shared/support_chat_screen.dart';
 import '../wallet/bank_account_screen.dart';
-import 'widgets/customer_design.dart';
 
 class CustomerAccountScreen extends StatefulWidget {
   const CustomerAccountScreen({super.key});
@@ -270,7 +269,7 @@ class _CustomerAccountScreenState extends State<CustomerAccountScreen> {
                             ),
                             const SizedBox(width: 8),
                             Tooltip(
-                              message: 'Xem hồ sơ',
+                              message: 'Chỉnh sửa hồ sơ',
                               child: Material(
                                 color: iconTileBg,
                                 shape: const CircleBorder(),
@@ -516,52 +515,26 @@ class _CustomerAccountScreenState extends State<CustomerAccountScreen> {
   Widget _rowDivider(Color borderColor) =>
       Divider(height: 1, color: borderColor.withValues(alpha: .7));
 
-  void _showProfile(BuildContext context, Map<String, dynamic> customer) {
-    showModalBottomSheet<void>(
+  Future<void> _showProfile(
+    BuildContext context,
+    Map<String, dynamic> customer,
+  ) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final updated = await showModalBottomSheet<bool>(
       context: context,
       showDragHandle: true,
       isScrollControlled: true,
-      builder: (sheetContext) => SafeArea(
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(
-            20,
-            4,
-            20,
-            24 + MediaQuery.viewInsetsOf(sheetContext).bottom,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                'Thông tin cá nhân',
-                style: Theme.of(
-                  sheetContext,
-                ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
-              ),
-              const SizedBox(height: 18),
-              CustomerPanel(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 6,
-                ),
-                child: Column(
-                  children: [
-                    _ProfileInfo(label: 'Họ và tên', value: customer['ho_ten']),
-                    _ProfileInfo(
-                      label: 'Số điện thoại',
-                      value: customer['so_dien_thoai'],
-                    ),
-                    _ProfileInfo(label: 'Email', value: customer['email']),
-                    _ProfileInfo(label: 'Địa chỉ', value: customer['dia_chi']),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
+      builder: (_) => _EditCustomerProfileSheet(customer: customer),
     );
+    if (updated == true && mounted) {
+      setState(() {});
+      messenger.showSnackBar(
+        const SnackBar(
+          content: Text('Đã cập nhật thông tin cá nhân thành công.'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
   }
 
   void _notAvailable(BuildContext context) {
@@ -687,34 +660,225 @@ class _JadeAccountRow extends StatelessWidget {
   }
 }
 
-class _ProfileInfo extends StatelessWidget {
-  const _ProfileInfo({required this.label, required this.value});
+class _EditCustomerProfileSheet extends StatefulWidget {
+  const _EditCustomerProfileSheet({required this.customer});
 
-  final String label;
-  final dynamic value;
+  final Map<String, dynamic> customer;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 11),
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        SizedBox(
-          width: 108,
-          child: Text(
-            label,
-            style: TextStyle(
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
-            ),
+  State<_EditCustomerProfileSheet> createState() =>
+      _EditCustomerProfileSheetState();
+}
+
+class _EditCustomerProfileSheetState extends State<_EditCustomerProfileSheet> {
+  static const _jadePrimary = Color(0xFF00796B);
+  static const _jadeBorder = Color(0xFFCBEAE5);
+
+  final _formKey = GlobalKey<FormState>();
+  late final TextEditingController _nameCtrl;
+  late final TextEditingController _phoneCtrl;
+  late final TextEditingController _addressCtrl;
+  bool _saving = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _nameCtrl = TextEditingController(
+      text: '${widget.customer['ho_ten'] ?? ''}'.trim(),
+    );
+    _phoneCtrl = TextEditingController(
+      text: '${widget.customer['so_dien_thoai'] ?? ''}'.trim(),
+    );
+    _addressCtrl = TextEditingController(
+      text: '${widget.customer['dia_chi'] ?? ''}'.trim(),
+    );
+  }
+
+  @override
+  void dispose() {
+    _nameCtrl.dispose();
+    _phoneCtrl.dispose();
+    _addressCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    if (!_formKey.currentState!.validate()) return;
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      await CustomerAuthService().updateCustomerProfile(
+        fullName: _nameCtrl.text,
+        phone: _phoneCtrl.text,
+        address: _addressCtrl.text,
+      );
+      if (mounted) Navigator.of(context).pop(true);
+    } on CustomerAuthException catch (e) {
+      if (mounted) {
+        setState(() {
+          _error = e.message;
+          _saving = false;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _error = 'Không thể cập nhật: $e';
+          _saving = false;
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final colors = Theme.of(context).colorScheme;
+    final border = isDark ? const Color(0xFF1F3834) : _jadeBorder;
+    final email = '${widget.customer['email'] ?? ''}'.trim();
+
+    InputDecoration deco(String label, IconData icon, {String? hint}) =>
+        InputDecoration(
+          labelText: label,
+          hintText: hint,
+          prefixIcon: Icon(icon, color: _jadePrimary, size: 20),
+          filled: true,
+          fillColor: isDark ? const Color(0xFF172926) : const Color(0xFFF5F9F9),
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(14),
+            borderSide: BorderSide(color: border),
+          ),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(14),
+            borderSide: BorderSide(color: border),
+          ),
+          focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(14),
+            borderSide: const BorderSide(color: _jadePrimary, width: 1.5),
+          ),
+        );
+
+    return SafeArea(
+      child: SingleChildScrollView(
+        padding: EdgeInsets.fromLTRB(
+          20,
+          4,
+          20,
+          24 + MediaQuery.viewInsetsOf(context).bottom,
+        ),
+        child: Form(
+          key: _formKey,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Thông tin cá nhân',
+                style: Theme.of(
+                  context,
+                ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Cập nhật số điện thoại và địa chỉ mặc định để tạo đơn nhanh hơn.',
+                style: TextStyle(fontSize: 12.5, color: colors.onSurfaceVariant),
+              ),
+              const SizedBox(height: 16),
+              TextFormField(
+                controller: _nameCtrl,
+                enabled: !_saving,
+                textInputAction: TextInputAction.next,
+                decoration: deco('Họ và tên', Icons.person_outline_rounded),
+                validator: (v) =>
+                    (v == null || v.trim().isEmpty) ? 'Vui lòng nhập họ tên' : null,
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: _phoneCtrl,
+                enabled: !_saving,
+                keyboardType: TextInputType.phone,
+                textInputAction: TextInputAction.next,
+                decoration: deco(
+                  'Số điện thoại',
+                  Icons.phone_outlined,
+                  hint: 'Ví dụ: 0912345678',
+                ),
+                validator: (v) {
+                  final s = (v ?? '').replaceAll(RegExp(r'\s+'), '').trim();
+                  if (s.isEmpty) return 'Vui lòng nhập số điện thoại';
+                  if (!RegExp(r'^[0-9+]{9,12}$').hasMatch(s)) {
+                    return 'Số điện thoại phải từ 9 đến 11 chữ số';
+                  }
+                  return null;
+                },
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: _addressCtrl,
+                enabled: !_saving,
+                maxLines: 2,
+                textInputAction: TextInputAction.done,
+                decoration: deco(
+                  'Địa chỉ',
+                  Icons.location_on_outlined,
+                  hint: 'Số nhà, đường, phường/xã, tỉnh/thành phố',
+                ),
+              ),
+              if (email.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                TextFormField(
+                  initialValue: email,
+                  enabled: false,
+                  decoration: deco('Email', Icons.email_outlined),
+                ),
+              ],
+              if (_error != null) ...[
+                const SizedBox(height: 12),
+                Text(
+                  _error!,
+                  style: const TextStyle(
+                    color: AppColors.error,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+              const SizedBox(height: 18),
+              FilledButton.icon(
+                onPressed: _saving ? null : _save,
+                style: FilledButton.styleFrom(
+                  backgroundColor: _jadePrimary,
+                  foregroundColor: Colors.white,
+                  minimumSize: const Size.fromHeight(48),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                ),
+                icon: _saving
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : const Icon(Icons.check_rounded),
+                label: Text(
+                  _saving ? 'Đang lưu...' : 'Lưu thay đổi',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 14.5,
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
-        Expanded(
-          child: Text(
-            '${value ?? 'Chưa cập nhật'}',
-            style: const TextStyle(fontWeight: FontWeight.w700),
-          ),
-        ),
-      ],
-    ),
-  );
+      ),
+    );
+  }
 }
