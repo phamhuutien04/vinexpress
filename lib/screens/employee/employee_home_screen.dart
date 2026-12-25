@@ -445,7 +445,7 @@ class _TripScannerState extends State<_TripScanner> {
       final result = await widget.service.scanParcel(
         tripId: _tripId!,
         code: code,
-        action: _action,
+        action: 'TU_DONG',
         staffId: widget.staffId,
         warehouseId: widget.warehouseId,
         tripCode: trip?['ma_chuyen']?.toString(),
@@ -481,18 +481,15 @@ class _TripScannerState extends State<_TripScanner> {
     if (!_canScanSelectedTrip()) return;
     final trip = _selectedTrip;
     final tripId = _tripId!;
-    final action = _action;
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
         builder: (_) => _WarehouseQrScanner(
-          title: action == 'XEP_LEN_XE' || action == 'XEP_CHANG_TIEP'
-              ? 'Quét xếp kiện lên xe'
-              : 'Quét dỡ kiện nhập kho',
+          title: 'Quét mã kiện hàng',
           onScanCode: (code) async {
             final result = await widget.service.scanParcel(
               tripId: tripId,
               code: code,
-              action: action,
+              action: 'TU_DONG',
               staffId: widget.staffId,
               warehouseId: widget.warehouseId,
               tripCode: trip?['ma_chuyen']?.toString(),
@@ -516,9 +513,7 @@ class _TripScannerState extends State<_TripScanner> {
   Future<void> _scanManual() async {
     if (!_canScanSelectedTrip()) return;
     final code = await _askManualParcelCode(
-      title: _action == 'XEP_LEN_XE' || _action == 'XEP_CHANG_TIEP'
-          ? 'Nhập mã kiện xếp lên xe'
-          : 'Nhập mã kiện dỡ nhập kho',
+      title: 'Nhập mã kiện hàng',
       helperText: 'Nhập chính xác mã vận đơn hoặc mã QR trên kiện hàng.',
     );
     if (code == null || !mounted) return;
@@ -621,7 +616,8 @@ class _TripScannerState extends State<_TripScanner> {
       ).showSnackBar(const SnackBar(content: Text('Hãy chọn chuyến xe trước')));
       return;
     }
-    if (trip['thao_tac'] != 'XEP_LEN_XE' && _action != 'XEP_CHANG_TIEP') {
+    if (trip['thao_tac'] != 'XEP_LEN_XE' &&
+        !(trip['thao_tac'] == 'NHAP_KHO' && trip['da_do_xong'] == true && trip['da_niem_phong'] != true)) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Chỉ kho xuất phát mới được niêm phong xe'),
@@ -929,19 +925,6 @@ class _TripScannerState extends State<_TripScanner> {
                             Column(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
-                                if (selectedTrip?['thao_tac'] == 'NHAP_KHO' &&
-                                    !selectedTripSealed && unloadComplete &&
-                                    selectedTrip?['trang_thai'] == 'DA_DEN') ...[
-                                  SegmentedButton<String>(
-                                    segments: const [
-                                      ButtonSegment(value: 'NHAP_KHO', label: Text('Dỡ hàng'), icon: Icon(Icons.move_to_inbox_outlined)),
-                                      ButtonSegment(value: 'XEP_CHANG_TIEP', label: Text('Xếp chặng tiếp'), icon: Icon(Icons.local_shipping_outlined)),
-                                    ],
-                                    selected: {_action == 'XEP_CHANG_TIEP' ? 'XEP_CHANG_TIEP' : 'NHAP_KHO'},
-                                    onSelectionChanged: _saving ? null : (value) => setState(() => _action = value.first),
-                                  ),
-                                  const SizedBox(height: 10),
-                                ],
                                 SizedBox(
                                   height: 50,
                                   child: FilledButton.icon(
@@ -1047,6 +1030,14 @@ class _TripScannerState extends State<_TripScanner> {
                                       ),
                                     ),
                                   ),
+                                  if (!selectedTripSealed && unloadComplete) ...[
+                                    const SizedBox(height: 10),
+                                    OutlinedButton.icon(
+                                      onPressed: _saving ? null : _sealTrip,
+                                      icon: const Icon(Icons.lock_rounded),
+                                      label: const Text('Niêm phong cho chặng tiếp theo'),
+                                    ),
+                                  ],
                                 ],
                               ],
                             )
