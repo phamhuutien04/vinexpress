@@ -117,23 +117,11 @@ class LastMileStaffService {
   }
 
   Future<List<Map<String, dynamic>>> deliveryHistory(int? employeeId) async {
-    if (employeeId == null) return const [];
-    try {
-      final rows = await _client
-          .from('don_hang')
-          .select(
-            'id, ma_van_don, nguoi_nhan_dia_chi, ngay_giao_hang, '
-            'phi_van_chuyen, cod, phuong_thuc_thanh_toan, trang_thai_thanh_toan, '
-            'ma_voucher, tien_giam_voucher',
-          )
-          .eq('nhan_vien_hien_tai_id', employeeId)
-          .eq('trang_thai', 'DA_GIAO_HANG')
-          .order('ngay_giao_hang', ascending: false)
-          .limit(200);
-      return List<Map<String, dynamic>>.from(rows as List);
-    } catch (_) {
-      return const [];
+    if (employeeId == null) {
+      throw Exception('Không xác định được nhân viên giao hàng. Vui lòng đăng nhập lại.');
     }
+    final rows = await _client.rpc('nhan_vien_giao_hang_lich_su');
+    return List<Map<String, dynamic>>.from(rows as List);
   }
 
   Future<String> confirm(int orderId) async =>
