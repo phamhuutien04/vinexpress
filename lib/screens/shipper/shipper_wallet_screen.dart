@@ -1003,7 +1003,7 @@ class _TopUpSheetState extends State<_TopUpSheet> {
               controller: _controller,
               keyboardType: TextInputType.number,
               textInputAction: TextInputAction.done,
-              enableSuggestions: false,
+              enableSuggestions: true,
               autocorrect: false,
               inputFormatters: const [VndCurrencyInputFormatter()],
               decoration: InputDecoration(

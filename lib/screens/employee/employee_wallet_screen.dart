@@ -801,7 +801,7 @@ class _EmployeeTopUpDialogState extends State<_EmployeeTopUpDialog> {
           controller: _controller,
           keyboardType: TextInputType.number,
           textInputAction: TextInputAction.done,
-          enableSuggestions: false,
+          enableSuggestions: true,
           autocorrect: false,
           inputFormatters: const [VndCurrencyInputFormatter()],
           decoration: const InputDecoration(

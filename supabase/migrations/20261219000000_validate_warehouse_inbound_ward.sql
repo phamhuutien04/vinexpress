@@ -1,23 +1,25 @@
 -- ============================================================================
--- VINEXPRESS - Kiểm tra chặt chẽ địa chỉ phường/xã khi NHẬP KHO & DỠ NHẬP KHO
+-- VINEXPRESS - Kiểm tra chặt chẽ phạm vi kho & phường/xã khi QUÉT MÃ / NHẬP KHO
 --
--- Quy tắc nghiệp vụ:
--- • Khi nhân viên kho quét nhập kho (lẻ qua QR/mã vận đơn hoặc dỡ từ chuyến xe):
---   - Với KHO CẤP 2: Chỉ cho phép nhập kiện có địa chỉ thuộc đúng phường/xã
---     của chính kho cấp 2 đó.
---   - Với KHO CẤP 1: Cho phép nhập kiện có địa chỉ thuộc phường/xã của chính
---     kho cấp 1 đó HOẶC bất kỳ kho cấp 2 trực thuộc (kho_trung_tam_id = kho cấp 1).
--- • Phân biệt theo trạng thái đơn khi quét nhập kho lẻ (nhan_vien_kho_nhap_kien):
---   - DA_LAY_HANG: Chỉ kiểm tra địa chỉ NGƯỜI GỬI (chặn kho đích/kho lạ quét sớm).
---   - DANG_VAN_CHUYEN / DEN_KHO_TRUNG_CHUYEN: Kiểm tra NGƯỜI GỬI hoặc NGƯỜI NHẬN.
--- • Khi dỡ nhập kho từ chuyến xe (nhan_vien_kho_quet_kien_chuyen, 'NHAP_KHO'):
---   - Kiểm tra cả tuyến chặng đến kho lẫn địa chỉ NGƯỜI GỬI / NGƯỜI NHẬN thuộc
---     phường/xã của kho mình hoặc kho cấp 2 trực thuộc.
+-- Một kiện hàng ĐƯỢC PHÉP nhập kho / dỡ nhập kho tại kho W khi thỏa MỘT trong 2:
+--   1. Kho trên đơn (kho_gui / kho_trung_tam_gui, hoặc kho_dich / kho_trung_tam_dich
+--      khi luân chuyển / dỡ chuyến) thuộc chính kho W hoặc kho cấp 2 CON của W
+--      (khi W là kho cấp 1).
+--   2. Địa chỉ người gửi (người lấy) hoặc người nhận (khi luân chuyển / dỡ chuyến)
+--      thuộc đúng phường/xã + tỉnh/thành của kho W hoặc kho cấp 2 CON của W.
 --
--- An toàn chạy trực tiếp trong Supabase SQL Editor, không xóa dữ liệu hiện có.
+-- Riêng đơn mới DA_LAY_HANG (vừa lấy từ người gửi) khi quét nhập kho lẻ:
+--   • Chỉ kiểm tra phía GỬI (kho_gui / kho_trung_tam_gui hoặc địa chỉ người gửi)
+--     để chặn kho đích / kho lạ quét nhận sớm.
+--
+-- Áp dụng cho cả:
+--   • public.nhan_vien_kho_nhap_kien(p_ma)
+--   • public.nhan_vien_kho_quet_kien_chuyen(p_chuyen_xe_id, p_ma, 'NHAP_KHO')
+--
+-- An toàn chạy lại trực tiếp trong Supabase SQL Editor (không xóa dữ liệu).
 -- ============================================================================
 
--- 1. Chuẩn hóa tên đơn vị hành chính để so khớp không phân biệt dấu/tiền tố
+-- 1. Chuẩn hóa tên đơn vị hành chính (bỏ dấu, bỏ tiền tố Phường/Xã/TP/Tỉnh)
 CREATE OR REPLACE FUNCTION public.chuan_hoa_ten_hanh_chinh(p_text TEXT)
 RETURNS TEXT
 LANGUAGE sql
@@ -34,7 +36,7 @@ AS $$
   );
 $$;
 
--- 2. Kiểm tra 1 địa chỉ / khu_vuc_id của đơn có khớp phường/xã của 1 kho cụ thể không
+-- 2. Kiểm tra địa chỉ / khu_vuc_id của đơn có khớp phường/xã của 1 kho cụ thể không
 CREATE OR REPLACE FUNCTION public.dia_chi_khop_khu_vuc_kho(
   p_dia_chi TEXT,
   p_don_khu_vuc_id BIGINT,
@@ -69,7 +71,6 @@ BEGIN
     RETURN FALSE;
   END IF;
 
-  -- Ưu tiên so khớp theo khu_vuc của đơn (hoặc phân tích từ địa chỉ)
   SELECT
     public.chuan_hoa_ten_hanh_chinh(kv.phuong_xa),
     public.chuan_hoa_ten_hanh_chinh(kv.tinh_thanh)
@@ -86,7 +87,6 @@ BEGIN
     END IF;
   END IF;
 
-  -- Dự phòng: kiểm tra trực tiếp tên phường/xã và tỉnh/thành nằm trong chuỗi địa chỉ
   v_addr_norm := regexp_replace(public.bo_dau_lower(COALESCE(p_dia_chi, '')), '\s+', ' ', 'g');
   IF v_addr_norm = '' THEN
     RETURN FALSE;
@@ -99,7 +99,7 @@ BEGIN
 END;
 $$;
 
--- 3. Kiểm tra địa chỉ có thuộc phường/xã của KHO NÀY hoặc KHO CẤP 2 trực thuộc (nếu là kho cấp 1)
+-- 3. Kiểm tra địa chỉ có thuộc phường/xã của KHO NÀY hoặc KHO CẤP 2 CON (nếu là kho cấp 1)
 CREATE OR REPLACE FUNCTION public.dia_chi_thuoc_kho_hoac_cap2(
   p_dia_chi TEXT,
   p_don_khu_vuc_id BIGINT,
@@ -126,19 +126,16 @@ BEGIN
     RETURN FALSE;
   END IF;
 
-  -- Khớp chính phường/xã của kho hiện tại
   IF public.dia_chi_khop_khu_vuc_kho(p_dia_chi, p_don_khu_vuc_id, p_kho_id) THEN
     RETURN TRUE;
   END IF;
 
-  -- Nếu là kho cấp 1: cho phép khớp thêm bất kỳ kho cấp 2 nào trực thuộc kho này
   IF v_cap_kho = 1 THEN
     RETURN EXISTS (
       SELECT 1
       FROM public.kho_hang kh2
       WHERE kh2.cap_kho = 2
         AND kh2.kho_trung_tam_id = p_kho_id
-        AND kh2.trang_thai = 'HOAT_DONG'
         AND public.dia_chi_khop_khu_vuc_kho(p_dia_chi, p_don_khu_vuc_id, kh2.id)
     );
   END IF;
@@ -147,7 +144,109 @@ BEGIN
 END;
 $$;
 
--- 4. Cập nhật RPC quét nhập kho lẻ (nhan_vien_kho_nhap_kien)
+-- 4. Kiểm tra tổng hợp: KHO TRÊN ĐƠN thuộc hệ thống kho mình quản lý (mình / cấp 2 con)
+--    HOẶC ĐỊA CHỈ người lấy / người nhận thuộc phường kho mình hoặc kho cấp 2 con
+CREATE OR REPLACE FUNCTION public.don_thuoc_pham_vi_kho_nhap(
+  p_don_hang_id BIGINT,
+  p_kho_id BIGINT,
+  p_chi_kiem_tra_gui BOOLEAN DEFAULT FALSE
+)
+RETURNS BOOLEAN
+LANGUAGE plpgsql
+SECURITY DEFINER
+STABLE
+SET search_path = public
+AS $$
+DECLARE
+  v_don public.don_hang%ROWTYPE;
+  v_cap_kho SMALLINT;
+  v_kho_tt_gui_id BIGINT;
+  v_kho_tt_dich_id BIGINT;
+BEGIN
+  IF p_don_hang_id IS NULL OR p_kho_id IS NULL THEN
+    RETURN FALSE;
+  END IF;
+
+  SELECT dh.* INTO v_don
+  FROM public.don_hang dh
+  WHERE dh.id = p_don_hang_id;
+  IF NOT FOUND THEN
+    RETURN FALSE;
+  END IF;
+
+  SELECT kh.cap_kho INTO v_cap_kho
+  FROM public.kho_hang kh
+  WHERE kh.id = p_kho_id;
+  IF NOT FOUND THEN
+    RETURN FALSE;
+  END IF;
+
+  SELECT COALESCE(v_don.kho_trung_tam_gui_id, kh.kho_trung_tam_id)
+  INTO v_kho_tt_gui_id
+  FROM public.kho_hang kh
+  WHERE kh.id = v_don.kho_gui_id;
+
+  SELECT COALESCE(v_don.kho_trung_tam_dich_id, kh.kho_trung_tam_id)
+  INTO v_kho_tt_dich_id
+  FROM public.kho_hang kh
+  WHERE kh.id = v_don.kho_dich_id;
+
+  -- (1) Kho gửi thuộc chính kho này hoặc kho cấp 2 con của kho cấp 1 này
+  IF v_don.kho_gui_id = p_kho_id
+     OR (
+       v_cap_kho = 1 AND (
+         COALESCE(v_don.kho_trung_tam_gui_id, v_kho_tt_gui_id) = p_kho_id
+         OR EXISTS (
+           SELECT 1 FROM public.kho_hang kh2
+           WHERE kh2.id = v_don.kho_gui_id
+             AND kh2.cap_kho = 2
+             AND kh2.kho_trung_tam_id = p_kho_id
+         )
+       )
+     ) THEN
+    RETURN TRUE;
+  END IF;
+
+  -- (2) Địa chỉ người gửi / người lấy thuộc phường kho mình hoặc kho cấp 2 con
+  IF public.dia_chi_thuoc_kho_hoac_cap2(
+    v_don.nguoi_gui_dia_chi,
+    v_don.khu_vuc_lay_hang_id,
+    p_kho_id
+  ) THEN
+    RETURN TRUE;
+  END IF;
+
+  -- Đơn mới DA_LAY_HANG: chỉ chấp nhận phía gửi (chặn kho đích / kho lạ quét sớm)
+  IF p_chi_kiem_tra_gui THEN
+    RETURN FALSE;
+  END IF;
+
+  -- (3) Kho đích thuộc chính kho này hoặc kho cấp 2 con của kho cấp 1 này
+  IF v_don.kho_dich_id = p_kho_id
+     OR (
+       v_cap_kho = 1 AND (
+         COALESCE(v_don.kho_trung_tam_dich_id, v_kho_tt_dich_id) = p_kho_id
+         OR EXISTS (
+           SELECT 1 FROM public.kho_hang kh2
+           WHERE kh2.id = v_don.kho_dich_id
+             AND kh2.cap_kho = 2
+             AND kh2.kho_trung_tam_id = p_kho_id
+         )
+       )
+     ) THEN
+    RETURN TRUE;
+  END IF;
+
+  -- (4) Địa chỉ người nhận thuộc phường kho mình hoặc kho cấp 2 con
+  RETURN public.dia_chi_thuoc_kho_hoac_cap2(
+    v_don.nguoi_nhan_dia_chi,
+    v_don.khu_vuc_giao_hang_id,
+    p_kho_id
+  );
+END;
+$$;
+
+-- 5. RPC quét nhập kho lẻ (QR / mã vận đơn) — tự đồng bộ luôn chặng xe DA_DEN nếu có
 CREATE OR REPLACE FUNCTION public.nhan_vien_kho_nhap_kien(p_ma TEXT)
 RETURNS VARCHAR
 LANGUAGE plpgsql
@@ -158,9 +257,11 @@ DECLARE
   v_nv public.nhan_vien%ROWTYPE;
   v_don public.don_hang%ROWTYPE;
   v_kho_nv RECORD;
-  v_khop_gui BOOLEAN := FALSE;
-  v_khop_nhan BOOLEAN := FALSE;
+  v_chang_den RECORD;
+  v_has_pending_trip BOOLEAN := FALSE;
   v_trang_thai_moi VARCHAR;
+  v_hanh_dong TEXT;
+  v_ghi_chu TEXT;
 BEGIN
   SELECT nv.* INTO v_nv
   FROM public.nhan_vien nv
@@ -187,8 +288,69 @@ BEGIN
     RAISE EXCEPTION 'Không tìm thấy kiện hàng';
   END IF;
 
+  -- Tìm chặng xe đã đến kho này nhưng chưa ghi nhận dỡ kiện
+  SELECT
+    c.id AS chang_id,
+    c.chuyen_xe_id,
+    cx.ma_chuyen,
+    EXISTS (
+      SELECT 1 FROM public.niem_phong_xe np
+      WHERE np.chuyen_xe_id = cx.id
+        AND np.trang_thai = 'DA_NIEM_PHONG'
+    ) AS da_niem_phong
+  INTO v_chang_den
+  FROM public.chi_tiet_chuyen_xe ct
+  JOIN public.chuyen_xe cx ON cx.id = ct.chuyen_xe_id
+  JOIN public.chuyen_xe_chang c ON c.chuyen_xe_id = cx.id
+  WHERE ct.don_hang_id = v_don.id
+    AND (ct.chuyen_xe_chang_id = c.id OR ct.chuyen_xe_chang_id IS NULL)
+    AND c.kho_den_id = v_nv.kho_hang_id
+    AND c.trang_thai = 'DA_DEN'
+    AND cx.trang_thai NOT IN ('DA_HOAN_THANH', 'DA_HUY')
+    AND NOT EXISTS (
+      SELECT 1 FROM public.quet_nhap_kho_chang qn
+      WHERE qn.chuyen_xe_chang_id = c.id
+        AND qn.don_hang_id = v_don.id
+    )
+  ORDER BY c.thu_tu_chuyen DESC, ct.id DESC
+  LIMIT 1;
+  v_has_pending_trip := FOUND;
+
+  IF v_has_pending_trip AND v_chang_den.da_niem_phong THEN
+    RAISE EXCEPTION 'Hãy mở niêm phong xe trước khi quét dỡ kiện';
+  END IF;
+
   IF v_don.kho_hien_tai_id = v_nv.kho_hang_id
      AND v_don.trang_thai IN ('DEN_KHO_TRUNG_CHUYEN', 'DEN_KHO_DICH') THEN
+    IF v_has_pending_trip THEN
+      -- Đơn đã nhập kho lẻ trước đó nhưng chưa đồng bộ trạng thái dỡ trên chuyến xe
+      UPDATE public.chi_tiet_chuyen_xe
+      SET chuyen_xe_chang_id = v_chang_den.chang_id,
+          trang_thai = 'DA_DO_HANG',
+          da_quet_nhap_kho = TRUE,
+          ngay_do_hang = NOW()
+      WHERE chuyen_xe_id = v_chang_den.chuyen_xe_id
+        AND don_hang_id = v_don.id;
+
+      INSERT INTO public.quet_nhap_kho_chang (
+        chuyen_xe_chang_id, don_hang_id, kho_hang_id, nhan_vien_id, quet_luc
+      ) VALUES (
+        v_chang_den.chang_id, v_don.id, v_nv.kho_hang_id, v_nv.id, NOW()
+      )
+      ON CONFLICT (chuyen_xe_chang_id, don_hang_id) DO NOTHING;
+
+      INSERT INTO public.nhat_ky_don_hang (
+        nhan_vien_id, don_hang_id, khach_hang_id, hanh_dong,
+        trang_thai_cu, trang_thai_moi, kho_id, ghi_chu
+      ) VALUES (
+        v_nv.id, v_don.id, v_don.khach_hang_id,
+        'Nhân viên kho đã quét dỡ kiện từ xe',
+        v_don.trang_thai, v_don.trang_thai, v_nv.kho_hang_id,
+        'Đã đồng bộ dỡ kiện từ chuyến ' || COALESCE(v_chang_den.ma_chuyen, '#' || v_chang_den.chuyen_xe_id::TEXT)
+      );
+
+      RETURN 'DA_NHAP_KHO';
+    END IF;
     RAISE EXCEPTION 'Kiện hàng đã được quét nhập tại kho này';
   END IF;
 
@@ -196,39 +358,50 @@ BEGIN
     RAISE EXCEPTION 'Trạng thái kiện hàng (%) không cho phép nhập kho', v_don.trang_thai;
   END IF;
 
-  -- Kiểm tra thực tế địa chỉ phường/xã người gửi & người nhận theo kho hiện tại (hoặc kho cấp 2 trực thuộc)
-  v_khop_gui := public.dia_chi_thuoc_kho_hoac_cap2(
-    v_don.nguoi_gui_dia_chi,
-    v_don.khu_vuc_lay_hang_id,
-    v_nv.kho_hang_id
-  );
-  v_khop_nhan := public.dia_chi_thuoc_kho_hoac_cap2(
-    v_don.nguoi_nhan_dia_chi,
-    v_don.khu_vuc_giao_hang_id,
-    v_nv.kho_hang_id
-  );
-
-  IF v_don.trang_thai = 'DA_LAY_HANG' THEN
-    -- Đơn vừa lấy từ người gửi: bắt buộc khớp địa chỉ NGƯỜI GỬI (chặn kho đích/kho khác quét sớm)
-    IF NOT v_khop_gui THEN
+  IF NOT public.don_thuoc_pham_vi_kho_nhap(
+    v_don.id,
+    v_nv.kho_hang_id,
+    v_don.trang_thai = 'DA_LAY_HANG'
+  ) THEN
+    IF v_don.trang_thai = 'DA_LAY_HANG' THEN
       RAISE EXCEPTION
-        'Không thể nhập kho: địa chỉ người gửi (%) không thuộc phường/xã của % (%)%',
+        'Không thể nhập kho: kho gửi và địa chỉ người gửi (%) không thuộc % (%)%',
         v_don.nguoi_gui_dia_chi,
         COALESCE(v_kho_nv.ten_kho, 'kho này'),
         COALESCE(v_kho_nv.phuong_xa || ', ' || v_kho_nv.tinh_thanh, 'chưa gán khu vực'),
         CASE WHEN v_kho_nv.cap_kho = 1 THEN ' hoặc các kho cấp 2 trực thuộc' ELSE '' END;
-    END IF;
-  ELSE
-    -- Đơn đang luân chuyển: phải khớp địa chỉ NGƯỜI GỬI hoặc NGƯỜI NHẬN
-    IF NOT (v_khop_gui OR v_khop_nhan) THEN
+    ELSE
       RAISE EXCEPTION
-        'Không thể nhập kho: cả địa chỉ người gửi (%) và người nhận (%) đều không thuộc phường/xã của % (%)%',
+        'Không thể nhập kho: kho trên đơn và địa chỉ gửi/nhận (% / %) đều không thuộc % (%)%',
         v_don.nguoi_gui_dia_chi,
         v_don.nguoi_nhan_dia_chi,
         COALESCE(v_kho_nv.ten_kho, 'kho này'),
         COALESCE(v_kho_nv.phuong_xa || ', ' || v_kho_nv.tinh_thanh, 'chưa gán khu vực'),
         CASE WHEN v_kho_nv.cap_kho = 1 THEN ' hoặc các kho cấp 2 trực thuộc' ELSE '' END;
     END IF;
+  END IF;
+
+  IF v_has_pending_trip THEN
+    UPDATE public.chi_tiet_chuyen_xe
+    SET chuyen_xe_chang_id = v_chang_den.chang_id,
+        trang_thai = 'DA_DO_HANG',
+        da_quet_nhap_kho = TRUE,
+        ngay_do_hang = NOW()
+    WHERE chuyen_xe_id = v_chang_den.chuyen_xe_id
+      AND don_hang_id = v_don.id;
+
+    INSERT INTO public.quet_nhap_kho_chang (
+      chuyen_xe_chang_id, don_hang_id, kho_hang_id, nhan_vien_id, quet_luc
+    ) VALUES (
+      v_chang_den.chang_id, v_don.id, v_nv.kho_hang_id, v_nv.id, NOW()
+    )
+    ON CONFLICT (chuyen_xe_chang_id, don_hang_id) DO NOTHING;
+
+    v_hanh_dong := 'Nhân viên kho đã quét dỡ kiện từ xe';
+    v_ghi_chu := 'Đã dỡ kiện từ chuyến ' || COALESCE(v_chang_den.ma_chuyen, '#' || v_chang_den.chuyen_xe_id::TEXT);
+  ELSE
+    v_hanh_dong := 'Nhân viên kho đã quét nhập kiện';
+    v_ghi_chu := 'Đã xác minh thuộc phạm vi ' || COALESCE(v_kho_nv.ten_kho, 'kho');
   END IF;
 
   v_trang_thai_moi := CASE
@@ -248,16 +421,16 @@ BEGIN
     trang_thai_cu, trang_thai_moi, kho_id, ghi_chu
   ) VALUES (
     v_nv.id, v_don.id, v_don.khach_hang_id,
-    'Nhân viên kho đã quét nhập kiện',
+    v_hanh_dong,
     v_don.trang_thai, v_trang_thai_moi, v_nv.kho_hang_id,
-    'Đã xác minh địa chỉ khớp phạm vi ' || COALESCE(v_kho_nv.ten_kho, 'kho')
+    v_ghi_chu
   );
 
   RETURN 'DA_NHAP_KHO';
 END;
 $$;
 
--- 5. Cập nhật RPC quét xếp/dỡ kiện theo chuyến (thêm kiểm tra phường/xã khi dỡ NHAP_KHO)
+-- 6. RPC quét mã kiện hàng theo chuyến (xếp lên xe / dỡ nhập kho)
 CREATE OR REPLACE FUNCTION public.nhan_vien_kho_quet_kien_chuyen(
   p_chuyen_xe_id BIGINT,
   p_ma TEXT,
@@ -280,8 +453,6 @@ DECLARE
   v_trang_thai_moi VARCHAR;
   v_hanh_dong TEXT;
   v_ghi_chu TEXT;
-  v_khop_gui BOOLEAN := FALSE;
-  v_khop_nhan BOOLEAN := FALSE;
 BEGIN
   SELECT nv.* INTO v_nv
   FROM public.nhan_vien nv
@@ -440,20 +611,11 @@ BEGIN
       RAISE EXCEPTION 'Kiện hàng không thuộc chặng dỡ tại kho này';
     END IF;
 
-    -- Xác minh địa chỉ người gửi/người nhận thuộc phường/xã kho này hoặc kho cấp 2 trực thuộc
-    v_khop_gui := public.dia_chi_thuoc_kho_hoac_cap2(
-      v_don.nguoi_gui_dia_chi,
-      v_don.khu_vuc_lay_hang_id,
-      v_nv.kho_hang_id
-    );
-    v_khop_nhan := public.dia_chi_thuoc_kho_hoac_cap2(
-      v_don.nguoi_nhan_dia_chi,
-      v_don.khu_vuc_giao_hang_id,
-      v_nv.kho_hang_id
-    );
-    IF NOT (v_khop_gui OR v_khop_nhan) THEN
+    -- Cho phép nếu kho trên đơn thuộc hệ thống kho mình quản lý (mình / cấp 2 con)
+    -- HOẶC địa chỉ người gửi/nhận thuộc phường kho mình / kho cấp 2 con
+    IF NOT public.don_thuoc_pham_vi_kho_nhap(v_don.id, v_nv.kho_hang_id, FALSE) THEN
       RAISE EXCEPTION
-        'Không thể dỡ nhập kho: cả địa chỉ người gửi (%) và người nhận (%) đều không thuộc phường/xã của % (%)%',
+        'Không thể dỡ nhập kho: kho trên đơn và địa chỉ gửi/nhận (% / %) đều không thuộc % (%)%',
         v_don.nguoi_gui_dia_chi,
         v_don.nguoi_nhan_dia_chi,
         COALESCE(v_kho_nv.ten_kho, 'kho này'),
@@ -519,9 +681,60 @@ REVOKE ALL ON FUNCTION public.dia_chi_khop_khu_vuc_kho(TEXT, BIGINT, BIGINT) FRO
 GRANT EXECUTE ON FUNCTION public.dia_chi_khop_khu_vuc_kho(TEXT, BIGINT, BIGINT) TO authenticated;
 REVOKE ALL ON FUNCTION public.dia_chi_thuoc_kho_hoac_cap2(TEXT, BIGINT, BIGINT) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.dia_chi_thuoc_kho_hoac_cap2(TEXT, BIGINT, BIGINT) TO authenticated;
+REVOKE ALL ON FUNCTION public.don_thuoc_pham_vi_kho_nhap(BIGINT, BIGINT, BOOLEAN) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.don_thuoc_pham_vi_kho_nhap(BIGINT, BIGINT, BOOLEAN) TO authenticated;
 REVOKE ALL ON FUNCTION public.nhan_vien_kho_nhap_kien(TEXT) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.nhan_vien_kho_nhap_kien(TEXT) TO authenticated;
 REVOKE ALL ON FUNCTION public.nhan_vien_kho_quet_kien_chuyen(BIGINT, TEXT, TEXT) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.nhan_vien_kho_quet_kien_chuyen(BIGINT, TEXT, TEXT) TO authenticated;
+
+-- 7. Đồng bộ dữ liệu cho các kiện đã quét nhập kho lẻ trước đó nhưng chưa cập nhật
+--    trạng thái dỡ trên chặng chuyến xe đã đến (ví dụ VEXE9079584A3B8, VEX168A41E75D69)
+WITH pending_sync AS (
+  SELECT DISTINCT ON (c.id, ct.don_hang_id)
+    ct.chuyen_xe_id,
+    c.id AS chang_id,
+    ct.don_hang_id,
+    c.kho_den_id,
+    nk.nhan_vien_id,
+    nk.thoi_gian
+  FROM public.chi_tiet_chuyen_xe ct
+  JOIN public.chuyen_xe cx ON cx.id = ct.chuyen_xe_id
+  JOIN public.chuyen_xe_chang c ON c.chuyen_xe_id = cx.id
+  JOIN public.don_hang dh ON dh.id = ct.don_hang_id
+  JOIN public.nhat_ky_don_hang nk
+    ON nk.don_hang_id = ct.don_hang_id
+   AND nk.kho_id = c.kho_den_id
+   AND nk.hanh_dong = 'Nhân viên kho đã quét nhập kiện'
+   AND nk.thoi_gian >= ct.ngay_xep_hang
+  WHERE (ct.chuyen_xe_chang_id = c.id OR ct.chuyen_xe_chang_id IS NULL)
+    AND c.trang_thai = 'DA_DEN'
+    AND cx.trang_thai NOT IN ('DA_HOAN_THANH', 'DA_HUY')
+    AND dh.kho_hien_tai_id = c.kho_den_id
+    AND dh.trang_thai IN ('DEN_KHO_TRUNG_CHUYEN', 'DEN_KHO_DICH')
+    AND NOT EXISTS (
+      SELECT 1 FROM public.quet_nhap_kho_chang qn
+      WHERE qn.chuyen_xe_chang_id = c.id
+        AND qn.don_hang_id = ct.don_hang_id
+    )
+  ORDER BY c.id, ct.don_hang_id, nk.thoi_gian DESC
+),
+upd AS (
+  UPDATE public.chi_tiet_chuyen_xe ct
+  SET chuyen_xe_chang_id = ps.chang_id,
+      trang_thai = 'DA_DO_HANG',
+      da_quet_nhap_kho = TRUE,
+      ngay_do_hang = COALESCE(ct.ngay_do_hang, ps.thoi_gian, NOW())
+  FROM pending_sync ps
+  WHERE ct.chuyen_xe_id = ps.chuyen_xe_id
+    AND ct.don_hang_id = ps.don_hang_id
+  RETURNING ps.chang_id, ps.don_hang_id, ps.kho_den_id, ps.nhan_vien_id, ps.thoi_gian
+)
+INSERT INTO public.quet_nhap_kho_chang (
+  chuyen_xe_chang_id, don_hang_id, kho_hang_id, nhan_vien_id, quet_luc
+)
+SELECT chang_id, don_hang_id, kho_den_id, nhan_vien_id, COALESCE(thoi_gian, NOW())
+FROM upd
+ON CONFLICT (chuyen_xe_chang_id, don_hang_id) DO NOTHING;
 
 NOTIFY pgrst, 'reload schema';

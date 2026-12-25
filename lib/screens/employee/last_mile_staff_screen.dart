@@ -914,7 +914,7 @@ class _LastMileStaffScreenState extends State<LastMileStaffScreen> {
                   : _pickup
                   ? Icons.navigation_rounded
                   : delivering
-                  ? Icons.check_circle_outline_rounded
+                  ? Icons.navigation_rounded
                   : Icons.delivery_dining_rounded,
               size: 19,
             ),
@@ -926,7 +926,7 @@ class _LastMileStaffScreenState extends State<LastMileStaffScreen> {
                         ? 'Chỉ đường & lấy hàng'
                         : 'Nhận đơn & chỉ đường'
                   : delivering
-                  ? 'Xác nhận đã giao'
+                  ? 'Chỉ đường & giao hàng'
                   : 'Bắt đầu giao hàng',
               style: const TextStyle(fontWeight: FontWeight.w800),
             ),
@@ -1123,118 +1123,14 @@ class _LastMileStaffScreenState extends State<LastMileStaffScreen> {
     final id = (item['id'] as num).toInt();
     final delivering = item['trang_thai'] == 'DANG_GIAO_HANG';
     final claimed = item['da_nhan'] == true;
-    final paymentInfo = LastMilePaymentInfo.fromOrder(
-      item,
-      isDelivery: !_pickup,
-    );
 
-    if (!_pickup && delivering && paymentInfo.hasData && paymentInfo.mustCollectCash) {
-      double requiredAmount = paymentInfo.amountToCollect;
-      double balance = 0;
-      try {
-        final walletCheck = await _service.deliveryWalletCheck(id);
-        requiredAmount =
-            (walletCheck['so_tien_can_doi_soat'] as num?)?.toDouble() ??
-            requiredAmount;
-        balance = (walletCheck['so_du'] as num?)?.toDouble() ?? 0;
-      } catch (_) {
-        try {
-          final wallet = await _walletService.getWalletInfo(forceRefresh: true);
-          balance = (wallet['so_du'] as num?)?.toDouble() ?? 0;
-        } catch (error) {
-          _showActionError('Không kiểm tra được số dư ví: $error');
-          return;
-        }
-      }
-      if (!mounted) return;
-      if (balance < requiredAmount) {
-        await showInsufficientReconciliationWalletDialog(
-          context,
-          balance: balance,
-          requiredAmount: requiredAmount,
-          isDelivery: true,
-          orderCode: '${item['ma_van_don'] ?? '#$id'}',
-        );
-        WalletService.invalidateCache();
-        if (mounted) await _load(silent: true);
-        return;
-      }
-      final accepted = await showDialog<bool>(
-        context: context,
-        builder: (dialogContext) => AlertDialog(
-          icon: const Icon(
-            Icons.payments_rounded,
-            color: Color(0xFFB45309),
-            size: 36,
-          ),
-          title: const Text('Xác nhận đã thu COD & trừ ví'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Đơn ${item['ma_van_don'] ?? '#$id'} có tiền thu hộ COD. '
-                'Hệ thống sẽ tự động trừ ví đối soát và chuyển ngay cho người gửi:',
-              ),
-              const SizedBox(height: 12),
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFF59E0B).withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                    color: const Color(0xFFF59E0B).withValues(alpha: 0.4),
-                  ),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      LastMilePaymentInfo.formatMoney(requiredAmount),
-                      style: const TextStyle(
-                        color: Color(0xFFB45309),
-                        fontSize: 22,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      'Số dư hiện tại: ${LastMilePaymentInfo.formatMoney(balance)}',
-                      style: const TextStyle(fontSize: 12.5),
-                    ),
-                    Text(
-                      'Còn lại sau đối soát: ${LastMilePaymentInfo.formatMoney(balance - requiredAmount)}',
-                      style: const TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w700,
-                        color: _jadePrimary,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext, false),
-              child: const Text('Quay lại'),
-            ),
-            FilledButton.icon(
-              style: FilledButton.styleFrom(
-                backgroundColor: _jadePrimary,
-                foregroundColor: Colors.white,
-              ),
-              onPressed: () => Navigator.pop(dialogContext, true),
-              icon: const Icon(Icons.check_rounded, size: 18),
-              label: const Text('Đã thu đủ • Hoàn tất'),
-            ),
-          ],
-        ),
-      );
-      if (accepted != true || !mounted) return;
-    } else if (_pickup && claimed) {
+    if (!_pickup && delivering) {
+      // Nhân viên giao hàng bắt buộc vào màn chỉ đường để chụp minh chứng trong bán kính 500 m
+      await _openInAppNavigation(item);
+      return;
+    }
+
+    if (_pickup && claimed) {
       final accepted = await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
@@ -1260,11 +1156,9 @@ class _LastMileStaffScreenState extends State<LastMileStaffScreen> {
     await _runForOrder(
       id,
       () => _service.confirm(id),
-      !_pickup && delivering && paymentInfo.hasData && paymentInfo.mustCollectCash
-          ? 'Đã giao hàng & trừ ${LastMilePaymentInfo.formatMoney(paymentInfo.amountToCollect)} ví đối soát'
-          : _pickup
+      _pickup
           ? 'Đã xác nhận lấy hàng'
-          : 'Đã cập nhật trạng thái giao hàng',
+          : 'Đã bắt đầu giao hàng — hãy chỉ đường tới điểm giao để chụp minh chứng',
     );
   }
 

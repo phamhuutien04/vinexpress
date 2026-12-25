@@ -74,7 +74,7 @@ class _WalletWithdrawalSheetState extends State<_WalletWithdrawalSheet> {
               controller: _amount,
               keyboardType: TextInputType.number,
               textInputAction: TextInputAction.done,
-              enableSuggestions: false,
+              enableSuggestions: true,
               autocorrect: false,
               inputFormatters: const [VndCurrencyInputFormatter()],
               decoration: const InputDecoration(

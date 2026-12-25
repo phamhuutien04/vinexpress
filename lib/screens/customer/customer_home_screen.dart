@@ -353,7 +353,55 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
     final inkPrimary = isDark ? const Color(0xFFF1FAF9) : _inkPrimary;
     final inkSecondary = isDark ? const Color(0xFF93B3AE) : _inkSecondary;
 
-    final homeTab = Scaffold(
+    final desktopHome = MediaQuery.sizeOf(context).width >= 1100;
+    final homeTab = desktopHome ? Scaffold(
+      backgroundColor: pageBg,
+      body: RefreshIndicator(
+        onRefresh: () => _loadOrderSummary(forceRefresh: true),
+        child: SingleChildScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.all(32),
+          child: Center(child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 1200),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              ClipRRect(borderRadius: BorderRadius.circular(24), child: _JadeHeroHeader(
+                displayName: displayName,
+                unreadNotifications: _unreadNotifications,
+                unreadSupport: _unreadSupport,
+                onAiTap: _openAiAssistant,
+                onSupportTap: _openSupportChat,
+                onNotificationsTap: _openNotifications,
+              )),
+              const SizedBox(height: 24),
+              Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Expanded(flex: 5, child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  Text('Tạo và tra cứu đơn', style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700, color: inkPrimary)),
+                  const SizedBox(height: 12),
+                  _FloatingCommandCard(cardBg: cardBg, cardBorder: cardBorder, inkPrimary: inkPrimary, inkSecondary: inkSecondary, isDark: isDark, onCreateOrder: () => _openCreateOrder(context), onScanQr: _scanTrackingQr, onTrack: (code) => _trackOrder(context, code)),
+                ])),
+                const SizedBox(width: 24),
+                Expanded(flex: 6, child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  Row(children: [Expanded(child: Text('Đơn hàng của bạn', style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700, color: inkPrimary))), TextButton(onPressed: () => _openHistory(context), child: const Text('Xem tất cả'))]),
+                  const SizedBox(height: 12),
+                  if (_loadingSummary) const _SummarySkeleton()
+                  else if (_summaryError != null) CustomerPanel(child: CustomerEmptyState(icon: Icons.cloud_off_outlined, title: 'Chưa tải được đơn hàng', message: _summaryError!, actionLabel: 'Thử lại', onAction: _loadOrderSummary))
+                  else _JadeOrderStatsRow(waiting: _waitingCount, delivering: _deliveringCount, delivered: _deliveredCount, cardBg: cardBg, cardBorder: cardBorder, inkPrimary: inkPrimary, inkSecondary: inkSecondary, isDark: isDark,
+                    onWaiting: () => _openHistory(context, title: 'Đơn chờ lấy hàng', statuses: const {'CHO_LAY_HANG'}),
+                    onDelivering: () => _openHistory(context, title: 'Đơn đang giao', statuses: const {'DA_LAY_HANG', 'DANG_VAN_CHUYEN', 'DEN_KHO_TRUNG_CHUYEN', 'DEN_KHO_DICH', 'GIAO_CHO_SHIPPER', 'DANG_GIAO_HANG'}),
+                    onDelivered: () => _openHistory(context, title: 'Đơn đã giao', statuses: const {'DA_GIAO_HANG'})),
+                  const SizedBox(height: 24),
+                  Text('Đơn gần đây', style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700, color: inkPrimary)),
+                  const SizedBox(height: 12),
+                  if (_loadingSummary) const CustomerSkeleton(height: 76)
+                  else if (_recentOrders.isEmpty) CustomerPanel(child: CustomerEmptyState(icon: Icons.inventory_2_outlined, title: 'Chưa có đơn hàng', message: 'Tạo đơn đầu tiên để bắt đầu gửi hàng.', actionLabel: 'Tạo đơn mới', onAction: () => _openCreateOrder(context)))
+                  else _JadeRecentOrdersList(orders: _recentOrders, cardBg: cardBg, cardBorder: cardBorder, inkPrimary: inkPrimary, inkSecondary: inkSecondary, isDark: isDark),
+                ])),
+              ]),
+            ]),
+          )),
+        ),
+      ),
+    ) : Scaffold(
       backgroundColor: pageBg,
       body: RefreshIndicator(
         color: _jadePrimary,
@@ -363,7 +411,9 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
           padding: const EdgeInsets.only(bottom: 32),
           child: Center(
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 680),
+              constraints: BoxConstraints(
+                maxWidth: MediaQuery.sizeOf(context).width >= 1100 ? 1100 : 680,
+              ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [

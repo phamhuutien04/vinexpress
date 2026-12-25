@@ -254,7 +254,9 @@ class _CustomerWalletScreenState extends State<CustomerWalletScreen> {
           padding: const EdgeInsets.only(bottom: 32),
           child: Center(
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 680),
+              constraints: BoxConstraints(
+                maxWidth: MediaQuery.sizeOf(context).width >= 1100 ? 1100 : 680,
+              ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -837,7 +839,7 @@ class _CustomerTopUpAmountSheetState extends State<_CustomerTopUpAmountSheet> {
                   controller: _controller,
                   keyboardType: TextInputType.number,
                   textInputAction: TextInputAction.done,
-                  enableSuggestions: false,
+                  enableSuggestions: true,
                   autocorrect: false,
                   inputFormatters: const [VndCurrencyInputFormatter()],
                   onChanged: (value) {

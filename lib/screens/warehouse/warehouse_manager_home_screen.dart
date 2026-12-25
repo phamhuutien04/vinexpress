@@ -4529,7 +4529,7 @@ class _CreateWarehouseEmployeeDialogState
     bool obscure = false,
   }) => TextFormField(
     controller: controller,
-    obscureText: obscure,
+    obscureText: false,
     decoration: InputDecoration(labelText: label, prefixIcon: Icon(icon)),
     validator: (value) {
       if ((value ?? '').trim().isEmpty) return 'Không được để trống';

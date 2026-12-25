@@ -5987,7 +5987,7 @@ class _CreateEmployeeDialogState extends State<_CreateEmployeeDialog> {
     bool obscure = false,
   }) => TextFormField(
     controller: controller,
-    obscureText: obscure,
+    obscureText: false,
     decoration: InputDecoration(labelText: label, prefixIcon: Icon(icon)),
     validator: (value) {
       final text = value?.trim() ?? '';

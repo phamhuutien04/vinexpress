@@ -145,7 +145,9 @@ class _OrderHistoryScreenState extends State<OrderHistoryScreen> {
           padding: const EdgeInsets.only(bottom: 32),
           child: Center(
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 680),
+              constraints: BoxConstraints(
+                maxWidth: MediaQuery.sizeOf(context).width >= 1100 ? 1100 : 680,
+              ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [

@@ -20,8 +20,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final _passwordController = TextEditingController();
   final _confirmPasswordController = TextEditingController();
   final _authService = CustomerAuthService();
-  bool _obscurePassword = true;
-  bool _obscureConfirmPassword = true;
+  bool _obscurePassword = false;
+  bool _obscureConfirmPassword = false;
   bool _isLoading = false;
   bool _isEmployee = false;
   String _employeeRole = 'SHIPPER';

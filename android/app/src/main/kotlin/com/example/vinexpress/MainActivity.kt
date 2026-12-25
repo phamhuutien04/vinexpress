@@ -9,8 +9,10 @@ import android.content.Intent
 import android.media.AudioAttributes
 import android.media.RingtoneManager
 import android.os.Build
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.view.WindowManager
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -20,6 +22,27 @@ class MainActivity : FlutterActivity() {
         private const val CHANNEL_NAME = "com.vinexpress.app/system_notifications"
         private const val NOTIFICATION_CHANNEL_ID = "vinexpress_status_alerts_v2"
         private const val NOTIFICATION_CHANNEL_TITLE = "Thông báo đơn hàng & ví VinExpress"
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        allowScreenshotsAndRecording()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        allowScreenshotsAndRecording()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) {
+            allowScreenshotsAndRecording()
+        }
+    }
+
+    private fun allowScreenshotsAndRecording() {
+        window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {

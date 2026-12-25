@@ -900,7 +900,7 @@ Future<String?> _askNewPassword(BuildContext context) async {
           children: [
             TextField(
               controller: password,
-              obscureText: true,
+              obscureText: false,
               decoration: const InputDecoration(
                 labelText: 'Mật khẩu mới',
                 helperText: 'Ít nhất 6 ký tự',
@@ -909,7 +909,7 @@ Future<String?> _askNewPassword(BuildContext context) async {
             const SizedBox(height: 12),
             TextField(
               controller: confirm,
-              obscureText: true,
+              obscureText: false,
               decoration: const InputDecoration(labelText: 'Nhập lại mật khẩu mới'),
             ),
             if (error != null) ...[

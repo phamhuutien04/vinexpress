@@ -92,7 +92,14 @@ class _PickupNavigationScreenState extends State<PickupNavigationScreen> {
     final current = _simulatedArrivalPosition ?? _current;
     final destination = _destination;
     if (current == null || destination == null) return null;
-    return const Distance().as(LengthUnit.Meter, current, destination);
+    final straightMeters = const Distance().as(
+      LengthUnit.Meter,
+      current,
+      destination,
+    );
+    if (_simulatedArrivalPosition != null) return straightMeters;
+    final routeMeters = _distanceKm == null ? 0.0 : _distanceKm! * 1000;
+    return routeMeters > straightMeters ? routeMeters : straightMeters;
   }
 
   bool get _canCaptureEvidence => (_metersToTarget ?? double.infinity) <= 500;
@@ -954,61 +961,155 @@ class _PickupNavigationScreenState extends State<PickupNavigationScreen> {
   Future<void> _confirmDeliveryStep() async {
     final id = (widget.order['id'] as num?)?.toInt();
     if (id == null) return;
-    double? walletBalance;
-    double? deductAmount;
-    if (_isDelivering) {
-      final info = LastMilePaymentInfo.fromOrder(
-        widget.order,
-        isDelivery: true,
-      );
-      if (info.hasData && info.mustCollectCash) {
-        final check = await _verifyWalletBalance(
-          orderId: id,
-          fallbackRequired: info.amountToCollect,
-          isDelivery: true,
-        );
-        if (check == null || !mounted) return;
-        walletBalance = check.balance;
-        deductAmount = check.requiredAmount;
-        if (walletBalance < deductAmount) {
-          await showInsufficientReconciliationWalletDialog(
-            context,
-            balance: walletBalance,
-            requiredAmount: deductAmount,
-            isDelivery: true,
-            orderCode: '${widget.order['ma_van_don'] ?? '#$id'}',
-          );
-          WalletService.invalidateCache();
-          return;
-        }
-        final accepted = await _confirmCashNoticeDialog(
-          title: 'Xác nhận đã thu COD & trừ ví',
-          headline: 'Trước khi hoàn tất, đảm bảo bạn đã thu đủ COD từ người nhận:',
-          info: info,
-          confirmLabel: 'Đã thu đủ & trừ ví',
-          walletBalance: walletBalance,
-          deductAmount: deductAmount,
-        );
-        if (accepted != true || !mounted) return;
-      }
-    }
-    _stopSimulation();
-    setState(() => _confirming = true);
-    try {
-      await _service.confirm(id);
-      WalletService.invalidateCache();
-      if (!mounted) return;
-      final wasDelivering = _isDelivering;
-      if (wasDelivering) {
-        final note = deductAmount != null && deductAmount > 0
-            ? ' • Đã trừ ${LastMilePaymentInfo.formatMoney(deductAmount)} ví đối soát'
-            : '';
-        _showMessage('Đã xác nhận giao hàng thành công$note');
-        Navigator.of(context).pop(true);
-      } else {
+    if (!_isDelivering) {
+      _stopSimulation();
+      setState(() => _confirming = true);
+      try {
+        await _service.confirm(id);
+        WalletService.invalidateCache();
+        if (!mounted) return;
         setState(() => widget.order['trang_thai'] = 'DANG_GIAO_HANG');
         _showMessage('Đã bắt đầu giao hàng');
+      } catch (error) {
+        if (error.toString().contains(
+          'Bắt buộc chụp ảnh minh chứng trong phạm vi 500 m',
+        )) {
+          // The server already has this order in the delivery stage. The
+          // local copy may be stale after returning from navigation.
+          if (mounted) {
+            setState(() => widget.order['trang_thai'] = 'DANG_GIAO_HANG');
+            _showMessage('Đơn đang giao. Hãy chụp ảnh để hoàn tất.');
+          }
+        } else {
+          _showError(error.toString().replaceFirst('Exception: ', ''));
+        }
+      } finally {
+        if (mounted) setState(() => _confirming = false);
       }
+      return;
+    }
+
+    final destination = _destination;
+    if (destination == null) {
+      _showError('Chưa có tọa độ điểm giao hàng');
+      return;
+    }
+    final displayedDistance = _metersToTarget;
+    if (displayedDistance == null) {
+      _showError('Chưa xác định được vị trí hiện tại của nhân viên');
+      return;
+    }
+    if (displayedDistance > 500) {
+      _showError(
+        'Bạn còn cách điểm giao ${displayedDistance.round()} m. '
+        'Chỉ được xác nhận đã giao hàng trong phạm vi 500 m.',
+      );
+      return;
+    }
+
+    double? walletBalance;
+    double? deductAmount;
+    final info = LastMilePaymentInfo.fromOrder(
+      widget.order,
+      isDelivery: true,
+    );
+    if (info.hasData && info.mustCollectCash) {
+      final check = await _verifyWalletBalance(
+        orderId: id,
+        fallbackRequired: info.amountToCollect,
+        isDelivery: true,
+      );
+      if (check == null || !mounted) return;
+      walletBalance = check.balance;
+      deductAmount = check.requiredAmount;
+      if (walletBalance < deductAmount) {
+        await showInsufficientReconciliationWalletDialog(
+          context,
+          balance: walletBalance,
+          requiredAmount: deductAmount,
+          isDelivery: true,
+          orderCode: '${widget.order['ma_van_don'] ?? '#$id'}',
+        );
+        WalletService.invalidateCache();
+        return;
+      }
+      final accepted = await _confirmCashNoticeDialog(
+        title: 'Xác nhận đã thu COD & trừ ví',
+        headline:
+            'Trước khi hoàn tất, đảm bảo bạn đã thu đủ COD từ người nhận:',
+        info: info,
+        confirmLabel: 'Đã thu đủ & trừ ví • Chụp ảnh',
+        walletBalance: walletBalance,
+        deductAmount: deductAmount,
+      );
+      if (accepted != true || !mounted) return;
+    }
+
+    _stopSimulation();
+    final source = await _chooseEvidenceSource(
+      title: 'Ảnh minh chứng đã giao hàng',
+    );
+    if (source == null || !mounted) return;
+
+    setState(() => _confirming = true);
+    try {
+      final evidencePosition = await _evidencePosition();
+      final distanceMeters = const Distance().as(
+        LengthUnit.Meter,
+        evidencePosition,
+        destination,
+      );
+      if (distanceMeters > 500) {
+        throw Exception(
+          'Bạn còn cách điểm giao ${distanceMeters.round()} m. '
+          'Chỉ được chụp minh chứng trong phạm vi 500 m.',
+        );
+      }
+      final image = await _imagePicker.pickImage(
+        source: source,
+        imageQuality: 65,
+        maxWidth: 600,
+        maxHeight: 600,
+      );
+      if (image == null) return;
+      final trackingCode = '${widget.order['ma_van_don']}';
+      final stampedImage = await _evidenceImageService.stamp(
+        sourceBytes: await image.readAsBytes(),
+        orderId: id,
+        trackingCode: trackingCode,
+        evidenceLabel: 'XÁC NHẬN NHÂN VIÊN ĐÃ GIAO HÀNG',
+        employeeName: _employeeName,
+        address: _address,
+        latitude: evidencePosition.latitude,
+        longitude: evidencePosition.longitude,
+        capturedAt: DateTime.now(),
+      );
+      final evidenceUrl = await _cloudinaryService.uploadEvidence(
+        imageBytes: stampedImage,
+        trackingCode: trackingCode,
+        evidenceType: 'delivery_staff_evidence',
+        orderId: id,
+        address: _address,
+        latitude: evidencePosition.latitude,
+        longitude: evidencePosition.longitude,
+      );
+      await _service.confirmDeliveryWithEvidence(
+        orderId: id,
+        evidenceUrl: evidenceUrl,
+        latitude: evidencePosition.latitude,
+        longitude: evidencePosition.longitude,
+        deliveryLatitude: destination.latitude,
+        deliveryLongitude: destination.longitude,
+      );
+      WalletService.invalidateCache();
+      if (!mounted) return;
+      final note = deductAmount != null && deductAmount > 0
+          ? ' • Đã trừ ${LastMilePaymentInfo.formatMoney(deductAmount)} ví đối soát'
+          : '';
+      _showMessage('Đã xác nhận giao hàng thành công$note');
+      Navigator.of(context).pop(true);
+    } on CloudinaryUploadException catch (error) {
+      _showError(error.message);
     } catch (error) {
       _showError(error.toString().replaceFirst('Exception: ', ''));
     } finally {
@@ -1016,7 +1117,9 @@ class _PickupNavigationScreenState extends State<PickupNavigationScreen> {
     }
   }
 
-  Future<ImageSource?> _chooseEvidenceSource() async {
+  Future<ImageSource?> _chooseEvidenceSource({
+    String title = 'Ảnh minh chứng đã lấy hàng',
+  }) async {
     final isDesktop =
         !kIsWeb &&
         (defaultTargetPlatform == TargetPlatform.windows ||
@@ -1034,7 +1137,7 @@ class _PickupNavigationScreenState extends State<PickupNavigationScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                'Ảnh minh chứng đã lấy hàng',
+                title,
                 style: Theme.of(
                   sheetContext,
                 ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
@@ -2114,11 +2217,15 @@ class _PickupNavigationScreenState extends State<PickupNavigationScreen> {
                             ? Icons.hourglass_top_rounded
                             : widget.isDelivery
                             ? (_isDelivering
-                                  ? Icons.check_circle_rounded
+                                  ? (_canCaptureEvidence
+                                        ? Icons.camera_alt_rounded
+                                        : Icons.location_on_outlined)
                                   : Icons.delivery_dining_rounded)
                             : !_isClaimed
                             ? Icons.pan_tool_alt_outlined
-                            : Icons.inventory_2_rounded,
+                            : (_canCaptureEvidence
+                                  ? Icons.camera_alt_rounded
+                                  : Icons.location_on_outlined),
                         size: 19,
                       ),
                       label: Text(
@@ -2126,11 +2233,15 @@ class _PickupNavigationScreenState extends State<PickupNavigationScreen> {
                             ? 'Đang xử lý...'
                             : widget.isDelivery
                             ? (_isDelivering
-                                  ? 'Đã giao hàng'
+                                  ? (_canCaptureEvidence
+                                        ? 'Chụp ảnh & giao hàng'
+                                        : 'Đã giao hàng (cần ≤ 500m)')
                                   : 'Bắt đầu giao hàng')
                             : !_isClaimed
                             ? 'Nhận đơn này'
-                            : 'Đã lấy hàng',
+                            : (_canCaptureEvidence
+                                  ? 'Chụp ảnh & lấy hàng'
+                                  : 'Đã lấy hàng (cần ≤ 500m)'),
                         style: const TextStyle(
                           fontWeight: FontWeight.w800,
                           fontSize: 14.5,

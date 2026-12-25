@@ -30,7 +30,7 @@ class _LoginScreenState extends State<LoginScreen> {
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   final _authService = CustomerAuthService();
-  bool _obscurePassword = true;
+  bool _obscurePassword = false;
   bool _isLoading = false;
   StreamSubscription<AuthState>? _authSubscription;
   bool _handlingGoogleResult = false;
