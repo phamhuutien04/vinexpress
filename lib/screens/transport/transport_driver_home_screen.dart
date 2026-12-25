@@ -998,10 +998,10 @@ class _TripCard extends StatelessWidget {
     final next = switch (status) {
       'CHO_KHOI_HANH' || 'DANG_XEP_HANG' => (
         'DANG_DI',
-        hasCompletedStage ? 'Chạy chặng quay về' : 'Bắt đầu chạy',
+        hasCompletedStage ? 'Chạy chặng tiếp theo' : 'Bắt đầu chạy',
       ),
       'DANG_DI' => ('DA_DEN', 'Đã đến kho'),
-      'DA_DEN' when hasWaitingStage => ('DANG_DI', 'Chạy chặng quay về'),
+      'DA_DEN' when hasWaitingStage => ('DANG_DI', 'Chạy chặng tiếp theo'),
       'DA_DEN' => ('DA_HOAN_THANH', 'Hoàn thành chuyến'),
       _ => null,
     };
@@ -1535,7 +1535,7 @@ class _TripActions extends StatelessWidget {
             label: Text(
               departureBlocked
                   ? (stages.any((stage) => stage['trang_thai'] == 'DA_DEN')
-                        ? 'Chờ kho niêm phong chặng về'
+                        ? 'Chờ kho niêm phong chặng tiếp theo'
                         : 'Chờ kho niêm phong xe')
                   : next!.$2,
             ),

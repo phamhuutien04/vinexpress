@@ -60,18 +60,20 @@ class WarehouseEmployeeService {
   }) async {
     try {
       final data = await _client.rpc(
-        'nhan_vien_kho_quet_kien_chuyen',
+        action == 'XEP_CHANG_TIEP'
+            ? 'nhan_vien_kho_quet_kien_chang_tiep'
+            : 'nhan_vien_kho_quet_kien_chuyen',
         params: {
           'p_chuyen_xe_id': tripId,
           'p_ma': code.trim(),
-          'p_thao_tac': action,
+          if (action != 'XEP_CHANG_TIEP') 'p_thao_tac': action,
         },
       );
       final result = '$data';
       if (staffId != null) {
         await _ensureScanActivityLogged(
           code: code.trim(),
-          action: action,
+          action: action == 'XEP_CHANG_TIEP' ? 'XEP_LEN_XE' : action,
           staffId: staffId,
           warehouseId: warehouseId,
           tripId: tripId,
