@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/utils/warehouse_trip_actions.dart';
 import '../../widgets/account_avatar.dart';
 import 'package:flutter/services.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
@@ -614,10 +615,10 @@ class _TripScannerState extends State<_TripScanner> {
       return;
     }
     if (trip['thao_tac'] != 'XEP_LEN_XE' &&
-        !(trip['thao_tac'] == 'NHAP_KHO' && trip['da_do_xong'] == true && trip['da_niem_phong'] != true)) {
+        !canSealNextWarehouseLeg(trip)) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Chỉ kho xuất phát mới được niêm phong xe'),
+          content: Text('Không còn chặng chờ khởi hành từ kho này hoặc chưa dỡ xong kiện'),
         ),
       );
       return;
@@ -758,24 +759,6 @@ class _TripScannerState extends State<_TripScanner> {
                       saving: _saving,
                       onScan: _receiveAtWarehouse,
                       onManual: _receiveAtWarehouseManual,
-                    ),
-                    const SizedBox(height: 10),
-                    OutlinedButton.icon(
-                      onPressed: _saving ? null : () async {
-                        await Navigator.of(context).push<void>(MaterialPageRoute(
-                          builder: (_) => _WarehouseQrScanner(
-                            title: 'Quét xác nhận kiện hoàn',
-                            onScanCode: (code) async {
-                              await widget.service.confirmReturnedParcel(code);
-                              await widget.onActivityLogged();
-                              return 'Đã xác nhận nhận lại kiện tại kho';
-                            },
-                          ),
-                        ));
-                        if (mounted) await widget.onActivityLogged();
-                      },
-                      icon: const Icon(Icons.assignment_return_outlined),
-                      label: const Text('Quét xác nhận kiện hoàn'),
                     ),
                     const SizedBox(height: 28),
                     Row(
@@ -1045,7 +1028,7 @@ class _TripScannerState extends State<_TripScanner> {
                                       ),
                                     ),
                                   ),
-                                  if (!selectedTripSealed && unloadComplete) ...[
+                                  if (canSealNextWarehouseLeg(selectedTrip)) ...[
                                     const SizedBox(height: 10),
                                     OutlinedButton.icon(
                                       onPressed: _saving ? null : _sealTrip,
