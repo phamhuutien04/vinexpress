@@ -545,8 +545,8 @@ class OrderService {
   }
 
   Future<_Coordinates> _resolveCoordinatesForAddress(String address) async {
-    // Shared mobile/web pipeline. Only native platforms have a device geocoder;
-    // both can attempt the same direct Photon and Nominatim provider requests.
+    // Native devices try the device geocoder first. Both native and web use
+    // Nominatim for external address lookup; order creation never calls Photon.
     final queries = <String>[
       address.trim(),
       _administrativeAddress(address),
@@ -558,37 +558,6 @@ class OrderService {
       final deviceCoordinates = await _coordinatesFromDeviceGeocoder(query);
       if (deviceCoordinates != null) return deviceCoordinates;
 
-      try {
-        final uri = Uri.https('photon.komoot.io', '/api/', {
-          'q': '$query, Việt Nam',
-          'limit': '1',
-        });
-        final response = await _httpClient
-            .get(uri)
-            .timeout(const Duration(seconds: 15));
-        if (response.statusCode != 200) throw const FormatException();
-        final decoded = jsonDecode(utf8.decode(response.bodyBytes));
-        if (decoded is! Map || decoded['features'] is! List) throw const FormatException();
-        final features = decoded['features'] as List;
-        if (features.isEmpty) throw const FormatException();
-        final feature = Map<String, dynamic>.from(features.first as Map);
-        final geometry = Map<String, dynamic>.from(
-          feature['geometry'] as Map? ?? const {},
-        );
-        final coordinates = geometry['coordinates'];
-        if (coordinates is! List || coordinates.length < 2) throw const FormatException();
-        final longitude = (coordinates[0] as num?)?.toDouble();
-        final latitude = (coordinates[1] as num?)?.toDouble();
-        if (latitude != null && longitude != null &&
-            latitude.isFinite && longitude.isFinite &&
-            latitude >= -90 && latitude <= 90 && longitude >= -180 && longitude <= 180) {
-          return _Coordinates(latitude: latitude, longitude: longitude);
-        }
-      } catch (_) {
-        // Thử truy vấn địa chỉ rút gọn tiếp theo.
-      }
-
-      // Do not skip this fallback when Photon returns an HTTP error or no result.
       final fallback = await _coordinatesFromNominatim(query);
       if (fallback != null) return fallback;
     }

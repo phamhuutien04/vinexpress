@@ -12,17 +12,17 @@ http.Response jsonResponse(Object body, http.Request request, [int status = 200]
 
 void main() {
   for (final distance in [30000.0, 30010.0]) {
-    test('web quote at $distance meters uses direct providers and 30 km policy', () async {
+    test('web quote at $distance meters uses Nominatim and 30 km policy', () async {
       final requests = <http.Request>[];
       var lookups = 0;
       final client = MockClient((request) async {
         requests.add(request);
-        if (request.url.host == 'photon.komoot.io') {
+        if (request.url.host == 'nominatim.openstreetmap.org') {
           lookups++;
-          return jsonResponse({'features': [{
-            'geometry': {'coordinates': [105.8 + lookups / 1000,
-              21 + distance / 10000 + lookups / 1000]},
-          }]}, request);
+          return jsonResponse([{
+            'lat': '${21 + distance / 10000 + lookups / 1000}',
+            'lon': '${105.8 + lookups / 1000}',
+          }], request);
         }
         if (request.url.host == 'router.project-osrm.org') {
           return jsonResponse({'routes': [{'distance': distance}]}, request);
@@ -43,6 +43,7 @@ void main() {
       expect(quote.vehicle, distance == 30000 ? 'XE_MAY' : 'XE_TAI');
       expect(quote.shippingFee, distance == 30000 ? 150000 : 33000);
       expect(requests.any((r) => r.url.path.contains('/functions/')), isFalse);
+      expect(requests.any((r) => r.url.host == 'photon.komoot.io'), isFalse);
       final count = requests.length;
       await service.calculateShippingQuote(
         senderAddress: 'Điểm gửi $distance', receiverAddress: 'Điểm nhận $distance', weight: 1,
@@ -67,10 +68,9 @@ void main() {
       (e) => e.message, 'message', contains('Không tìm thấy tọa độ'))));
     expect(createCalls, 0);
   });
-  test('Photon HTTP failure falls back directly to Nominatim without Edge Functions', () async {
+  test('lookup uses Nominatim directly without Photon or Edge Functions', () async {
     var fallbackCalls = 0;
     final client = MockClient((request) async {
-      if (request.url.host == 'photon.komoot.io') return jsonResponse({}, request, 503);
       if (request.url.host == 'nominatim.openstreetmap.org') {
         fallbackCalls++;
         return jsonResponse([{'lat': '20.98', 'lon': '105.75'}], request);
