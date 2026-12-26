@@ -1993,6 +1993,9 @@ class _OrdersState extends State<_Orders> {
     ('IN_TRANSIT', 'Vận chuyển'),
     ('DELIVERING', 'Đang giao'),
     ('DELIVERED', 'Đã giao'),
+    ('CHO_HOAN', 'Chờ hoàn'),
+    ('DANG_HOAN', 'Đang hoàn'),
+    ('DA_HOAN', 'Đã hoàn'),
   ];
 
   @override
@@ -2012,6 +2015,7 @@ class _OrdersState extends State<_Orders> {
       'DELIVERING' =>
         status == 'DANG_GIAO_HANG' || status == 'GIAO_CHO_SHIPPER',
       'DELIVERED' => status == 'DA_GIAO_HANG' || status == 'DA_GIAO',
+      'CHO_HOAN' || 'DANG_HOAN' || 'DA_HOAN' => item['tinh_trang_hoan'] == filter,
       _ => true,
     };
   }
@@ -2046,6 +2050,10 @@ class _OrdersState extends State<_Orders> {
     'DANG_GIAO_HANG' => ('Đang giao hàng', AppColors.info),
     'DA_GIAO_HANG' || 'DA_GIAO' => ('Đã giao', AppColors.success),
     'HOAN_HANG' => ('Hoàn hàng', AppColors.error),
+    'GIAO_HANG_THAT_BAI' => ('Giao thất bại', AppColors.error),
+    'CHO_HOAN' => ('Chờ hoàn', AppColors.warning),
+    'DANG_HOAN' => ('Đang hoàn', AppColors.info),
+    'DA_HOAN' => ('Đã hoàn cho người gửi', AppColors.success),
     'DA_HUY' => ('Đã hủy', AppColors.error),
     _ => (status, AppColors.textSecondary),
   };
@@ -2071,7 +2079,7 @@ class _OrdersState extends State<_Orders> {
   }
 
   void _showOrderDetails(Map<String, dynamic> item) {
-    final (statusLabel, statusColor) = _orderStatus('${item['trang_thai']}');
+    final (statusLabel, statusColor) = _orderStatus('${item['tinh_trang_hoan'] ?? item['trang_thai']}');
     final cod = _formatMoney(item['cod']);
     final fee = _formatMoney(item['phi_van_chuyen']);
     final isDesktop = MediaQuery.sizeOf(context).width >= 900;
@@ -2280,7 +2288,7 @@ class _OrdersState extends State<_Orders> {
                 ],
                 rows: items.map((item) {
                   final (statusLabel, statusColor) = _orderStatus(
-                    '${item['trang_thai'] ?? ''}',
+                    '${item['tinh_trang_hoan'] ?? item['trang_thai'] ?? ''}',
                   );
                   final atWarehouse =
                       widget.warehouseId != null &&
@@ -2505,7 +2513,7 @@ class _OrdersState extends State<_Orders> {
                       else
                         ...items.map((item) {
                           final (statusLabel, statusColor) = _orderStatus(
-                            '${item['trang_thai'] ?? ''}',
+                            '${item['tinh_trang_hoan'] ?? item['trang_thai'] ?? ''}',
                           );
                           final atWarehouse =
                               widget.warehouseId != null &&

@@ -37,7 +37,15 @@ class WarehouseManagerService {
         'quan_ly_kho_don_theo_kho',
         params: {'p_kho_id': warehouseId},
       );
-      return List<Map<String, dynamic>>.from(data as List);
+      final rows = (data as List).map((row) => Map<String, dynamic>.from(row as Map)).toList();
+      final phases = await _client.rpc(
+        'quan_ly_kho_theo_doi_hoan', params: {'p_kho_id': warehouseId},
+      );
+      final byId = {for (final phase in phases as List) '${phase['id']}': phase['tinh_trang_hoan']};
+      for (final row in rows) {
+        row['tinh_trang_hoan'] = byId['${row['id']}'];
+      }
+      return rows;
     } on PostgrestException catch (error) {
       throw WarehouseManagerException(_message(error));
     }
