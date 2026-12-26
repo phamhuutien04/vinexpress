@@ -111,6 +111,47 @@ class LastMileStaffService {
     return List<Map<String, dynamic>>.from(data as List);
   }
 
+  // Dedicated last-mile return flow; never call the SHIPPER-only RPCs.
+  Future<List<Map<String, dynamic>>> returnOrders() async {
+    try {
+      final data = await _client.rpc('nhan_vien_giao_hang_don_hoan');
+      return List<Map<String, dynamic>>.from(data as List);
+    } on PostgrestException catch (error) {
+      // Keep the existing delivery list usable while the new DB migration
+      // is being deployed; other errors must still reach the screen.
+      if (error.code == 'PGRST202' || error.code == '42883') return [];
+      rethrow;
+    }
+  }
+
+  Future<String> reportDeliveryFailed({
+    required int orderId,
+    required String reason,
+    required String evidenceUrl,
+    required double latitude,
+    required double longitude,
+  }) async =>
+      '${await _client.rpc('nhan_vien_giao_hang_bao_that_bai', params: {
+        'p_don_hang_id': orderId,
+        'p_ly_do': reason,
+        'p_minh_chung': evidenceUrl,
+        'p_vi_do': latitude,
+        'p_kinh_do': longitude,
+      })}';
+
+  Future<String> confirmReturnWithEvidence({
+    required int orderId,
+    required String evidenceUrl,
+    required double latitude,
+    required double longitude,
+  }) async =>
+      '${await _client.rpc('nhan_vien_giao_hang_xac_nhan_hoan', params: {
+        'p_don_hang_id': orderId,
+        'p_minh_chung': evidenceUrl,
+        'p_vi_do': latitude,
+        'p_kinh_do': longitude,
+      })}';
+
   Future<List<Map<String, dynamic>>> pickupHistory() async {
     final data = await _client.rpc('nhan_vien_lay_hang_lich_su');
     return List<Map<String, dynamic>>.from(data as List);
