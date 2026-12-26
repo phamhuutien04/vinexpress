@@ -935,7 +935,7 @@ class _LastMileStaffScreenState extends State<LastMileStaffScreen> {
           ),
           const SizedBox(height: 8),
           FilledButton.icon(
-            onPressed: busy
+            onPressed: busy || (!_pickup && delivering)
                 ? null
                 : () => _pickup && !claimed
                       ? _claimPickup(item)
@@ -957,8 +957,6 @@ class _LastMileStaffScreenState extends State<LastMileStaffScreen> {
                   ? Icons.pan_tool_alt_outlined
                   : _pickup
                   ? Icons.navigation_rounded
-                  : delivering
-                  ? Icons.navigation_rounded
                   : Icons.delivery_dining_rounded,
               size: 19,
             ),
@@ -970,7 +968,7 @@ class _LastMileStaffScreenState extends State<LastMileStaffScreen> {
                         ? 'Chỉ đường & lấy hàng'
                         : 'Nhận đơn & chỉ đường'
                   : delivering
-                  ? 'Chỉ đường & giao hàng'
+                  ? 'Đang giao hàng'
                   : 'Bắt đầu giao hàng',
               style: const TextStyle(fontWeight: FontWeight.w800),
             ),
