@@ -79,7 +79,7 @@ class _PickupNavigationScreenState extends State<PickupNavigationScreen> {
   String get _address => '${widget.order['dia_chi'] ?? ''}'.trim();
   String get _phone => '${widget.order['so_dien_thoai'] ?? ''}'.trim();
   String get _contactName =>
-      '${widget.order['ten_khach'] ?? (widget.isDelivery ? 'Người nhận' : 'Người gửi')}'
+      '${widget.order['ten_khach'] ?? (widget.isDelivery && !_returning ? 'Người nhận' : 'Người gửi')}'
           .trim();
   String get _warehouseName => '${widget.order['ten_kho'] ?? ''}'.trim();
   String get _employeeName =>
@@ -87,6 +87,8 @@ class _PickupNavigationScreenState extends State<PickupNavigationScreen> {
 
   bool get _isClaimed => widget.isDelivery || widget.order['da_nhan'] == true;
   bool get _isDelivering => widget.order['trang_thai'] == 'DANG_GIAO_HANG';
+  bool get _returning => widget.isDelivery &&
+      widget.order['trang_thai'] == 'GIAO_HANG_THAT_BAI';
 
   double? get _metersToTarget {
     final current = _simulatedArrivalPosition ?? _current;
@@ -158,7 +160,9 @@ class _PickupNavigationScreenState extends State<PickupNavigationScreen> {
       final destination = await _pickupCoordinates();
       if (destination == null) {
         throw Exception(
-          widget.isDelivery
+          _returning
+              ? 'Đơn chưa có tọa độ người gửi để hoàn hàng.'
+              : widget.isDelivery
               ? 'Đơn hàng chưa có tọa độ điểm giao. Vui lòng kiểm tra lại địa chỉ người nhận.'
               : 'Đơn hàng chưa có tọa độ điểm lấy. Vui lòng chọn lại địa chỉ lấy hàng.',
         );
@@ -166,7 +170,9 @@ class _PickupNavigationScreenState extends State<PickupNavigationScreen> {
       _destination = destination;
 
       // Tọa độ Kho cấp 2 tại khu vực đi (hoặc khu vực đến).
-      final warehouseOrigin = await _originAreaStartPoint(destination);
+      final warehouseOrigin = _returning
+          ? (_returnStartPoint() ?? destination)
+          : await _originAreaStartPoint(destination);
       _warehousePoint = warehouseOrigin;
 
       LatLng? initialCurrent;
@@ -188,7 +194,7 @@ class _PickupNavigationScreenState extends State<PickupNavigationScreen> {
           // Chỉ dùng GPS thật nếu thiết bị thực sự nằm trong khu vực phụ trách (<= 25 km).
           // Nếu đang test trên thiết bị ở tỉnh/thành khác (ví dụ TP.HCM xem đơn Đà Nẵng),
           // đặt điểm xuất phát của nhân viên ngay tại Kho cấp 2 ở khu vực đi/đến.
-          if (distanceToTargetMeters <= 25000) {
+          if (_returning || distanceToTargetMeters <= 25000) {
             initialCurrent = gpsPoint;
             _usingSimulatedPosition = false;
           }
@@ -226,7 +232,7 @@ class _PickupNavigationScreenState extends State<PickupNavigationScreen> {
                 pos,
                 destination,
               );
-              if (distMeters > 25000) return;
+              if (!_returning && distMeters > 25000) return;
               setState(() => _current = pos);
               _syncLiveLocation(pos);
               if (_navigationStarted && !_loadingRoute) {
@@ -245,7 +251,7 @@ class _PickupNavigationScreenState extends State<PickupNavigationScreen> {
   }
 
   void _syncLiveLocation(LatLng point, {bool force = false}) {
-    if (!_isClaimed) return;
+    if (!_isClaimed || (_returning && _usingSimulatedPosition)) return;
     final now = DateTime.now();
     if (!force &&
         _lastLocationSyncAt != null &&
@@ -262,12 +268,18 @@ class _PickupNavigationScreenState extends State<PickupNavigationScreen> {
     );
   }
 
+  LatLng? _returnStartPoint() {
+    final lat = double.tryParse('${widget.order['nguoi_nhan_vi_do']}');
+    final lng = double.tryParse('${widget.order['nguoi_nhan_kinh_do']}');
+    return lat == null || lng == null ? null : LatLng(lat, lng);
+  }
+
   Future<LatLng?> _pickupCoordinates() async {
     LatLng? parse(Map<String, dynamic> source) {
-      final latitude = widget.isDelivery
+      final latitude = widget.isDelivery && !_returning
           ? (source['nguoi_nhan_vi_do'] ?? source['vi_do'])
           : source['nguoi_gui_vi_do'];
-      final longitude = widget.isDelivery
+      final longitude = widget.isDelivery && !_returning
           ? (source['nguoi_nhan_kinh_do'] ?? source['kinh_do'])
           : source['nguoi_gui_kinh_do'];
       final lat = latitude is num
@@ -280,6 +292,7 @@ class _PickupNavigationScreenState extends State<PickupNavigationScreen> {
     }
 
     final fromTask = parse(widget.order);
+    if (_returning) return fromTask;
     try {
       final id = (widget.order['id'] as num).toInt();
       final fromDatabase = widget.isDelivery
@@ -523,7 +536,7 @@ class _PickupNavigationScreenState extends State<PickupNavigationScreen> {
     final road = '${step['name'] ?? ''}'.trim();
     final roadText = road.isEmpty ? '' : ' vào $road';
     if (type == 'arrive') {
-      return widget.isDelivery
+      return _returning ? 'Sắp đến địa chỉ người gửi' : widget.isDelivery
           ? 'Sắp đến địa chỉ người nhận'
           : 'Sắp đến điểm lấy hàng';
     }
@@ -559,6 +572,10 @@ class _PickupNavigationScreenState extends State<PickupNavigationScreen> {
   }
 
   Future<void> _startNavigation() async {
+    if (_returning && _usingSimulatedPosition && !_simulating) {
+      await _prepare();
+      if (!mounted || _error != null) return;
+    }
     if (_current == null) {
       _showMessage('Chưa xác định được vị trí xuất phát.');
       return;
@@ -594,7 +611,7 @@ class _PickupNavigationScreenState extends State<PickupNavigationScreen> {
         _distanceKm = 0;
         _durationMinutes = 0;
         _nextTurnMeters = 0;
-        _instruction = widget.isDelivery
+        _instruction = _returning ? 'Đã đến địa chỉ người gửi' : widget.isDelivery
             ? 'Đã đến địa chỉ người nhận'
             : 'Đã đến điểm lấy hàng';
       }
@@ -603,7 +620,7 @@ class _PickupNavigationScreenState extends State<PickupNavigationScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            widget.isDelivery
+            _returning ? 'Giả lập đã đến địa chỉ người gửi' : widget.isDelivery
                 ? 'Giả lập đã đến địa chỉ người nhận'
                 : 'Giả lập đã đến điểm lấy hàng',
           ),
@@ -675,7 +692,7 @@ class _PickupNavigationScreenState extends State<PickupNavigationScreen> {
         _durationMinutes = remainingMeters / 1000 / 25 * 60;
         _nextTurnMeters = remainingMeters;
         _instruction = remainingMeters < 80
-            ? (widget.isDelivery
+            ? (_returning ? 'Sắp đến địa chỉ người gửi' : widget.isDelivery
                   ? 'Sắp đến địa chỉ người nhận'
                   : 'Sắp đến điểm lấy hàng')
             : 'Tiếp tục đi theo tuyến đường';
@@ -959,6 +976,10 @@ class _PickupNavigationScreenState extends State<PickupNavigationScreen> {
   }
 
   Future<void> _confirmDeliveryStep() async {
+    if (_returning) {
+      await _captureReturnEvidence();
+      return;
+    }
     final id = (widget.order['id'] as num?)?.toInt();
     if (id == null) return;
     if (!_isDelivering) {
@@ -1107,6 +1128,167 @@ class _PickupNavigationScreenState extends State<PickupNavigationScreen> {
           ? ' • Đã trừ ${LastMilePaymentInfo.formatMoney(deductAmount)} ví đối soát'
           : '';
       _showMessage('Đã xác nhận giao hàng thành công$note');
+      Navigator.of(context).pop(true);
+    } on CloudinaryUploadException catch (error) {
+      _showError(error.message);
+    } catch (error) {
+      _showError(error.toString().replaceFirst('Exception: ', ''));
+    } finally {
+      if (mounted) setState(() => _confirming = false);
+    }
+  }
+
+  Future<void> _reportDeliveryFailure() async {
+    if (!_isDelivering || _confirming) return;
+    if (!_canCaptureEvidence) {
+      _showError('Chỉ được báo giao thất bại trong phạm vi 500 m của người nhận.');
+      return;
+    }
+    final controller = TextEditingController();
+    final accepted = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          icon: const Icon(Icons.report_problem_outlined, color: AppColors.warning, size: 32),
+          title: const Text('Báo giao hàng thất bại'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('Kiện hàng sẽ được hoàn trực tiếp cho người gửi. Không thu COD hoặc đối soát ví.'),
+                const SizedBox(height: 14),
+                TextField(
+                  controller: controller,
+                  autofocus: true,
+                  maxLines: 3,
+                  maxLength: 200,
+                  onChanged: (_) => setDialogState(() {}),
+                  decoration: const InputDecoration(
+                    labelText: 'Lý do giao thất bại',
+                    hintText: 'Ví dụ: Người nhận từ chối nhận hàng',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Quay lại'),
+            ),
+            FilledButton.icon(
+              onPressed: controller.text.trim().isEmpty
+                  ? null
+                  : () => Navigator.pop(dialogContext, true),
+              icon: const Icon(Icons.camera_alt_outlined),
+              label: const Text('Chụp minh chứng'),
+            ),
+          ],
+        ),
+      ),
+    );
+    final reason = controller.text.trim();
+    controller.dispose();
+    if (accepted != true || !mounted || reason.isEmpty) return;
+    await _captureReturnEvidence(failureReason: reason);
+  }
+
+  // Giả lập chỉ xem trước tuyến đường. Minh chứng dùng GPS thật mới lấy,
+  // không dùng vị trí mô phỏng hoặc tọa độ điểm đến.
+  Future<void> _captureReturnEvidence({String? failureReason}) async {
+    final reportingFailure = failureReason != null;
+    if (_confirming || (reportingFailure ? !_isDelivering : !_returning)) return;
+    final destination = _destination;
+    final orderId = (widget.order['id'] as num?)?.toInt();
+    if (destination == null || orderId == null) {
+      _showError('Thiếu thông tin điểm bàn giao.');
+      return;
+    }
+    if (!_canCaptureEvidence) {
+      _showError('Chỉ được xác nhận trong phạm vi 500 m của điểm bàn giao.');
+      return;
+    }
+    final title = reportingFailure
+        ? 'Ảnh minh chứng giao thất bại'
+        : 'Ảnh người gửi nhận lại hàng';
+    setState(() => _confirming = true);
+    try {
+      if (!await _locationPermission()) {
+        throw Exception('Vui lòng bật và cấp quyền GPS để xác nhận.');
+      }
+      Future<LatLng> freshPosition() async {
+        final position = await Geolocator.getCurrentPosition(
+          locationSettings: const LocationSettings(
+            accuracy: LocationAccuracy.high,
+            timeLimit: Duration(seconds: 10),
+          ),
+        );
+        final point = LatLng(position.latitude, position.longitude);
+        final meters = const Distance().as(LengthUnit.Meter, point, destination);
+        if (meters > 500) {
+          throw Exception('GPS thật còn cách điểm bàn giao ${meters.round()} m. Chỉ xác nhận trong phạm vi 500 m.');
+        }
+        return point;
+      }
+      await freshPosition();
+      if (!mounted) return;
+      final source = await _chooseEvidenceSource(title: title);
+      if (source == null || !mounted) return;
+      final image = await _imagePicker.pickImage(
+        source: source,
+        imageQuality: 65,
+        maxWidth: 600,
+        maxHeight: 600,
+      );
+      if (image == null || !mounted) return;
+      final position = await freshPosition();
+      final trackingCode = '${widget.order['ma_van_don']}';
+      final bytes = await _evidenceImageService.stamp(
+        sourceBytes: await image.readAsBytes(),
+        orderId: orderId,
+        trackingCode: trackingCode,
+        evidenceLabel: reportingFailure
+            ? 'NHÂN VIÊN GIAO HÀNG THẤT BẠI'
+            : 'NHÂN VIÊN ĐÃ HOÀN HÀNG CHO NGƯỜI GỬI',
+        employeeName: _employeeName,
+        address: _address,
+        latitude: position.latitude,
+        longitude: position.longitude,
+        capturedAt: DateTime.now(),
+      );
+      final url = await _cloudinaryService.uploadEvidence(
+        imageBytes: bytes,
+        trackingCode: trackingCode,
+        evidenceType: reportingFailure
+            ? 'delivery_staff_failed_evidence'
+            : 'delivery_staff_return_evidence',
+        orderId: orderId,
+        address: _address,
+        latitude: position.latitude,
+        longitude: position.longitude,
+      );
+      if (reportingFailure) {
+        await _service.reportDeliveryFailed(
+          orderId: orderId,
+          reason: failureReason!,
+          evidenceUrl: url,
+          latitude: position.latitude,
+          longitude: position.longitude,
+        );
+      } else {
+        await _service.confirmReturnWithEvidence(
+          orderId: orderId,
+          evidenceUrl: url,
+          latitude: position.latitude,
+          longitude: position.longitude,
+        );
+      }
+      if (!mounted) return;
+      _showMessage(reportingFailure
+          ? 'Đã ghi nhận giao thất bại. Mở mục Hoàn hàng để tiếp tục.'
+          : 'Đã hoàn kiện hàng cho người gửi.');
       Navigator.of(context).pop(true);
     } on CloudinaryUploadException catch (error) {
       _showError(error.message);
@@ -1460,7 +1642,7 @@ class _PickupNavigationScreenState extends State<PickupNavigationScreen> {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    final stageBadgeLabel = widget.isDelivery
+    final stageBadgeLabel = _returning ? 'Đang hoàn hàng' : widget.isDelivery
         ? (_isDelivering ? 'Đang giao hàng' : 'Chuẩn bị giao')
         : (_isClaimed ? 'Đang lấy hàng' : 'Chờ nhận đơn');
 
@@ -1538,7 +1720,7 @@ class _PickupNavigationScreenState extends State<PickupNavigationScreen> {
                     width: 6.5,
                     height: 6.5,
                     decoration: BoxDecoration(
-                      color: _isClaimed
+                      color: _returning ? const Color(0xFFFBBF24) : _isClaimed
                           ? ShipperUi.jadeBright
                           : const Color(0xFFFDE68A),
                       shape: BoxShape.circle,
@@ -1621,13 +1803,13 @@ class _PickupNavigationScreenState extends State<PickupNavigationScreen> {
                         if (_warehousePoint != null)
                           _marker(
                             _warehousePoint!,
-                            Icons.warehouse_rounded,
+                            _returning ? Icons.location_on_rounded : Icons.warehouse_rounded,
                             const Color(0xFF0284C7),
                           ),
                         if (_destination != null)
                           _marker(
                             _destination!,
-                            widget.isDelivery
+                            _returning ? Icons.assignment_return_rounded : widget.isDelivery
                                 ? Icons.flag_rounded
                                 : Icons.inventory_2_rounded,
                             widget.isDelivery
@@ -1808,7 +1990,7 @@ class _PickupNavigationScreenState extends State<PickupNavigationScreen> {
     final subtleBg = isDark ? const Color(0xFF172926) : ShipperUi.surfaceSubtle;
     final accentText = isDark ? ShipperUi.jadeBright : ShipperUi.jadeDeep;
 
-    final stageTitle = widget.isDelivery
+    final stageTitle = _returning ? 'Đang hoàn hàng về người gửi' : widget.isDelivery
         ? (_isDelivering
               ? 'Đang giao tới người nhận'
               : 'Chuẩn bị giao hàng từ kho')
@@ -1861,7 +2043,7 @@ class _PickupNavigationScreenState extends State<PickupNavigationScreen> {
                         border: Border.all(color: border),
                       ),
                       child: Icon(
-                        widget.isDelivery
+                        _returning ? Icons.assignment_return_outlined : widget.isDelivery
                             ? Icons.local_shipping_rounded
                             : Icons.inventory_2_rounded,
                         color: accentText,
@@ -1925,6 +2107,7 @@ class _PickupNavigationScreenState extends State<PickupNavigationScreen> {
                 const SizedBox(height: 12),
                 _AreaStepBar(
                   isDelivery: widget.isDelivery,
+                  returning: _returning,
                   arrived: _canCaptureEvidence,
                 ),
                 if (_address.isNotEmpty) ...[
@@ -1953,7 +2136,7 @@ class _PickupNavigationScreenState extends State<PickupNavigationScreen> {
                     ],
                   ),
                 ],
-                if (_warehouseName.isNotEmpty) ...[
+                if (!_returning && _warehouseName.isNotEmpty) ...[
                   const SizedBox(height: 6),
                   Row(
                     children: [
@@ -1980,7 +2163,24 @@ class _PickupNavigationScreenState extends State<PickupNavigationScreen> {
                     ],
                   ),
                 ],
-                Builder(
+                if (_returning)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 10),
+                    child: Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: AppColors.warning.withValues(alpha: 0.10),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: AppColors.warning.withValues(alpha: 0.25)),
+                      ),
+                      child: Text(
+                        'Hoàn trực tiếp về người gửi • Không thu COD\n${widget.order['ly_do_hoan'] ?? ''}',
+                        style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                  ),
+                if (!_returning) Builder(
                   builder: (_) {
                     final paymentInfo = LastMilePaymentInfo.fromOrder(
                       widget.order,
@@ -2076,7 +2276,7 @@ class _PickupNavigationScreenState extends State<PickupNavigationScreen> {
                         ),
                         if (_phone.isNotEmpty) ...[
                           IconButton.filledTonal(
-                            tooltip: widget.isDelivery
+                            tooltip: widget.isDelivery && !_returning
                                 ? 'Gọi số điện thoại người nhận'
                                 : 'Gọi số điện thoại người gửi',
                             onPressed: () => _callPhone(_phone),
@@ -2192,6 +2392,16 @@ class _PickupNavigationScreenState extends State<PickupNavigationScreen> {
                       ),
                     ],
                   ),
+                  if (_returning && _usingSimulatedPosition) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      'Chế độ giả lập: xác nhận hoàn hàng cần GPS thật.',
+                      style: TextStyle(
+                        color: colors.onSurfaceVariant,
+                        fontSize: 11.5,
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 10),
                   SizedBox(
                     width: double.infinity,
@@ -2215,6 +2425,8 @@ class _PickupNavigationScreenState extends State<PickupNavigationScreen> {
                       icon: Icon(
                         _confirming
                             ? Icons.hourglass_top_rounded
+                            : _returning
+                            ? (_canCaptureEvidence ? Icons.camera_alt_rounded : Icons.location_on_outlined)
                             : widget.isDelivery
                             ? (_isDelivering
                                   ? (_canCaptureEvidence
@@ -2231,6 +2443,8 @@ class _PickupNavigationScreenState extends State<PickupNavigationScreen> {
                       label: Text(
                         _confirming
                             ? 'Đang xử lý...'
+                            : _returning
+                            ? (_canCaptureEvidence ? 'Chụp ảnh & hoàn hàng' : 'Hoàn hàng (cần ≤ 500m)')
                             : widget.isDelivery
                             ? (_isDelivering
                                   ? (_canCaptureEvidence
@@ -2249,6 +2463,23 @@ class _PickupNavigationScreenState extends State<PickupNavigationScreen> {
                       ),
                     ),
                   ),
+                  if (_isDelivering && widget.isDelivery) ...[
+                    const SizedBox(height: 8),
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        onPressed: _loadingRoute || _confirming ? null : _reportDeliveryFailure,
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: AppColors.error,
+                          side: BorderSide(color: AppColors.error.withValues(alpha: 0.35)),
+                          minimumSize: const Size(0, 44),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                        ),
+                        icon: const Icon(Icons.report_problem_outlined, size: 18),
+                        label: const Text('Báo giao thất bại & hoàn hàng', style: TextStyle(fontWeight: FontWeight.w700)),
+                      ),
+                    ),
+                  ],
                   if (!widget.isDelivery && _isClaimed) ...[
                     const SizedBox(height: 8),
                     SizedBox(
@@ -2290,10 +2521,11 @@ class _PickupNavigationScreenState extends State<PickupNavigationScreen> {
 }
 
 class _AreaStepBar extends StatelessWidget {
-  const _AreaStepBar({required this.isDelivery, required this.arrived});
+  const _AreaStepBar({required this.isDelivery, required this.arrived, this.returning = false});
 
   final bool isDelivery;
   final bool arrived;
+  final bool returning;
 
   @override
   Widget build(BuildContext context) {
@@ -2301,7 +2533,7 @@ class _AreaStepBar extends StatelessWidget {
     return Row(
       children: [
         _stepItem(
-          label: 'Kho cấp 2',
+          label: returning ? 'Giao thất bại' : 'Kho cấp 2',
           active: !arrived,
           done: true,
           colors: colors,
@@ -2319,7 +2551,7 @@ class _AreaStepBar extends StatelessWidget {
           ),
         ),
         _stepItem(
-          label: isDelivery ? 'Điểm giao hàng' : 'Điểm lấy hàng',
+          label: returning ? 'Hoàn người gửi' : isDelivery ? 'Điểm giao hàng' : 'Điểm lấy hàng',
           active: true,
           done: arrived,
           colors: colors,
