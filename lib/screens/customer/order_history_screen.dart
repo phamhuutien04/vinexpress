@@ -696,7 +696,9 @@ class _OrderHistoryCard extends StatelessWidget {
     final canCancel =
         status == 'CHO_LAY_HANG' && order['nhan_vien_giao_id'] == null;
     final canPrintInvoice =
-        ((order['khoang_cach_km'] as num?)?.toDouble() ?? 0) > 50 &&
+        (order['phuong_tien'] == 'XE_TAI' ||
+            (order['phuong_tien'] == null &&
+                ((order['khoang_cach_km'] as num?)?.toDouble() ?? 0) > 30)) &&
         status != 'DA_HUY';
 
     final subtleBg = isDark ? const Color(0xFF172926) : const Color(0xFFF5F9F9);
@@ -1305,7 +1307,7 @@ class _OrderHistoryCard extends StatelessWidget {
         final distance = (order['khoang_cach_km'] as num?)?.toDouble();
         final isDirectDelivery =
             order['phuong_tien'] == 'XE_MAY' ||
-            (distance != null && distance <= 50);
+            (order['phuong_tien'] == null && distance != null && distance <= 30);
         if (isDirectDelivery) {
           return const _StatusInfo('Đang giao', Colors.blue);
         }

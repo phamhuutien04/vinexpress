@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:geocoding/geocoding.dart' as native_geocoding;
@@ -25,12 +26,21 @@ class OrderQuote {
 }
 
 class OrderService {
-  OrderService({SupabaseClient? client}) : _clientOverride = client;
+  OrderService({SupabaseClient? client, http.Client? httpClient, bool? useDeviceGeocoder})
+      : _clientOverride = client,
+        _httpClient = httpClient ?? _sharedHttpClient,
+        _useDeviceGeocoder = useDeviceGeocoder ?? !kIsWeb;
 
   final SupabaseClient? _clientOverride;
+  static final _sharedHttpClient = http.Client();
+  final http.Client _httpClient;
+  final bool _useDeviceGeocoder;
+  static Future<void> _nominatimQueue = Future.value();
+  static DateTime? _lastNominatimRequest;
   SupabaseClient get _client => _clientOverride ?? SupabaseConfig.client;
 
   static const double directPricePerKm = 5000;
+  static const double directDeliveryLimitKm = 30;
   static const double truckDefaultFee = 30000;
   static const double truckDefaultPricePerKg = 3000;
 
@@ -321,7 +331,7 @@ class OrderService {
           ? _Coordinates(latitude: senderLatitude, longitude: senderLongitude)
           : null,
     );
-    final direct = route.distanceKm <= 50;
+    final direct = route.distanceKm <= directDeliveryLimitKm;
     final fee = await _shippingFee(route.distanceKm, weight: weight);
     return OrderQuote(
       distanceKm: route.distanceKm,
@@ -449,7 +459,7 @@ class OrderService {
   }
 
   Future<double> _shippingFee(double distanceKm, {double weight = 0}) async {
-    if (distanceKm > 50) {
+    if (distanceKm > directDeliveryLimitKm) {
       final config = await _getShippingFeeConfigCached();
       final baseFee =
           (config['phi_xe_tai'] as num?)?.toDouble() ?? truckDefaultFee;
@@ -500,7 +510,12 @@ class OrderService {
       'overview': 'false',
       'alternatives': 'false',
     });
-    final response = await http.get(uri).timeout(const Duration(seconds: 20));
+    late http.Response response;
+    try {
+      response = await _httpClient.get(uri).timeout(const Duration(seconds: 20));
+    } catch (_) {
+      throw const OrderServiceException('Không kết nối được dịch vụ tính quãng đường. Hãy thử lại.');
+    }
     if (response.statusCode != 200) {
       throw const OrderServiceException(
         'Không thể tính quãng đường giao hàng.',
@@ -530,9 +545,8 @@ class OrderService {
   }
 
   Future<_Coordinates> _resolveCoordinatesForAddress(String address) async {
-    // Photon dùng dữ liệu OpenStreetMap và cho phép Flutter Web truy cập.
-    // Không gọi Nominatim trực tiếp vì endpoint đó thường bị CORS
-    // chặn trên trình duyệt, làm toàn bộ quá trình tính phí bị dừng.
+    // Shared mobile/web pipeline. Only native platforms have a device geocoder;
+    // both can attempt the same direct Photon and Nominatim provider requests.
     final queries = <String>[
       address.trim(),
       _administrativeAddress(address),
@@ -549,33 +563,32 @@ class OrderService {
           'q': '$query, Việt Nam',
           'limit': '1',
         });
-        final response = await http
+        final response = await _httpClient
             .get(uri)
             .timeout(const Duration(seconds: 15));
-        if (response.statusCode != 200) continue;
+        if (response.statusCode != 200) throw const FormatException();
         final decoded = jsonDecode(utf8.decode(response.bodyBytes));
-        if (decoded is! Map || decoded['features'] is! List) continue;
+        if (decoded is! Map || decoded['features'] is! List) throw const FormatException();
         final features = decoded['features'] as List;
-        if (features.isEmpty) continue;
+        if (features.isEmpty) throw const FormatException();
         final feature = Map<String, dynamic>.from(features.first as Map);
         final geometry = Map<String, dynamic>.from(
           feature['geometry'] as Map? ?? const {},
         );
         final coordinates = geometry['coordinates'];
-        if (coordinates is! List || coordinates.length < 2) continue;
+        if (coordinates is! List || coordinates.length < 2) throw const FormatException();
         final longitude = (coordinates[0] as num?)?.toDouble();
         final latitude = (coordinates[1] as num?)?.toDouble();
-        if (latitude != null && longitude != null) {
+        if (latitude != null && longitude != null &&
+            latitude.isFinite && longitude.isFinite &&
+            latitude >= -90 && latitude <= 90 && longitude >= -180 && longitude <= 180) {
           return _Coordinates(latitude: latitude, longitude: longitude);
         }
       } catch (_) {
         // Thử truy vấn địa chỉ rút gọn tiếp theo.
       }
 
-      // Nominatim được dùng làm dự phòng trên ứng dụng Android/iOS. Photon đôi
-      // khi không có dữ liệu cho địa chỉ phường/xã mới, còn Nominatim thường
-      // trả kết quả tốt hơn cho địa chỉ tiếng Việt. Web không gọi endpoint này
-      // vì chính sách CORS của Nominatim.
+      // Do not skip this fallback when Photon returns an HTTP error or no result.
       final fallback = await _coordinatesFromNominatim(query);
       if (fallback != null) return fallback;
     }
@@ -587,7 +600,7 @@ class OrderService {
   }
 
   Future<_Coordinates?> _coordinatesFromDeviceGeocoder(String query) async {
-    if (kIsWeb) return null;
+    if (!_useDeviceGeocoder) return null;
     try {
       final results = await native_geocoding
           .locationFromAddress('$query, Việt Nam')
@@ -603,8 +616,17 @@ class OrderService {
   }
 
   Future<_Coordinates?> _coordinatesFromNominatim(String query) async {
-    if (kIsWeb) return null;
+    final previous = _nominatimQueue;
+    final finished = Completer<void>();
+    _nominatimQueue = finished.future;
+    await previous;
     try {
+      final last = _lastNominatimRequest;
+      if (last != null) {
+        final remaining = 1100 - DateTime.now().difference(last).inMilliseconds;
+        if (remaining > 0) await Future<void>.delayed(Duration(milliseconds: remaining));
+      }
+      _lastNominatimRequest = DateTime.now();
       final uri = Uri.https('nominatim.openstreetmap.org', '/search', {
         'q': '$query, Việt Nam',
         'format': 'jsonv2',
@@ -612,11 +634,11 @@ class OrderService {
         'countrycodes': 'vn',
         'addressdetails': '0',
       });
-      final response = await http
+      final response = await _httpClient
           .get(
             uri,
-            headers: const {
-              'User-Agent': 'VinExpress/1.0 (address lookup)',
+            headers: {
+              if (!kIsWeb) 'User-Agent': 'VinExpress/1.0 (https://vinexpress.click)',
               'Accept-Language': 'vi',
             },
           )
@@ -629,10 +651,16 @@ class OrderService {
       final result = Map<String, dynamic>.from(decoded.first as Map);
       final latitude = double.tryParse('${result['lat'] ?? ''}');
       final longitude = double.tryParse('${result['lon'] ?? ''}');
-      if (latitude == null || longitude == null) return null;
+      if (latitude == null || longitude == null ||
+          !latitude.isFinite || !longitude.isFinite ||
+          latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180) {
+        return null;
+      }
       return _Coordinates(latitude: latitude, longitude: longitude);
     } catch (_) {
       return null;
+    } finally {
+      finished.complete();
     }
   }
 

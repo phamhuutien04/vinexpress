@@ -221,9 +221,16 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
       }
       return true;
     } on OrderServiceException catch (error) {
-      if (mounted) {
+      if (mounted && requestVersion == _feeRequestVersion) {
         setState(() => _feeError = error.message);
         if (showError) _showError(error.message);
+      }
+      return false;
+    } catch (_) {
+      if (mounted && requestVersion == _feeRequestVersion) {
+        const message = 'Chưa tính được phí do lỗi kết nối. Hãy thử lại.';
+        setState(() => _feeError = message);
+        if (showError) _showError(message);
       }
       return false;
     } finally {
@@ -1530,7 +1537,7 @@ class _SummaryCard extends StatelessWidget {
           Text(
             truckDelivery
                 ? 'Phí xe tải gồm phí cơ bản và phí theo mỗi kg nguyên được cấu hình trong database; dưới 1 kg không tính thêm phí cân nặng.'
-                : 'Đơn xe máy ≤ 50 km được tính theo số km và biểu phí hiện tại do quản trị viên cấu hình.',
+                : 'Đơn xe máy ≤ 30 km được tính theo số km và biểu phí hiện tại do quản trị viên cấu hình.',
             textAlign: TextAlign.center,
             style: TextStyle(fontSize: 11, color: AppColors.textSecondary),
           ),
