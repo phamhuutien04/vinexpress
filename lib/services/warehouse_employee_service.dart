@@ -155,10 +155,10 @@ class WarehouseEmployeeService {
     }
   }
 
-  Future<String> confirmUnloadComplete({required int tripId}) async {
+  Future<String> confirmUnloadComplete({required int tripId, bool allowMissing = false}) async {
     try {
       final data = await _client.rpc(
-        'nhan_vien_kho_xac_nhan_do_xong',
+        allowMissing ? 'nhan_vien_kho_xac_nhan_do_thieu' : 'nhan_vien_kho_xac_nhan_do_xong',
         params: {'p_chuyen_xe_id': tripId},
       );
       return '$data';

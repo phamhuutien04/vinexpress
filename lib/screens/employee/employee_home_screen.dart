@@ -146,6 +146,10 @@ class _EmployeeHomeScreenState extends State<EmployeeHomeScreen> {
                   warehouseId: (_overview['kho_id'] as num?)?.toInt(),
                   onChanged: _refreshSilent,
                   onActivityLogged: _refreshSilent,
+                  onUnloadFinished: () async {
+                    if (!mounted) return;
+                    await _refreshSilent();
+                  },
                 ),
                 _Account(
                   data: _overview,
@@ -251,6 +255,7 @@ class _TripScanner extends StatefulWidget {
     required this.warehouseId,
     required this.onChanged,
     required this.onActivityLogged,
+    required this.onUnloadFinished,
   });
 
   final WarehouseEmployeeService service;
@@ -258,6 +263,7 @@ class _TripScanner extends StatefulWidget {
   final int? warehouseId;
   final Future<void> Function() onChanged;
   final Future<void> Function() onActivityLogged;
+  final Future<void> Function() onUnloadFinished;
 
   @override
   State<_TripScanner> createState() => _TripScannerState();
@@ -523,21 +529,19 @@ class _TripScannerState extends State<_TripScanner> {
     if (trip == null || _tripId == null) return;
     final total = (trip['so_kien_chang'] as num?)?.toInt() ?? 0;
     final scanned = (trip['so_kien_da_nhap'] as num?)?.toInt() ?? 0;
-    if (trip['da_do_xong'] != true) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Còn ${total - scanned} kiện chưa quét nhập kho'),
-        ),
-      );
-      return;
-    }
+    final hasMissing = trip['da_do_xong'] != true;
+    final missing = (total - scanned).clamp(0, total);
 
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Xác nhận đã dỡ xong'),
+        title: Text(hasMissing ? 'Xác nhận khi còn kiện chưa quét?' : 'Xác nhận đã dỡ xong'),
         content: Text(
-          'Đã quét đủ $scanned/$total kiện. Hãy kiểm tra thùng xe không còn kiện trước khi xác nhận.',
+          hasMissing
+              ? 'Đã quét $scanned/$total kiện, còn $missing kiện chưa nhận. '
+                'Tiếp tục sẽ ghi nhận dỡ thiếu, không đánh dấu những kiện đó đã nhập kho '
+                'và không xác nhận chuyến đã hoàn tất.'
+              : 'Đã quét đủ $scanned/$total kiện. Hãy kiểm tra thùng xe không còn kiện trước khi xác nhận.',
         ),
         actions: [
           TextButton(
@@ -547,7 +551,7 @@ class _TripScannerState extends State<_TripScanner> {
           FilledButton.icon(
             onPressed: () => Navigator.pop(dialogContext, true),
             icon: const Icon(Icons.task_alt_rounded),
-            label: const Text('Xác nhận dỡ xong'),
+            label: Text(hasMissing ? 'Vẫn xác nhận' : 'Xác nhận dỡ xong'),
           ),
         ],
       ),
@@ -558,19 +562,29 @@ class _TripScannerState extends State<_TripScanner> {
     try {
       final result = await widget.service.confirmUnloadComplete(
         tripId: _tripId!,
+        allowMissing: hasMissing,
       );
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            result == 'DA_HOAN_THANH'
+            result == 'DA_GHI_NHAN_DO_THIEU'
+                ? 'Đã ghi nhận dỡ thiếu. Kiện chưa quét vẫn chờ xử lý, chưa nhập kho.'
+                : result == 'DA_HOAN_THANH'
                 ? 'Đã dỡ xong và hoàn thành chuyến xe'
-                : 'Đã dỡ xong, có thể xếp hàng cho chặng tiếp theo',
+                : 'Đã dỡ xong. Mở Chuyến xe khi cần xử lý chặng tiếp theo.',
           ),
         ),
       );
-      await _findVehicle(notifyWhenEmpty: false);
-      await widget.onChanged();
+      _vehicleController.clear();
+      setState(() {
+        _tripId = null;
+        _vehicle = null;
+        _trips = [];
+        _searched = false;
+        _action = 'XEP_LEN_XE';
+      });
+      await widget.onUnloadFinished();
     } on WarehouseEmployeeException catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -1016,15 +1030,14 @@ class _TripScannerState extends State<_TripScanner> {
                                     child: FilledButton.icon(
                                       onPressed:
                                           _saving ||
-                                              selectedTripSealed ||
-                                              !unloadComplete
+                                              selectedTripSealed
                                           ? null
                                           : _confirmUnloadComplete,
                                       icon: const Icon(Icons.task_alt_rounded),
                                       label: Text(
                                         unloadComplete
                                             ? 'Xác nhận đã dỡ xong'
-                                            : 'Còn ${unloadTotal - unloadScanned} kiện chưa quét',
+                                            : 'Xác nhận (còn ${unloadTotal - unloadScanned} kiện chưa quét)',
                                       ),
                                     ),
                                   ),

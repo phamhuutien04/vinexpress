@@ -12,6 +12,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/constants/app_colors.dart';
+import '../../core/utils/last_mile_delivery_stage.dart';
 import '../../services/cloudinary_service.dart';
 import '../../services/evidence_image_service.dart';
 import '../../services/customer_auth_service.dart';
@@ -61,6 +62,7 @@ class _LastMileStaffScreenState extends State<LastMileStaffScreen> {
   double? _walletBalance;
   final Set<int> _busyOrderIds = {};
   bool _showMyOrders = false;
+  bool _showDeliveringOrders = false;
   int _tabIndex = 0;
   bool _tasksSeeded = false;
   int _unreadSupport = 0;
@@ -75,7 +77,8 @@ class _LastMileStaffScreenState extends State<LastMileStaffScreen> {
       ? _tasks
             .where((item) => (item['da_nhan'] == true) == _showMyOrders)
             .toList()
-      : _tasks;
+      : _tasks.where((item) => matchesLastMileDeliveryStage(
+          item, delivering: _showDeliveringOrders)).toList();
 
   @override
   void initState() {
@@ -263,6 +266,10 @@ class _LastMileStaffScreenState extends State<LastMileStaffScreen> {
         .length;
     final mineCount = _tasks.where((item) => item['da_nhan'] == true).length;
     final visibleTasks = _visibleTasks;
+    final receivedCount = _tasks.where((item) =>
+        matchesLastMileDeliveryStage(item, delivering: false)).length;
+    final deliveringCount = _tasks.where((item) =>
+        matchesLastMileDeliveryStage(item, delivering: true)).length + _activeReturns.length;
 
     final content = _tabIndex == 4 && _pickup
         ? const EmployeeWalletScreen(isDeliveryOverride: false)
@@ -278,7 +285,7 @@ class _LastMileStaffScreenState extends State<LastMileStaffScreen> {
         ? _StaffStatsView(
             pickup: _pickup,
             completedOrders: _pickup ? _pickupHistory : _successfulDeliveries,
-            activeCount: _pickup ? mineCount : _tasks.length,
+            activeCount: _pickup ? mineCount : deliveringCount,
             availableCount: _pickup ? availableCount : 0,
             loading: _loading,
             onRefresh: _load,
@@ -304,26 +311,31 @@ class _LastMileStaffScreenState extends State<LastMileStaffScreen> {
                     completedCount: _pickup
                         ? _pickupHistory.length
                         : _successfulDeliveries.length,
-                    activeCount: _pickup ? mineCount : _tasks.length,
+                    activeCount: _pickup ? mineCount : deliveringCount,
                     walletBalance: _walletBalance,
                     onOpenWallet: _openWallet,
                   ),
                 ),
-                if (_pickup)
                   SliverToBoxAdapter(
                     child: Padding(
                       padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
                       child: _SegmentSwitcher(
-                        showMyOrders: _showMyOrders,
-                        availableCount: availableCount,
-                        mineCount: mineCount,
+                        showMyOrders: _pickup ? _showMyOrders : _showDeliveringOrders,
+                        availableCount: _pickup ? availableCount : receivedCount,
+                        mineCount: _pickup ? mineCount : deliveringCount,
+                        firstLabel: _pickup ? 'Đơn mới' : 'Đã nhận',
+                        secondLabel: _pickup ? 'Đơn của tôi' : 'Đang giao',
                         onSelect: (mine) => setState(() {
-                          _showMyOrders = mine;
+                          if (_pickup) {
+                            _showMyOrders = mine;
+                          } else {
+                            _showDeliveringOrders = mine;
+                          }
                         }),
                       ),
                     ),
                   ),
-                if (!_pickup && _activeReturns.isNotEmpty)
+                if (!_pickup && _showDeliveringOrders && _activeReturns.isNotEmpty)
                   SliverPadding(
                     padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
                     sliver: SliverList(
@@ -363,7 +375,8 @@ class _LastMileStaffScreenState extends State<LastMileStaffScreen> {
                     hasScrollBody: false,
                     child: _ErrorState(message: _error!, onRetry: _load),
                   )
-                else if (visibleTasks.isEmpty && (_pickup || _activeReturns.isEmpty))
+                else if (visibleTasks.isEmpty &&
+                    (_pickup || !_showDeliveringOrders || _activeReturns.isEmpty))
                   SliverFillRemaining(
                     hasScrollBody: false,
                     child: _EmptyState(
@@ -371,7 +384,9 @@ class _LastMileStaffScreenState extends State<LastMileStaffScreen> {
                           ? _showMyOrders
                                 ? 'Bạn chưa nhận đơn lấy hàng nào'
                                 : 'Chưa có đơn mới trong khu vực phụ trách'
-                          : 'Chưa có kiện hàng đang giao. Hãy quét mã kiện tại kho!',
+                          : _showDeliveringOrders
+                              ? 'Chưa có đơn đang giao. Chọn Đã nhận để bắt đầu giao hàng.'
+                              : 'Chưa có kiện hàng đã nhận. Hãy quét mã kiện tại kho!',
                     ),
                   )
                 else
@@ -1206,6 +1221,7 @@ class _LastMileStaffScreenState extends State<LastMileStaffScreen> {
     setState(() => _busyOrderIds.add(id));
     try {
       await action();
+      if (mounted && !_pickup) setState(() => _showDeliveringOrders = true);
       WalletService.invalidateCache();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -1295,6 +1311,10 @@ class _LastMileStaffScreenState extends State<LastMileStaffScreen> {
   Future<void> _run(Future<dynamic> Function() action) async {
     try {
       await action();
+      if (mounted) setState(() {
+        _tabIndex = 0;
+        _showDeliveringOrders = false;
+      });
       await _load();
     } catch (e) {
       if (mounted) {
@@ -1330,6 +1350,7 @@ class _LastMileStaffScreenState extends State<LastMileStaffScreen> {
       final order = Map<String, dynamic>.from(data as Map);
       setState(() {
         _tabIndex = 0;
+        _showDeliveringOrders = true;
         _activeReturns = [
           order,
           ..._activeReturns.where((item) => item['id'] != order['id']),
@@ -2196,12 +2217,16 @@ class _SegmentSwitcher extends StatelessWidget {
     required this.availableCount,
     required this.mineCount,
     required this.onSelect,
+    this.firstLabel = 'Đơn mới',
+    this.secondLabel = 'Đơn của tôi',
   });
 
   final bool showMyOrders;
   final int availableCount;
   final int mineCount;
   final ValueChanged<bool> onSelect;
+  final String firstLabel;
+  final String secondLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -2220,14 +2245,14 @@ class _SegmentSwitcher extends StatelessWidget {
           Expanded(
             child: _SegmentButton(
               active: !showMyOrders,
-              label: 'Đơn mới ($availableCount)',
+              label: '$firstLabel ($availableCount)',
               onTap: () => onSelect(false),
             ),
           ),
           Expanded(
             child: _SegmentButton(
               active: showMyOrders,
-              label: 'Đơn của tôi ($mineCount)',
+              label: '$secondLabel ($mineCount)',
               onTap: () => onSelect(true),
             ),
           ),
