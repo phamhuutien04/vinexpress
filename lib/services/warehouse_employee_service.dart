@@ -197,6 +197,14 @@ class WarehouseEmployeeService {
     }
   }
 
+  Future<String> confirmReturnedParcel(String code) async {
+    try {
+      return '${await _client.rpc('nhan_vien_kho_xac_nhan_kien_hoan', params: {'p_ma': code.trim()})}';
+    } on PostgrestException catch (error) {
+      throw WarehouseEmployeeException(error.code == 'P0001' ? error.message : 'Không thể xác nhận kiện hoàn. Vui lòng thử lại.');
+    }
+  }
+
   Future<String> receiveParcel(String code) async {
     try {
       final data = await _client.rpc(
@@ -205,6 +213,11 @@ class WarehouseEmployeeService {
       );
       return '$data';
     } on PostgrestException catch (error) {
+      if (error.message.contains('Trạng thái kiện hàng (DEN_KHO_DICH) không cho phép nhập kho')) {
+        throw const WarehouseEmployeeException(
+          'Kiện đang ở trạng thái “Đến kho đích” nên không thể nhập bằng thao tác này. Hãy kiểm tra vị trí và lịch sử kiện trước khi tiếp tục.',
+        );
+      }
       throw WarehouseEmployeeException(error.message);
     }
   }

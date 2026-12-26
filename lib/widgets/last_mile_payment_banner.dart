@@ -60,15 +60,6 @@ class LastMilePaymentBanner extends StatelessWidget {
         subline =
             'Phí vận chuyển • Trừ ví đối soát khi xác nhận lấy hàng';
         amountText = LastMilePaymentInfo.formatMoney(info.amountToCollect);
-      } else if (info.cod > 0) {
-        accent = isDark ? const Color(0xFF38BDF8) : const Color(0xFF0369A1);
-        bg = const Color(0xFF0284C7).withValues(alpha: isDark ? 0.15 : 0.09);
-        border = const Color(0xFF0284C7).withValues(alpha: isDark ? 0.4 : 0.28);
-        icon = Icons.local_atm_outlined;
-        headline = 'Không thu tại điểm lấy';
-        subline =
-            'COD ${LastMilePaymentInfo.formatMoney(info.cod)} sẽ thu ở đầu người nhận';
-        amountText = '0đ';
       } else {
         accent = isDark ? const Color(0xFF34D399) : const Color(0xFF047857);
         bg = const Color(0xFF10B981).withValues(alpha: isDark ? 0.14 : 0.09);

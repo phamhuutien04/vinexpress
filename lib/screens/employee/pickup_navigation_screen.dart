@@ -8,6 +8,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/constants/app_colors.dart';
@@ -297,7 +298,11 @@ class _PickupNavigationScreenState extends State<PickupNavigationScreen> {
         _warehouseAddress ??= await _service.currentWarehouseAddress();
       } catch (_) {}
       if (fromTask != null || coordinates != null) {
-        return fromTask ?? coordinates;
+        // Báo giao thất bại kiểm tra theo tọa độ lưu trên đơn, không theo
+        // tọa độ dự phòng từ danh sách công việc.
+        return widget.isDelivery
+            ? coordinates ?? fromTask
+            : fromTask ?? coordinates;
       }
     } catch (_) {
       // Dự phòng geocode từ địa chỉ đơn.
@@ -1228,7 +1233,7 @@ class _PickupNavigationScreenState extends State<PickupNavigationScreen> {
       final confirmedCash = await _confirmCashNoticeDialog(
         title: 'Xác nhận đã thu tiền mặt & trừ ví',
         headline:
-            'Đơn trả tiền mặt (không COD). Hãy xác nhận đã thu đủ phí vận chuyển từ người gửi:',
+            'Hãy xác nhận đã thu đủ phí vận chuyển từ người gửi:',
         info: paymentInfo,
         confirmLabel: 'Đã thu đủ & trừ ví • Chụp ảnh',
         walletBalance: walletBalance,
@@ -1308,6 +1313,84 @@ class _PickupNavigationScreenState extends State<PickupNavigationScreen> {
       _showError(error.message);
     } catch (error) {
       _showError(error.toString().replaceFirst('Exception: ', ''));
+    } finally {
+      if (mounted) setState(() => _confirming = false);
+    }
+  }
+
+  Future<void> _reportDeliveryFailed() async {
+    final destination = _destination;
+    final position = _simulatedArrivalPosition ?? _current;
+    if (destination == null ||
+        position == null ||
+        const Distance().as(LengthUnit.Meter, position, destination) > 500) {
+      _showError('Hãy đến trong phạm vi 500 m của người nhận trước khi báo giao thất bại.');
+      return;
+    }
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Báo giao không thành công'),
+        content: const Text('Chỉ tiếp tục khi bạn đã gọi người nhận ít nhất 3 lần trong 15 phút. Chọn ảnh lịch sử cuộc gọi thể hiện các lần gọi và thời gian để kho kiểm tra. Ảnh không được hệ thống tự xác minh.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Hủy')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Tôi xác nhận, chọn ảnh')),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    _stopSimulation();
+    setState(() => _confirming = true);
+    try {
+      final id = (widget.order['id'] as num).toInt();
+      final saved = await _service.deliveryCoordinates(id);
+      if (!mounted) return;
+      final lat = double.tryParse('${saved?['nguoi_nhan_vi_do']}');
+      final lng = double.tryParse('${saved?['nguoi_nhan_kinh_do']}');
+      if (lat == null || lng == null) {
+        _showError('Không đọc được tọa độ giao lưu trên đơn. Chưa gửi ảnh; hãy thử tải lại đơn.');
+        return;
+      }
+      if (lat != null && lng != null) {
+        final savedDestination = LatLng(lat, lng);
+        final meters = const Distance().as(
+          LengthUnit.Meter,
+          position,
+          savedDestination,
+        );
+        if (meters > 500) {
+          await _prepare();
+          if (mounted) {
+            _showError(
+              'Vị trí xác nhận còn cách điểm giao trên đơn ${meters.round()} m. '
+              'Đã tải lại điểm giao; hãy di chuyển tới đó rồi thử lại.',
+            );
+          }
+          return;
+        }
+      }
+      final image = await _imagePicker.pickImage(source: ImageSource.gallery, imageQuality: 85, maxWidth: 1600, maxHeight: 1600);
+      if (image == null) return;
+      final code = '${widget.order['ma_van_don']}';
+      final stamped = await _evidenceImageService.stamp(
+        sourceBytes: await image.readAsBytes(), orderId: id, trackingCode: code,
+        evidenceLabel: 'GIAO THAT BAI - LICH SU CUOC GOI', employeeName: _employeeName,
+        address: _address, latitude: position.latitude, longitude: position.longitude, capturedAt: DateTime.now(),
+      );
+      final url = await _cloudinaryService.uploadEvidence(
+        imageBytes: stamped, trackingCode: code, evidenceType: 'delivery_staff_failed', orderId: id,
+        address: _address, latitude: position.latitude, longitude: position.longitude,
+      );
+      await _service.reportDeliveryFailed(orderId: id, evidenceUrl: url, latitude: position.latitude, longitude: position.longitude);
+      if (!mounted) return;
+      _showMessage('Đã báo giao thất bại. Hãy mang kiện về kho để quét xác nhận.');
+      Navigator.pop(context, true);
+    } on CloudinaryUploadException catch (error) {
+      _showError(error.message);
+    } on PostgrestException catch (error) {
+      _showError(error.code == 'P0001' ? error.message : 'Không thể lưu báo cáo. Vui lòng thử lại.');
+    } catch (error) {
+      _showError('Không thể báo giao thất bại. Vui lòng kiểm tra kết nối và thử lại.');
     } finally {
       if (mounted) setState(() => _confirming = false);
     }
@@ -2088,7 +2171,7 @@ class _PickupNavigationScreenState extends State<PickupNavigationScreen> {
                           ),
                           const SizedBox(width: 6),
                         ],
-                        FilledButton.icon(
+                        if (!widget.isDelivery) FilledButton.icon(
                           onPressed: _confirming ? null : _startInAppCall,
                           style: FilledButton.styleFrom(
                             backgroundColor: ShipperUi.jadePrimary,
@@ -2249,6 +2332,14 @@ class _PickupNavigationScreenState extends State<PickupNavigationScreen> {
                       ),
                     ),
                   ),
+                  if (widget.isDelivery && _isDelivering) ...[
+                    const SizedBox(height: 8),
+                    SizedBox(width: double.infinity, child: OutlinedButton.icon(
+                      onPressed: _loadingRoute || _confirming ? null : _reportDeliveryFailed,
+                      icon: const Icon(Icons.assignment_return_outlined),
+                      label: const Text('Không giao được • Mang về kho'),
+                    )),
+                  ],
                   if (!widget.isDelivery && _isClaimed) ...[
                     const SizedBox(height: 8),
                     SizedBox(

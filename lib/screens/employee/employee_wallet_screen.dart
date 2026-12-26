@@ -524,7 +524,7 @@ class _EmployeeWalletScreenState extends State<EmployeeWalletScreen> {
     final accent = isDark ? _walletJadeBright : _walletJadeDeep;
     final description = _isDelivery
         ? 'Khi giao đơn có COD, hệ thống tự động trừ tiền COD từ ví đối soát và chuyển ngay cho người gửi. Lương của bạn vẫn tính theo tháng (không trừ điểm vi phạm, không cộng % hoa hồng theo đơn).'
-        : 'Khi xác nhận lấy đơn không COD trả tiền mặt, hệ thống tự động trừ phí vận chuyển (sau voucher) từ ví đối soát. Lương của bạn vẫn tính theo tháng (không trừ điểm vi phạm, không cộng % hoa hồng theo đơn).';
+        : 'Khi xác nhận lấy đơn trả phí ship bằng tiền mặt, hệ thống tự động trừ phí vận chuyển (sau voucher) từ ví đối soát. Lương của bạn vẫn tính theo tháng (không cộng % hoa hồng theo đơn).';
 
     return Container(
       padding: const EdgeInsets.all(14),

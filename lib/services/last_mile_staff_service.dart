@@ -69,20 +69,16 @@ class LastMilePaymentInfo {
             .toUpperCase();
 
     final serverCollect = (order['so_tien_can_thu'] as num?)?.toDouble();
-    final computedCollect = serverCollect ??
-        (isDelivery
-            ? (cod > 0 ? cod : 0)
-            : (paymentMethod == 'VI' ||
-                      paymentStatus == 'DA_THANH_TOAN' ||
-                      cod > 0
-                  ? 0
-                  : (shippingFee > 0 ? shippingFee : 0)));
+    final computedCollect = isDelivery
+        ? (serverCollect ?? (cod > 0 ? cod : 0))
+        : (paymentMethod == 'VI' || paymentStatus == 'DA_THANH_TOAN'
+              ? 0
+              : (shippingFee > 0 ? shippingFee : 0));
 
     final serverCollected = (order['so_tien_da_thu'] as num?)?.toDouble();
     final computedCollected = serverCollected ??
         (!isDelivery &&
                 paymentMethod == 'TIEN_MAT' &&
-                cod <= 0 &&
                 paymentStatus == 'DA_THANH_TOAN'
             ? (shippingFee > 0 ? shippingFee : 0)
             : 0);
@@ -97,7 +93,7 @@ class LastMilePaymentInfo {
       weight: weight < 0 ? 0 : weight,
       paymentMethod: paymentMethod,
       paymentStatus: paymentStatus,
-      amountToCollect: computedCollect < 0 ? 0 : computedCollect,
+      amountToCollect: computedCollect < 0 ? 0.0 : computedCollect.toDouble(),
       amountCollectedAtPickup: computedCollected < 0 ? 0 : computedCollected,
     );
   }
@@ -170,6 +166,13 @@ class LastMileStaffService {
   }) async =>
       '${await _client.rpc('nhan_vien_lay_hang_bao_khong_lien_lac', params: {'p_don_hang_id': orderId, 'p_minh_chung': evidenceUrl, 'p_ghi_chu': note})}';
 
+  Future<void> reportDeliveryFailed({required int orderId, required String evidenceUrl, required double latitude, required double longitude}) async {
+    await _client.rpc('nhan_vien_giao_hang_bao_that_bai', params: {
+      'p_don_hang_id': orderId, 'p_minh_chung': evidenceUrl,
+      'p_vi_do': latitude, 'p_kinh_do': longitude,
+    });
+  }
+
   Future<void> claimPickup(int orderId) => _client.rpc(
     'nhan_vien_lay_hang_nhan_don',
     params: {'p_don_hang_id': orderId},
@@ -195,6 +198,15 @@ class LastMileStaffService {
 
   Future<Map<String, dynamic>?> deliveryCoordinates(int orderId) async {
     try {
+      final data = await _client.rpc(
+        'toa_do_diem_giao_nhan_vien',
+        params: {'p_don_hang_id': orderId},
+      );
+      return data is Map ? Map<String, dynamic>.from(data) : null;
+    } on PostgrestException catch (error) {
+      if (error.code != 'PGRST202') rethrow;
+    }
+    try {
       final row = await _client
           .from('don_hang')
           .select('nguoi_nhan_vi_do,nguoi_nhan_kinh_do')
@@ -206,7 +218,7 @@ class LastMileStaffService {
     }
   }
 
-  Future<String?> currentWarehouseAddress() async {
+  Future<String?> currentWarehouseAddress({bool includeArea = false}) async {
     final userId = _client.auth.currentUser?.id;
     if (userId == null) return null;
     final employee = await _client
@@ -218,11 +230,24 @@ class LastMileStaffService {
     if (warehouseId == null) return null;
     final warehouse = await _client
         .from('kho_hang')
-        .select('dia_chi,cap_kho')
+        .select('dia_chi,cap_kho,khu_vuc_id')
         .eq('id', warehouseId)
         .maybeSingle();
     if (warehouse == null) return null;
     final address = '${warehouse['dia_chi'] ?? ''}'.trim();
+    if (includeArea && warehouse['khu_vuc_id'] != null) {
+      final area = await _client.from('khu_vuc')
+          .select('phuong_xa,quan_huyen,tinh_thanh')
+          .eq('id', warehouse['khu_vuc_id']).maybeSingle();
+      final parts = <String>[if (address.isNotEmpty) address];
+      for (final key in ['phuong_xa', 'quan_huyen', 'tinh_thanh']) {
+        final value = '${area?[key] ?? ''}'.trim();
+        if (value.isNotEmpty && !parts.join(', ').toLowerCase().contains(value.toLowerCase())) {
+          parts.add(value);
+        }
+      }
+      return parts.isEmpty ? null : parts.join(', ');
+    }
     return address.isEmpty ? null : address;
   }
 

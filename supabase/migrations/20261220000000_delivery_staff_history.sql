@@ -21,7 +21,7 @@ BEGIN
 
   RETURN QUERY
   SELECT jsonb_build_object(
-    'id', dh.id, 'ma_van_don', dh.ma_van_don,
+    'id', dh.id, 'ma_van_don', dh.ma_van_don, 'trang_thai', dh.trang_thai,
     'nguoi_nhan_dia_chi', dh.nguoi_nhan_dia_chi,
     'ngay_giao_hang', dh.ngay_giao_hang,
     'phi_van_chuyen', dh.phi_van_chuyen, 'cod', dh.cod,

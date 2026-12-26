@@ -1,11 +1,18 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:geolocator/geolocator.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:http/http.dart' as http;
+import 'package:latlong2/latlong.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/constants/app_colors.dart';
+import '../../services/cloudinary_service.dart';
 import '../../services/customer_auth_service.dart';
 import '../../services/last_mile_staff_service.dart';
 import '../../services/support_chat_service.dart';
@@ -13,6 +20,7 @@ import '../../services/system_notification_service.dart';
 import '../../services/wallet_service.dart';
 import '../../widgets/account_settings_card.dart';
 import '../../widgets/dots_loading_indicator.dart';
+import '../../widgets/google_maps_launcher_icon.dart';
 import '../../widgets/last_mile_payment_banner.dart';
 import '../../widgets/vinexpress_logo.dart';
 import '../auth/login_screen.dart';
@@ -43,6 +51,10 @@ class _LastMileStaffScreenState extends State<LastMileStaffScreen> {
   List<Map<String, dynamic>> _tasks = [];
   List<Map<String, dynamic>> _pickupHistory = [];
   List<Map<String, dynamic>> _deliveryHistory = [];
+  List<Map<String, dynamic>> _activeReturns = [];
+  List<Map<String, dynamic>> get _successfulDeliveries => _deliveryHistory
+      .where((order) => order['trang_thai'] == 'DA_GIAO_HANG')
+      .toList();
   double? _walletBalance;
   final Set<int> _busyOrderIds = {};
   bool _showMyOrders = false;
@@ -195,6 +207,7 @@ class _LastMileStaffScreenState extends State<LastMileStaffScreen> {
       final empId =
           (CustomerAuthService.currentEmployee?['id'] as num?)?.toInt();
       final tasks = await _service.tasks();
+      if (!_pickup) await _loadActiveReturns();
       final history = _pickup
           ? await _service.pickupHistory()
           : <Map<String, dynamic>>[];
@@ -261,7 +274,7 @@ class _LastMileStaffScreenState extends State<LastMileStaffScreen> {
         : _tabIndex == 2
         ? _StaffStatsView(
             pickup: _pickup,
-            completedOrders: _pickup ? _pickupHistory : _deliveryHistory,
+            completedOrders: _pickup ? _pickupHistory : _successfulDeliveries,
             activeCount: _pickup ? mineCount : _tasks.length,
             availableCount: _pickup ? availableCount : 0,
             loading: _loading,
@@ -287,7 +300,7 @@ class _LastMileStaffScreenState extends State<LastMileStaffScreen> {
                     pickup: _pickup,
                     completedCount: _pickup
                         ? _pickupHistory.length
-                        : _deliveryHistory.length,
+                        : _successfulDeliveries.length,
                     activeCount: _pickup ? mineCount : _tasks.length,
                     walletBalance: _walletBalance,
                     onOpenWallet: _openWallet,
@@ -307,6 +320,36 @@ class _LastMileStaffScreenState extends State<LastMileStaffScreen> {
                       ),
                     ),
                   ),
+                if (!_pickup && _activeReturns.isNotEmpty)
+                  SliverPadding(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                    sliver: SliverList(
+                      delegate: SliverChildBuilderDelegate(
+                        (context, index) {
+                          if (index == 0) {
+                            return Padding(
+                              padding: const EdgeInsets.only(bottom: 8),
+                              child: Text(
+                                'Đang giao hoàn (${_activeReturns.length})',
+                                style: Theme.of(context).textTheme.titleMedium,
+                              ),
+                            );
+                          }
+                          final order = _activeReturns[index - 1];
+                          return Card(
+                            child: ListTile(
+                              leading: const Icon(Icons.assignment_return_outlined),
+                              title: Text('${order['ma_van_don']}'),
+                              subtitle: Text('${order['dia_chi'] ?? ''}'),
+                              trailing: const Icon(Icons.chevron_right),
+                              onTap: () => _openReturnDelivery(order),
+                            ),
+                          );
+                        },
+                        childCount: _activeReturns.length + 1,
+                      ),
+                    ),
+                  ),
                 if (_loading)
                   const SliverFillRemaining(
                     hasScrollBody: false,
@@ -317,7 +360,7 @@ class _LastMileStaffScreenState extends State<LastMileStaffScreen> {
                     hasScrollBody: false,
                     child: _ErrorState(message: _error!, onRetry: _load),
                   )
-                else if (visibleTasks.isEmpty)
+                else if (visibleTasks.isEmpty && (_pickup || _activeReturns.isEmpty))
                   SliverFillRemaining(
                     hasScrollBody: false,
                     child: _EmptyState(
@@ -827,7 +870,7 @@ class _LastMileStaffScreenState extends State<LastMileStaffScreen> {
           const SizedBox(height: 12),
           Row(
             children: [
-              Expanded(
+              if (_pickup) Expanded(
                 child: OutlinedButton.icon(
                   onPressed: busy ? null : () => _callInApp(item),
                   style: OutlinedButton.styleFrom(
@@ -846,7 +889,7 @@ class _LastMileStaffScreenState extends State<LastMileStaffScreen> {
                 ),
               ),
               if (phone.isNotEmpty) ...[
-                const SizedBox(width: 8),
+                if (_pickup) const SizedBox(width: 8),
                 Tooltip(
                   message: 'Gọi số điện thoại',
                   child: OutlinedButton(
@@ -975,7 +1018,7 @@ class _LastMileStaffScreenState extends State<LastMileStaffScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Đơn ${item['ma_van_don'] ?? '#$id'} là đơn trả tiền mặt (không COD). '
+                'Đơn ${item['ma_van_don'] ?? '#$id'} trả phí ship bằng tiền mặt. '
                 'Khi đến lấy hàng, hãy thu từ người gửi:',
               ),
               const SizedBox(height: 12),
@@ -1262,9 +1305,12 @@ class _LastMileStaffScreenState extends State<LastMileStaffScreen> {
       await _load();
     } catch (e) {
       if (mounted) {
+        final message = e is PostgrestException && e.code == 'P0001'
+            ? e.message
+            : 'Không thể quét kiện hàng. Vui lòng thử lại.';
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('$e'),
+            content: Text(message),
             backgroundColor: AppColors.error,
             behavior: SnackBarBehavior.floating,
           ),
@@ -1277,8 +1323,55 @@ class _LastMileStaffScreenState extends State<LastMileStaffScreen> {
     final code = await Navigator.of(context).push<String>(
       MaterialPageRoute(builder: (_) => const _ParcelScannerPage()),
     );
-    if (code == null || code.trim().isEmpty) return;
-    await _run(() => _service.scanDeliveryParcel(code));
+    if (!mounted || code == null || code.trim().isEmpty) return;
+    try {
+      final data = await Supabase.instance.client.rpc(
+        'nhan_vien_giao_hoan_nguoi_gui',
+        params: {'p_ma': code.trim()},
+      );
+      if (!mounted) return;
+      if (data == null) {
+        await _run(() => _service.scanDeliveryParcel(code));
+        return;
+      }
+      final order = Map<String, dynamic>.from(data as Map);
+      setState(() {
+        _tabIndex = 0;
+        _activeReturns = [
+          order,
+          ..._activeReturns.where((item) => item['id'] != order['id']),
+        ];
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Đã lưu ${order['ma_van_don']} vào Đang giao hoàn')),
+      );
+    } on PostgrestException catch (error) {
+      if (!mounted) return;
+      if (error.code == 'PGRST202') {
+        await _run(() => _service.scanDeliveryParcel(code));
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.message)));
+      }
+    }
+  }
+
+  Future<void> _loadActiveReturns() async {
+    try {
+      final data = await Supabase.instance.client.rpc('nhan_vien_danh_sach_dang_giao_hoan');
+      if (!mounted) return;
+      setState(() => _activeReturns = List<Map<String, dynamic>>.from(data as List));
+    } on PostgrestException catch (error) {
+      if (error.code != 'PGRST202') rethrow;
+    }
+  }
+
+  Future<void> _openReturnDelivery(Map<String, dynamic> order) async {
+    final completed = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(builder: (_) => _ReturnToSenderPage(order: order)),
+    );
+    if (!mounted || completed != true) return;
+    setState(() => _activeReturns.removeWhere((item) => item['id'] == order['id']));
+    await _load();
   }
 
   Future<void> _logout() async {
@@ -1287,6 +1380,430 @@ class _LastMileStaffScreenState extends State<LastMileStaffScreen> {
     Navigator.of(context).pushAndRemoveUntil(
       MaterialPageRoute(builder: (_) => const LoginScreen()),
       (_) => false,
+    );
+  }
+}
+
+class _ReturnToSenderPage extends StatefulWidget {
+  const _ReturnToSenderPage({required this.order});
+  final Map<String, dynamic> order;
+
+  @override
+  State<_ReturnToSenderPage> createState() => _ReturnToSenderPageState();
+}
+
+class _ReturnToSenderPageState extends State<_ReturnToSenderPage> {
+  bool _busy = false;
+  bool _expanded = true;
+  Timer? _simulationTimer;
+  LatLng? _simulatedPosition;
+  bool _simulating = false;
+  bool _loadingDirections = false;
+  final _returnMapController = MapController();
+  List<LatLng> _returnRoute = [];
+  String? _directionsSummary;
+  String? _returnOriginName;
+  bool _approximateReturnOrigin = false;
+  String? _returnRouteError;
+
+  void _routeError(String message) {
+    if (!mounted) return;
+    setState(() {
+      _returnRouteError = message;
+      _expanded = true;
+    });
+  }
+
+  double? get _simulationMeters => _simulatedPosition == null ? null :
+      Geolocator.distanceBetween(
+        _simulatedPosition!.latitude, _simulatedPosition!.longitude, _lat, _lng);
+
+  @override
+  void dispose() {
+    _simulationTimer?.cancel();
+    _returnMapController.dispose();
+    super.dispose();
+  }
+
+  Future<bool> _loadReturnRoute({required bool fromWarehouse}) async {
+    if (_loadingDirections) return false;
+    setState(() {
+      _loadingDirections = true;
+      _returnRouteError = null;
+    });
+    var stage = 'đọc địa chỉ kho';
+    try {
+      LatLng start;
+      if (fromWarehouse) {
+        final origin = await Supabase.instance.client.rpc(
+          'kho_xuat_phat_giao_hoan',
+          params: {'p_don_hang_id': (widget.order['id'] as num).toInt()},
+        );
+        if (origin is! Map) {
+          throw const FormatException('Không xác định được kho đang giữ kiện hoàn của bạn. Hãy tải lại danh sách.');
+        }
+        if (mounted) setState(() => _returnOriginName = '${origin['ten_kho'] ?? 'Kho nhận kiện hoàn'}');
+        final lat = double.tryParse('${origin['vi_do']}');
+        final lng = double.tryParse('${origin['kinh_do']}');
+        if (lat == null || lng == null || !lat.isFinite || !lng.isFinite ||
+            lat < -90 || lat > 90 || lng < -180 || lng > 180) {
+          // Same fallback as PickupNavigationScreen._originAreaStartPoint.
+          // This point is for simulation only, never presented as a real warehouse.
+          start = LatLng(_lat - .0065, _lng - .005);
+          if (mounted) setState(() => _approximateReturnOrigin = true);
+        } else {
+          start = LatLng(lat, lng);
+          final tooClose = Geolocator.distanceBetween(lat, lng, _lat, _lng) < 80;
+          if (tooClose) start = LatLng(_lat - .0065, _lng - .005);
+          if (mounted) setState(() => _approximateReturnOrigin = tooClose);
+        }
+      } else {
+        if (mounted) setState(() => _approximateReturnOrigin = false);
+        stage = 'lấy vị trí hiện tại';
+        var permission = await Geolocator.checkPermission();
+        if (permission == LocationPermission.denied) permission = await Geolocator.requestPermission();
+        if (permission == LocationPermission.denied || permission == LocationPermission.deniedForever) {
+          throw const FormatException('Hãy cấp quyền vị trí cho ứng dụng hoặc trình duyệt.');
+        }
+        final position = await Geolocator.getCurrentPosition(
+          locationSettings: const LocationSettings(accuracy: LocationAccuracy.high,
+            timeLimit: Duration(seconds: 12)),
+        );
+        start = LatLng(position.latitude, position.longitude);
+      }
+      stage = 'tính tuyến tới người gửi';
+      final response = await http.get(Uri.https('router.project-osrm.org',
+        '/route/v1/driving/${start.longitude},${start.latitude};$_lng,$_lat',
+        {'overview': 'full', 'geometries': 'geojson', 'steps': 'true'},
+      )).timeout(const Duration(seconds: 18));
+      if (response.statusCode != 200) {
+        throw FormatException('Dịch vụ chỉ đường không phản hồi (HTTP ${response.statusCode}). Thử lại sau.');
+      }
+      final body = jsonDecode(response.body) as Map<String, dynamic>;
+      final routes = body['routes'] as List?;
+      if (body['code'] != 'Ok' || routes == null || routes.isEmpty) {
+        throw const FormatException('Không có tuyến đường ô tô giữa kho và người gửi. Cần kiểm tra lại hai điểm.');
+      }
+      final route = routes.first;
+      final points = (route['geometry']['coordinates'] as List).map((p) =>
+        LatLng((p[1] as num).toDouble(), (p[0] as num).toDouble())).toList();
+      if (!mounted || points.length < 2) return false;
+      setState(() {
+        _returnRoute = points;
+        _directionsSummary = '${((route['distance'] as num) / 1000).toStringAsFixed(1)} km'
+            ' • ${((route['duration'] as num) / 60).ceil()} phút';
+      });
+      _returnMapController.fitCamera(CameraFit.bounds(
+        bounds: LatLngBounds.fromPoints(points), padding: const EdgeInsets.all(35),
+      ));
+      return true;
+    } on FormatException catch (error) {
+      _routeError(error.message);
+      return false;
+    } on TimeoutException {
+      _routeError('Quá thời gian ở bước $stage. Hãy thử lại.');
+      return false;
+    } on PostgrestException catch (error) {
+      _routeError(error.code == 'PGRST202'
+          ? 'Supabase chưa có chức năng xác định kho xuất phát. Cần chạy migration 20261225000008.'
+          : 'Không đọc được kho phụ trách. Hãy kiểm tra tài khoản và kho được gán.');
+      return false;
+    } catch (_) {
+      _routeError('Không kết nối được ở bước $stage. Kiểm tra mạng và quyền vị trí rồi thử lại.');
+      return false;
+    } finally {
+      if (mounted) setState(() => _loadingDirections = false);
+    }
+  }
+
+  Future<void> _toggleReturnSimulation() async {
+    if (_simulating) {
+      _simulationTimer?.cancel();
+      setState(() => _simulating = false);
+      return;
+    }
+    if (!await _loadReturnRoute(fromWarehouse: true) || !mounted) return;
+    final points = List<LatLng>.from(_returnRoute);
+    var step = 0;
+    setState(() {
+      _simulatedPosition = points.first;
+      _simulating = true;
+    });
+    _simulationTimer = Timer.periodic(const Duration(milliseconds: 250), (timer) {
+      if (!mounted) { timer.cancel(); return; }
+      final progress = (++step / 80).clamp(0.0, 1.0);
+      setState(() {
+        final index = (progress * (points.length - 1)).floor();
+        _simulatedPosition = progress >= 1 ? LatLng(_lat, _lng) : points[index];
+        _returnRoute = points.sublist(index);
+        final meters = _remainingReturnMeters(_returnRoute);
+        _directionsSummary = progress >= 1
+            ? 'Đã đến điểm trả cho người gửi'
+            : '${(meters / 1000).toStringAsFixed(1)} km • ${(meters / 1000 / 25 * 60).ceil()} phút';
+        if (progress >= 1) _simulating = false;
+      });
+      if (progress >= 1) timer.cancel();
+    });
+  }
+  double _remainingReturnMeters(List<LatLng> points) {
+    var result = 0.0;
+    for (var i = 1; i < points.length; i++) {
+      result += Geolocator.distanceBetween(
+        points[i - 1].latitude, points[i - 1].longitude,
+        points[i].latitude, points[i].longitude,
+      );
+    }
+    return result;
+  }
+  double get _lat => double.parse('${widget.order['vi_do']}');
+  double get _lng => double.parse('${widget.order['kinh_do']}');
+  String get _code => '${widget.order['ma_van_don']}';
+  String get _address => '${widget.order['dia_chi'] ?? ''}';
+
+  void _message(String message) {
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+    }
+  }
+
+  Future<void> _complete() async {
+    if (_busy) return;
+    _simulationTimer?.cancel();
+    final simulated = _simulatedPosition;
+    setState(() => _simulating = false);
+    setState(() => _busy = true);
+    try {
+      if (simulated == null) {
+      var permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied) {
+        permission = await Geolocator.requestPermission();
+      }
+      if (permission == LocationPermission.denied ||
+          permission == LocationPermission.deniedForever) {
+        _message('Hãy cấp quyền vị trí để xác nhận trả kiện.');
+        return;
+      }
+      }
+      final image = await ImagePicker().pickImage(
+        source: ImageSource.camera, imageQuality: 85, maxWidth: 1600,
+      );
+      if (image == null || !mounted) return;
+      final gps = simulated == null ? await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.high, timeLimit: Duration(seconds: 12),
+        ),
+      ) : null;
+      final position = simulated ?? LatLng(gps!.latitude, gps.longitude);
+      if (Geolocator.distanceBetween(position.latitude, position.longitude, _lat, _lng) > 500) {
+        _message('Bạn cần đến trong phạm vi 500 m của người gửi.');
+        return;
+      }
+      final url = await CloudinaryService().uploadEvidence(
+        imageBytes: await image.readAsBytes(), trackingCode: _code,
+        evidenceType: simulated == null ? 'return_to_sender' : 'return_to_sender_simulated',
+        orderId: (widget.order['id'] as num).toInt(),
+        address: _address, latitude: position.latitude, longitude: position.longitude,
+      );
+      final result = await Supabase.instance.client.rpc(
+        'nhan_vien_giao_hoan_nguoi_gui',
+        params: {'p_ma': _code, 'p_minh_chung': url,
+          'p_vi_do': position.latitude, 'p_kinh_do': position.longitude},
+      );
+      if (result == null) {
+        _message('Không thể xác nhận: đơn không còn trong luồng hoàn.');
+        return;
+      }
+      if (mounted) Navigator.pop(context, true);
+    } on PostgrestException catch (error) {
+      _message(error.message);
+    } catch (_) {
+      _message('Không thể lưu minh chứng trả kiện. Hãy kiểm tra vị trí và kết nối rồi thử lại.');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final destination = LatLng(_lat, _lng);
+    final details = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: const Icon(Icons.assignment_return_outlined, color: _jadePrimary),
+          title: Text('Đang giao hoàn', style: theme.textTheme.titleLarge),
+          subtitle: Text(_directionsSummary ?? (_expanded ? 'Trả kiện cho người gửi' : _address),
+            maxLines: 1, overflow: TextOverflow.ellipsis),
+          trailing: IconButton(
+            tooltip: _expanded ? 'Thu gọn' : 'Mở thông tin điểm trả',
+            icon: Icon(_expanded ? Icons.expand_more : Icons.expand_less),
+            onPressed: () => setState(() => _expanded = !_expanded),
+          ),
+        ),
+        if (_expanded) ...[
+        const Divider(),
+        if (_returnOriginName != null)
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.warehouse_outlined),
+            title: Text(_approximateReturnOrigin ? 'Điểm xuất phát mô phỏng' : 'Xuất phát từ kho'),
+            subtitle: Text(_approximateReturnOrigin
+                ? 'Điểm thử gần người gửi, không phải vị trí thực của $_returnOriginName'
+                : _returnOriginName!),
+          ),
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: const Icon(Icons.location_on_outlined),
+          title: const Text('Điểm trả hàng'),
+          subtitle: Text(_address),
+        ),
+        const ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: Icon(Icons.payments_outlined),
+          title: Text('Không thu COD khi trả kiện'),
+          dense: true,
+        ),
+        const SizedBox(height: 12),
+        if (_returnRouteError != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Text(_returnRouteError!, style: TextStyle(color: colors.error)),
+          ),
+        OutlinedButton.icon(
+          onPressed: _busy || _loadingDirections || _simulating ? null : () async {
+            await _loadReturnRoute(fromWarehouse: false);
+          },
+          icon: const Icon(Icons.directions),
+          label: Text(_loadingDirections ? 'Đang tìm đường…' : 'Chỉ đường tới người gửi'),
+        ),
+        OutlinedButton.icon(
+          onPressed: _busy || _loadingDirections ? null : _toggleReturnSimulation,
+          icon: Icon(_simulating ? Icons.pause : Icons.play_circle_outline),
+          label: Text(_simulating ? 'Dừng giả lập' : 'Giả lập đi tới người gửi'),
+        ),
+        if (_simulatedPosition != null)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Text(
+              'Đang dùng vị trí giả lập • Còn ${_simulationMeters!.round()} m'
+              '\nGiả lập từ kho theo tuyến đường tới người gửi.',
+              style: theme.textTheme.bodySmall,
+            ),
+          ),
+        FilledButton.icon(
+          onPressed: _busy ? null : _complete,
+          icon: const Icon(Icons.photo_camera_outlined),
+          label: Text(_busy ? 'Đang xác nhận…' : 'Chụp ảnh và xác nhận đã trả'),
+        ),
+        ],
+      ],
+    );
+    final map = FlutterMap(
+      mapController: _returnMapController,
+      options: MapOptions(initialCenter: destination, initialZoom: 14),
+      children: [
+        TileLayer(
+          urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+          userAgentPackageName: 'com.vinexpress.app',
+        ),
+        if (_returnRoute.isNotEmpty)
+          PolylineLayer(
+            polylines: [
+              Polyline(
+                points: _returnRoute,
+                strokeWidth: 5,
+                color: _jadePrimary,
+              ),
+            ],
+          ),
+        MarkerLayer(markers: [
+          if (_simulatedPosition != null)
+            Marker(
+              point: _simulatedPosition!,
+              width: 42, height: 42,
+              child: const CircleAvatar(
+                backgroundColor: _jadeDeep,
+                foregroundColor: Colors.white,
+                child: Icon(Icons.delivery_dining),
+              ),
+            ),
+          Marker(
+            point: destination,
+            width: 48,
+            height: 48,
+            child: const Tooltip(
+              message: 'Điểm trả hàng cho người gửi',
+              child: CircleAvatar(
+                backgroundColor: _jadePrimary,
+                foregroundColor: Colors.white,
+                child: Icon(Icons.location_on),
+              ),
+            ),
+          ),
+        ]),
+        RichAttributionWidget(
+          attributions: [TextSourceAttribution('OpenStreetMap contributors')],
+        ),
+      ],
+    );
+    final panel = Material(
+      borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
+      color: colors.surface,
+      child: SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
+          child: details,
+        ),
+      ),
+    );
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(_code),
+        backgroundColor: _jadeDeep,
+        foregroundColor: Colors.white,
+        actions: [
+          IconButton(
+            tooltip: 'Google Maps',
+            icon: const GoogleMapsLauncherIcon(size: 22),
+            onPressed: () async {
+              final uri = Uri.https('www.google.com', '/maps/dir/', {
+                'api': '1', 'destination': '$_lat,$_lng',
+              });
+              if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) {
+                _message('Không mở được Google Maps.');
+              }
+            },
+          ),
+        ],
+      ),
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          if (constraints.maxWidth >= 820) {
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(child: map),
+                SizedBox(width: 360, child: panel),
+              ],
+            );
+          }
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(child: map),
+              ConstrainedBox(
+                constraints: BoxConstraints(maxHeight: constraints.maxHeight * .64),
+                child: panel,
+              ),
+            ],
+          );
+        },
+      ),
     );
   }
 }
@@ -1779,7 +2296,8 @@ class _PickupHistory extends StatelessWidget {
                 final order = orders[index];
                 final address =
                     '${order['dia_chi'] ?? order['nguoi_nhan_dia_chi'] ?? ''}';
-                final timeVal = pickup
+                final failed = !pickup && order['trang_thai'] == 'GIAO_HANG_THAT_BAI';
+                final timeVal = failed ? order['ngay_bao_that_bai'] : pickup
                     ? order['ngay_lay_hang']
                     : order['ngay_giao_hang'];
                 return Container(
@@ -1830,14 +2348,14 @@ class _PickupHistory extends StatelessWidget {
                             ),
                             const SizedBox(height: 4),
                             Text(
-                              '${pickup ? 'Đã nhận' : 'Đã giao'}: ${_staffDateTime(timeVal)}',
-                              style: const TextStyle(
+                              '${failed ? 'Giao thất bại' : pickup ? 'Đã nhận' : 'Đã giao'}: ${_staffDateTime(timeVal)}',
+                              style: TextStyle(
                                 fontSize: 11.5,
-                                color: _jadePrimary,
+                                color: failed ? colors.error : _jadePrimary,
                                 fontWeight: FontWeight.w700,
                               ),
                             ),
-                            Builder(
+                            if (!failed) Builder(
                               builder: (_) {
                                 final info = LastMilePaymentInfo.fromOrder(
                                   order,
@@ -1864,8 +2382,7 @@ class _PickupHistory extends StatelessWidget {
                                   chipColor = isDark
                                       ? const Color(0xFF38BDF8)
                                       : const Color(0xFF0369A1);
-                                  chipLabel =
-                                      'Đơn COD ${LastMilePaymentInfo.formatMoney(info.cod)} • 0đ đầu lấy';
+                                  chipLabel = 'Chưa có giao dịch đối soát phí lấy hàng';
                                   chipIcon = Icons.local_atm_outlined;
                                 } else {
                                   chipColor = isDark

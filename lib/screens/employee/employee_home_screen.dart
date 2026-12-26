@@ -142,7 +142,7 @@ class _EmployeeHomeScreenState extends State<EmployeeHomeScreen> {
                   service: _service,
                   staffId: (_overview['nhan_vien_id'] as num?)?.toInt(),
                   warehouseId: (_overview['kho_id'] as num?)?.toInt(),
-                  onChanged: _load,
+                  onChanged: _refreshSilent,
                   onActivityLogged: _refreshSilent,
                 ),
                 _Account(
@@ -309,10 +309,6 @@ class _TripScannerState extends State<_TripScanner> {
     FocusScope.of(context).unfocus();
     setState(() {
       _searching = true;
-      _searched = false;
-      _vehicle = null;
-      _trips = [];
-      _tripId = null;
     });
     try {
       final result = await widget.service.findTripsByVehicle(keyword);
@@ -326,12 +322,12 @@ class _TripScannerState extends State<_TripScanner> {
             ? null
             : Map<String, dynamic>.from(result['xe'] as Map);
         _trips = trips;
-        if (trips.length == 1) {
-          _tripId = (trips.first['id'] as num).toInt();
-          _action = previousAction == 'XEP_CHANG_TIEP' &&
-                  previousTripId == _tripId
-              ? previousAction
-              : '${trips.first['thao_tac'] ?? _action}';
+        final selected = trips.where((trip) => (trip['id'] as num?)?.toInt() == previousTripId).firstOrNull;
+        final nextTrip = selected ?? (trips.length == 1 ? trips.first : null);
+        _tripId = (nextTrip?['id'] as num?)?.toInt();
+        if (nextTrip != null) {
+          _action = previousAction == 'XEP_CHANG_TIEP' && previousTripId == _tripId
+              ? previousAction : '${nextTrip['thao_tac'] ?? _action}';
         }
       });
       if (notifyWhenEmpty && trips.isEmpty) {
@@ -761,6 +757,24 @@ class _TripScannerState extends State<_TripScanner> {
                       saving: _saving,
                       onScan: _receiveAtWarehouse,
                       onManual: _receiveAtWarehouseManual,
+                    ),
+                    const SizedBox(height: 10),
+                    OutlinedButton.icon(
+                      onPressed: _saving ? null : () async {
+                        await Navigator.of(context).push<void>(MaterialPageRoute(
+                          builder: (_) => _WarehouseQrScanner(
+                            title: 'Quét xác nhận kiện hoàn',
+                            onScanCode: (code) async {
+                              await widget.service.confirmReturnedParcel(code);
+                              await widget.onActivityLogged();
+                              return 'Đã xác nhận nhận lại kiện tại kho';
+                            },
+                          ),
+                        ));
+                        if (mounted) await widget.onActivityLogged();
+                      },
+                      icon: const Icon(Icons.assignment_return_outlined),
+                      label: const Text('Quét xác nhận kiện hoàn'),
                     ),
                     const SizedBox(height: 28),
                     Row(

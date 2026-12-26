@@ -987,10 +987,12 @@ class _ResponsiveCardGrid extends StatelessWidget {
   const _ResponsiveCardGrid({
     required this.columns,
     required this.children,
+    this.equalRowHeights = false,
   });
 
   final int columns;
   final List<Widget> children;
+  final bool equalRowHeights;
 
   @override
   Widget build(BuildContext context) {
@@ -1014,12 +1016,13 @@ class _ResponsiveCardGrid extends StatelessWidget {
           ),
         );
       }
-      rows.add(
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: rowChildren,
-        ),
+      final row = Row(
+        crossAxisAlignment: equalRowHeights
+            ? CrossAxisAlignment.stretch
+            : CrossAxisAlignment.start,
+        children: rowChildren,
       );
+      rows.add(equalRowHeights ? IntrinsicHeight(child: row) : row);
     }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -2921,6 +2924,7 @@ class _EmployeesState extends State<_Employees> {
                       else
                         _ResponsiveCardGrid(
                           columns: columns,
+                          equalRowHeights: true,
                           children: items.map((item) {
                             final role = '${item['vai_tro'] ?? ''}';
                             final (roleLabel, roleIcon, roleColor) = _roleMeta(
