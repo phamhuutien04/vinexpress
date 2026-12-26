@@ -21,6 +21,7 @@ import '../../services/support_chat_service.dart';
 import '../../services/system_notification_service.dart';
 import '../../services/wallet_service.dart';
 import '../../widgets/account_settings_card.dart';
+import '../../widgets/account_avatar.dart';
 import '../../widgets/dots_loading_indicator.dart';
 import '../../widgets/google_maps_launcher_icon.dart';
 import '../../widgets/last_mile_payment_banner.dart';
@@ -554,16 +555,8 @@ class _LastMileStaffScreenState extends State<LastMileStaffScreen> {
                                   color: Colors.white.withValues(alpha: 0.35),
                                 ),
                               ),
-                              child: Text(
-                                _initials(employeeName).isEmpty
-                                    ? 'NV'
-                                    : _initials(employeeName),
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontWeight: FontWeight.w800,
-                                  fontSize: 17,
-                                ),
-                              ),
+                              child: AccountAvatar(size: 50, editable: false,
+                                fallbackText: _initials(employeeName)),
                             ),
                             const SizedBox(width: 12),
                             Expanded(
@@ -2034,14 +2027,7 @@ class _StaffHeader extends StatelessWidget {
                     color: Colors.white.withValues(alpha: 0.35),
                   ),
                 ),
-                child: Text(
-                  initials.isEmpty ? 'NV' : initials,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w800,
-                    fontSize: 17,
-                  ),
-                ),
+                child: AccountAvatar(size: 46, editable: false, fallbackText: initials),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -2646,18 +2632,7 @@ class _PickupAccount extends StatelessWidget {
           ),
           child: Row(
             children: [
-              CircleAvatar(
-                radius: 30,
-                backgroundColor: Colors.white.withValues(alpha: 0.2),
-                child: Text(
-                  name.isEmpty ? 'N' : name.substring(0, 1).toUpperCase(),
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w900,
-                    fontSize: 24,
-                  ),
-                ),
-              ),
+              const AccountAvatar(size: 60),
               const SizedBox(width: 14),
               Expanded(
                 child: Column(

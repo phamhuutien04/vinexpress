@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../widgets/account_avatar.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
@@ -636,14 +637,7 @@ class _DriverDesktopSidebar extends StatelessWidget {
                       shape: BoxShape.circle,
                     ),
                     alignment: Alignment.center,
-                    child: Text(
-                      DriverUi.initials(driverName),
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.w800,
-                        fontSize: 13,
-                      ),
-                    ),
+                    child: AccountAvatar(size: 38, editable: false, fallbackText: DriverUi.initials(driverName)),
                   ),
                   const SizedBox(width: 10),
                   Expanded(
@@ -841,14 +835,7 @@ class _DriverSummary extends StatelessWidget {
                       ),
                     ),
                     alignment: Alignment.center,
-                    child: Text(
-                      DriverUi.initials(name),
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.w900,
-                        fontSize: 17,
-                      ),
-                    ),
+                    child: AccountAvatar(size: 46, editable: false, fallbackText: DriverUi.initials(name)),
                   ),
                   const SizedBox(width: 13),
                   Expanded(
@@ -3019,14 +3006,7 @@ class _DriverAccount extends StatelessWidget {
                             ),
                           ),
                           alignment: Alignment.center,
-                          child: Text(
-                            DriverUi.initials(name),
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 23,
-                              fontWeight: FontWeight.w900,
-                            ),
-                          ),
+                          child: const AccountAvatar(size: 62),
                         ),
                         Positioned(
                           right: 2,

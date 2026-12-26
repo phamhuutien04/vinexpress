@@ -35,6 +35,24 @@ class CustomerAuthService {
   static Map<String, dynamic>? currentEmployee;
   static LoginResult? warmSessionResult;
 
+  Future<void> updateAvatar(String url) async {
+    final uid = _client.auth.currentUser?.id;
+    if (uid == null) throw const CustomerAuthException('Bạn cần đăng nhập lại.');
+    await _client.rpc('cap_nhat_anh_dai_dien', params: {'p_url': url});
+    if (_client.auth.currentUser?.id != uid) return;
+    currentCustomer?['avt'] = url;
+    currentEmployee?['avt'] = url;
+    final profile = currentEmployee ?? currentCustomer;
+    if (profile != null) {
+      final result = LoginResult(
+        type: currentEmployee != null ? AccountType.employee : AccountType.customer,
+        profile: profile,
+      );
+      warmSessionResult = result;
+      await _saveProfileCache(uid, result);
+    }
+  }
+
   static const _profileCachePrefix = 'vinexpress_cached_profile_v1_';
 
   /// Khôi phục tức thì hồ sơ từ bộ nhớ máy (~5ms) ngay lúc mở app, không phải đợi mạng.
@@ -317,7 +335,7 @@ class CustomerAuthService {
         .from('nhan_vien')
         .select(
           'id, auth_user_id, ho_ten, so_dien_thoai, email, kho_hang_id, '
-          'vai_tro, trang_thai, trang_thai_duyet',
+          'vai_tro, trang_thai, trang_thai_duyet, avt',
         )
         .eq('auth_user_id', userId)
         .maybeSingle();

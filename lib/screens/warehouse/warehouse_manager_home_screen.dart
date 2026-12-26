@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import '../../widgets/account_avatar.dart';
 import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -587,11 +588,7 @@ class _ManagerDesktopSidebar extends StatelessWidget {
   final VoidCallback onLogout;
 
   String _initials(String name) {
-    final parts = name
-        .trim()
-        .split(RegExp(r'\s+'))
-        .where((p) => p.isNotEmpty)
-        .toList();
+    final parts = name.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
     if (parts.isEmpty) return 'QL';
     if (parts.length == 1) return parts.first[0].toUpperCase();
     return '${parts.first[0]}${parts.last[0]}'.toUpperCase();
@@ -828,14 +825,7 @@ class _ManagerDesktopSidebar extends StatelessWidget {
                       shape: BoxShape.circle,
                     ),
                     alignment: Alignment.center,
-                    child: Text(
-                      _initials(managerName),
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.w800,
-                        fontSize: 13.5,
-                      ),
-                    ),
+                    child: AccountAvatar(size: 38, editable: false, fallbackText: _initials(managerName)),
                   ),
                   const SizedBox(width: 10),
                   Expanded(
@@ -4753,17 +4743,6 @@ class _Account extends StatelessWidget {
   final Future<void> Function() onRefresh;
   final Future<void> Function() onLogout;
 
-  String _initials(String name) {
-    final parts = name
-        .trim()
-        .split(RegExp(r'\s+'))
-        .where((p) => p.isNotEmpty)
-        .toList();
-    if (parts.isEmpty) return 'QL';
-    if (parts.length == 1) return parts.first[0].toUpperCase();
-    return '${parts.first[0]}${parts.last[0]}'.toUpperCase();
-  }
-
   Future<void> _copyText(
     BuildContext context,
     String label,
@@ -4883,14 +4862,7 @@ class _Account extends StatelessWidget {
                                     ),
                                   ),
                                   alignment: Alignment.center,
-                                  child: Text(
-                                    _initials(managerName),
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 24,
-                                      fontWeight: FontWeight.w800,
-                                    ),
-                                  ),
+                                  child: const AccountAvatar(size: 63),
                                 ),
                                 Positioned(
                                   right: 2,

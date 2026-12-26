@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import '../../widgets/account_avatar.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/constants/app_colors.dart';
@@ -444,14 +445,7 @@ class _DeliveryHomeScreenState extends State<DeliveryHomeScreen> {
                           color: Colors.white.withValues(alpha: 0.35),
                         ),
                       ),
-                      child: Text(
-                        _initials.isEmpty ? 'S' : _initials,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.w800,
-                          fontSize: 18,
-                        ),
-                      ),
+                      child: AccountAvatar(size: 48, editable: false, fallbackText: _initials),
                     ),
                     const SizedBox(width: 12),
                     Expanded(
@@ -800,14 +794,7 @@ class _ProfilePage extends StatelessWidget {
                                   width: 2,
                                 ),
                               ),
-                              child: Text(
-                                initials.isEmpty ? 'S' : initials,
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 23,
-                                  fontWeight: FontWeight.w800,
-                                ),
-                              ),
+                              child: const AccountAvatar(size: 60),
                             ),
                             Positioned(
                               right: 1,

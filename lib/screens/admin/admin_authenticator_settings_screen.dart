@@ -5,6 +5,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/constants/app_colors.dart';
 import '../../widgets/account_settings_card.dart';
+import '../../widgets/account_avatar.dart';
 import '../../widgets/dots_loading_indicator.dart';
 import 'widgets/admin_design.dart';
 
@@ -379,6 +380,14 @@ class _AdminAuthenticatorSettingsScreenState
                     style: TextStyle(
                       color: Theme.of(context).colorScheme.onSurfaceVariant,
                     ),
+                  ),
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 16),
+                    child: Row(children: [
+                      AccountAvatar(size: 64),
+                      SizedBox(width: 16),
+                      Expanded(child: Text('Bấm vào ảnh để đổi ảnh đại diện quản trị')),
+                    ]),
                   ),
                   const SizedBox(height: 28),
                   if (_pendingUri != null)

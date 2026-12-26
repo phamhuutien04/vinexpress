@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../widgets/account_avatar.dart';
 import 'package:flutter/services.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
@@ -4440,17 +4441,6 @@ class _Account extends StatelessWidget {
   final Future<void> Function() onRefresh;
   final Future<void> Function() onLogout;
 
-  String _initials(String name) {
-    final parts = name
-        .trim()
-        .split(RegExp(r'\s+'))
-        .where((p) => p.isNotEmpty)
-        .toList();
-    if (parts.isEmpty) return 'NV';
-    if (parts.length == 1) return parts.first[0].toUpperCase();
-    return '${parts.first[0]}${parts.last[0]}'.toUpperCase();
-  }
-
   Future<void> _copyText(
     BuildContext context,
     String label,
@@ -4640,15 +4630,7 @@ class _Account extends StatelessWidget {
                                             ),
                                           ),
                                           alignment: Alignment.center,
-                                          child: Text(
-                                            _initials(fullName),
-                                            style: const TextStyle(
-                                              color: Colors.white,
-                                              fontSize: 21,
-                                              fontWeight: FontWeight.w800,
-                                              letterSpacing: 0.5,
-                                            ),
-                                          ),
+                                          child: const AccountAvatar(size: 60),
                                         ),
                                         Positioned(
                                           right: 1,

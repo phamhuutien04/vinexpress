@@ -8,6 +8,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/theme/theme_provider.dart';
 import '../../services/customer_auth_service.dart';
+import '../../widgets/account_avatar.dart';
 import '../auth/login_screen.dart';
 import '../shared/support_chat_screen.dart';
 import '../wallet/bank_account_screen.dart';
@@ -219,11 +220,7 @@ class _CustomerAccountScreenState extends State<CustomerAccountScreen> {
                                 color: _jadePrimary,
                                 borderRadius: BorderRadius.circular(18),
                               ),
-                              child: const Icon(
-                                Icons.person_rounded,
-                                color: Colors.white,
-                                size: 28,
-                              ),
+                              child: const AccountAvatar(size: 56),
                             ),
                             const SizedBox(width: 14),
                             Expanded(

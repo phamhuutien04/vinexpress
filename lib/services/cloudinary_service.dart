@@ -12,6 +12,12 @@ class CloudinaryUploadException implements Exception {
 }
 
 class CloudinaryService {
+  Future<String> uploadAvatar(Uint8List bytes) => _upload(
+    imageBytes: bytes,
+    fileName: 'avatar_${DateTime.now().millisecondsSinceEpoch}.jpg',
+    context: 'type=account_avatar',
+  );
+
   // Dùng chung HTTP client để tái sử dụng kết nối TCP/TLS keep-alive tới Cloudinary.
   static final http.Client _sharedClient = http.Client();
 
