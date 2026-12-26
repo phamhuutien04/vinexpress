@@ -16,6 +16,7 @@ import '../../services/cloudinary_service.dart';
 import '../../services/evidence_image_service.dart';
 import '../../services/customer_auth_service.dart';
 import '../../services/last_mile_staff_service.dart';
+import '../../services/navigation_camera_follower.dart';
 import '../../services/support_chat_service.dart';
 import '../../services/system_notification_service.dart';
 import '../../services/wallet_service.dart';
@@ -1399,6 +1400,9 @@ class _ReturnToSenderPageState extends State<_ReturnToSenderPage> {
   bool _simulating = false;
   bool _loadingDirections = false;
   final _returnMapController = MapController();
+  final _returnCameraFollower = NavigationCameraFollower();
+  StreamSubscription<Position>? _returnGpsSubscription;
+  LatLng? _returnGpsPosition;
   List<LatLng> _returnRoute = [];
   String? _directionsSummary;
   String? _returnOriginName;
@@ -1463,6 +1467,7 @@ class _ReturnToSenderPageState extends State<_ReturnToSenderPage> {
   void dispose() {
     _simulationTimer?.cancel();
     _returnMapController.dispose();
+    _returnGpsSubscription?.cancel();
     super.dispose();
   }
 
@@ -1537,6 +1542,37 @@ class _ReturnToSenderPageState extends State<_ReturnToSenderPage> {
       _returnMapController.fitCamera(CameraFit.bounds(
         bounds: LatLngBounds.fromPoints(points), padding: const EdgeInsets.all(35),
       ));
+      if (!fromWarehouse) {
+        _simulationTimer?.cancel();
+        await _returnGpsSubscription?.cancel();
+        if (!mounted) return false;
+        _returnCameraFollower.reset();
+        setState(() {
+          _simulating = false;
+          _simulatedPosition = null;
+          _returnGpsPosition = start;
+        });
+        _returnCameraFollower.follow(_returnMapController, start, points[1]);
+        _returnGpsSubscription = Geolocator.getPositionStream(
+          locationSettings: const LocationSettings(accuracy: LocationAccuracy.high, distanceFilter: 10),
+        ).listen((position) {
+          if (!mounted || _simulating || _simulatedPosition != null) return;
+          final current = LatLng(position.latitude, position.longitude);
+          final previous = _returnGpsPosition;
+          setState(() => _returnGpsPosition = current);
+          // Actual movement supplies heading, without using a simulated point.
+          final ahead = previous != null &&
+              Geolocator.distanceBetween(previous.latitude, previous.longitude,
+                current.latitude, current.longitude) > 2
+              ? current : (_returnRoute.length > 1 ? _returnRoute[1] : LatLng(_lat, _lng));
+          if (previous != null && ahead == current) {
+            _returnCameraFollower.follow(_returnMapController, previous, current);
+            _returnMapController.move(current, 17);
+          } else {
+            _returnCameraFollower.follow(_returnMapController, current, ahead);
+          }
+        }, onError: (Object _) => _message('Không cập nhật được GPS. Hãy kiểm tra quyền vị trí.'));
+      }
       return true;
     } on FormatException catch (error) {
       _routeError(error.message);
@@ -1565,6 +1601,9 @@ class _ReturnToSenderPageState extends State<_ReturnToSenderPage> {
     }
     if (!await _loadReturnRoute(fromWarehouse: true) || !mounted) return;
     final points = List<LatLng>.from(_returnRoute);
+    await _returnGpsSubscription?.cancel();
+    if (!mounted) return;
+    _returnCameraFollower.reset();
     var step = 0;
     setState(() {
       _simulatedPosition = points.first;
@@ -1583,6 +1622,9 @@ class _ReturnToSenderPageState extends State<_ReturnToSenderPage> {
             : '${(meters / 1000).toStringAsFixed(1)} km • ${(meters / 1000 / 25 * 60).ceil()} phút';
         if (progress >= 1) _simulating = false;
       });
+      final index = (progress * (points.length - 1)).floor();
+      final ahead = points[(index + 2).clamp(0, points.length - 1).toInt()];
+      _returnCameraFollower.follow(_returnMapController, _simulatedPosition!, ahead);
       if (progress >= 1) timer.cancel();
     });
   }
@@ -1773,7 +1815,7 @@ class _ReturnToSenderPageState extends State<_ReturnToSenderPage> {
             await _loadReturnRoute(fromWarehouse: false);
           },
           icon: const Icon(Icons.directions),
-          label: Text(_loadingDirections ? 'Đang tìm…' : 'Chỉ đường'),
+          label: Text(_loadingDirections ? 'Đang tìm…' : _returnRoute.isEmpty ? 'Chỉ đường' : 'Cập nhật đường'),
         )),
         const SizedBox(width: 10),
         Expanded(child: OutlinedButton.icon(
@@ -1818,6 +1860,14 @@ class _ReturnToSenderPageState extends State<_ReturnToSenderPage> {
             ],
           ),
         MarkerLayer(markers: [
+          if (_simulatedPosition == null && _returnGpsPosition != null)
+            Marker(
+              point: _returnGpsPosition!, width: 42, height: 42,
+              child: const CircleAvatar(
+                backgroundColor: _jadeDeep, foregroundColor: Colors.white,
+                child: Icon(Icons.navigation),
+              ),
+            ),
           if (_simulatedPosition != null)
             Marker(
               point: _simulatedPosition!,

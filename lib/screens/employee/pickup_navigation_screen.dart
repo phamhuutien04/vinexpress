@@ -16,6 +16,7 @@ import '../../services/cloudinary_service.dart';
 import '../../services/customer_auth_service.dart';
 import '../../services/evidence_image_service.dart';
 import '../../services/last_mile_staff_service.dart';
+import '../../services/navigation_camera_follower.dart';
 import '../../services/wallet_service.dart';
 import '../../widgets/dots_loading_indicator.dart';
 import '../../widgets/google_maps_launcher_icon.dart';
@@ -41,6 +42,7 @@ class PickupNavigationScreen extends StatefulWidget {
 
 class _PickupNavigationScreenState extends State<PickupNavigationScreen> {
   final _mapController = MapController();
+  final _cameraFollower = NavigationCameraFollower();
   final _service = LastMileStaffService();
   final _walletService = WalletService();
   final _cloudinaryService = CloudinaryService();
@@ -207,7 +209,7 @@ class _PickupNavigationScreenState extends State<PickupNavigationScreen> {
       _syncLiveLocation(initialCurrent, force: true);
       await _loadRoute();
 
-      if (permission && !_usingSimulatedPosition) {
+      if (permission) {
         _positionSubscription =
             Geolocator.getPositionStream(
               locationSettings: const LocationSettings(
@@ -227,9 +229,13 @@ class _PickupNavigationScreenState extends State<PickupNavigationScreen> {
                 pos,
                 destination,
               );
-              if (distMeters > 25000) return;
+              if (distMeters > 25000 && !_navigationStarted) return;
               setState(() => _current = pos);
               _syncLiveLocation(pos);
+              if (_navigationStarted) {
+                final ahead = _route.length > 1 ? _route[1] : destination;
+                _cameraFollower.follow(_mapController, pos, ahead);
+              }
               if (_navigationStarted && !_loadingRoute) {
                 unawaited(_loadRoute(moveMap: false));
               }
@@ -564,15 +570,48 @@ class _PickupNavigationScreenState extends State<PickupNavigationScreen> {
   }
 
   Future<void> _startNavigation() async {
-    if (_current == null) {
-      _showMessage('Chưa xác định được vị trí xuất phát.');
+    if (_loadingRoute) return;
+    if (!await _locationPermission()) {
+      _showError('Hãy bật GPS và cấp quyền vị trí để chỉ đường theo vị trí thật.');
       return;
     }
+    try {
+    final position = await Geolocator.getCurrentPosition(
+      locationSettings: const LocationSettings(
+        accuracy: LocationAccuracy.high, timeLimit: Duration(seconds: 12)),
+    );
+    if (!mounted) return;
+    _simulationTimer?.cancel();
+    _cameraFollower.reset();
     setState(() {
+      _simulating = false;
+      _usingSimulatedPosition = false;
+      _simulatedArrivalPosition = null;
+      _current = LatLng(position.latitude, position.longitude);
       _navigationStarted = true;
       _detailsExpanded = false;
     });
-    await _loadRoute();
+    // Re-attach even if startup had no GPS permission or used a warehouse seed.
+    await _positionSubscription?.cancel();
+    if (!mounted) return;
+    _positionSubscription = Geolocator.getPositionStream(
+      locationSettings: const LocationSettings(accuracy: LocationAccuracy.high, distanceFilter: 10),
+    ).listen((position) {
+      if (!mounted || _usingSimulatedPosition || _simulating) return;
+      final pos = LatLng(position.latitude, position.longitude);
+      setState(() => _current = pos);
+      _syncLiveLocation(pos);
+      final ahead = _route.length > 1 ? _route[1] : _destination!;
+      _cameraFollower.follow(_mapController, pos, ahead);
+      if (!_loadingRoute) unawaited(_loadRoute(moveMap: false));
+    }, onError: (Object _) => _showError('Không cập nhật được GPS. Hãy kiểm tra quyền vị trí.'));
+    await _loadRoute(moveMap: false);
+    if (mounted && _current != null && _destination != null) {
+      _cameraFollower.follow(_mapController, _current!, _route.length > 1 ? _route[1] : _destination!);
+    }
+    } catch (_) {
+      if (mounted) _showError('Không lấy được vị trí thật. Hãy bật GPS và thử lại.');
+    }
   }
 
   double _polylineMeters(List<LatLng> points) {
@@ -656,7 +695,7 @@ class _PickupNavigationScreenState extends State<PickupNavigationScreen> {
 
     final simulationRoute = List<LatLng>.from(_route);
     var index = 0;
-    var cameraTick = 0;
+    _cameraFollower.reset();
     final pointsPerTick = (simulationRoute.length / 100)
         .ceil()
         .clamp(1, 20)
@@ -691,10 +730,8 @@ class _PickupNavigationScreenState extends State<PickupNavigationScreen> {
             : 'Tiếp tục đi theo tuyến đường';
       });
       _syncLiveLocation(current);
-      cameraTick++;
-      if (cameraTick == 1 || cameraTick % 4 == 0) {
-        _fitRoute();
-      }
+      final ahead = simulationRoute[(index + 2).clamp(0, simulationRoute.length - 1).toInt()];
+      _cameraFollower.follow(_mapController, current, ahead);
       if (index >= simulationRoute.length - 1) {
         _syncLiveLocation(destination, force: true);
         _stopSimulation(reachedDestination: true);
@@ -1356,7 +1393,7 @@ class _PickupNavigationScreenState extends State<PickupNavigationScreen> {
         _showError('Không đọc được tọa độ giao lưu trên đơn. Chưa gửi ảnh; hãy thử tải lại đơn.');
         return;
       }
-      if (lat != null && lng != null) {
+      {
         final savedDestination = LatLng(lat, lng);
         final meters = const Distance().as(
           LengthUnit.Meter,
