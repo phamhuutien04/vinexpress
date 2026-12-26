@@ -43,6 +43,8 @@ class _LastMileStaffScreenState extends State<LastMileStaffScreen> {
   List<Map<String, dynamic>> _tasks = [];
   List<Map<String, dynamic>> _pickupHistory = [];
   List<Map<String, dynamic>> _deliveryHistory = [];
+  List<Map<String, dynamic>> _returnHistory = [];
+  bool _showReturns = false;
   double? _walletBalance;
   final Set<int> _busyOrderIds = {};
   bool _showMyOrders = false;
@@ -60,7 +62,18 @@ class _LastMileStaffScreenState extends State<LastMileStaffScreen> {
       ? _tasks
             .where((item) => (item['da_nhan'] == true) == _showMyOrders)
             .toList()
-      : _tasks;
+      : _tasks.where((item) => _isReturnTask(item) == _showReturns).toList();
+
+  bool _isReturnTask(Map<String, dynamic> item) =>
+      !_pickup && item['trang_thai'] == 'GIAO_HANG_THAT_BAI';
+
+  List<Map<String, dynamic>> get _combinedDeliveryHistory {
+    return [..._deliveryHistory, ..._returnHistory]..sort((a, b) {
+      final first = DateTime.tryParse('${a['ngay_hoan_hang'] ?? a['ngay_giao_hang'] ?? ''}');
+      final second = DateTime.tryParse('${b['ngay_hoan_hang'] ?? b['ngay_giao_hang'] ?? ''}');
+      return (second?.millisecondsSinceEpoch ?? 0).compareTo(first?.millisecondsSinceEpoch ?? 0);
+    });
+  }
 
   @override
   void initState() {
@@ -147,7 +160,7 @@ class _LastMileStaffScreenState extends State<LastMileStaffScreen> {
         item,
         isDelivery: !_pickup,
       );
-      final cashHint = paymentInfo.hasData && paymentInfo.mustCollectCash
+      final cashHint = !_isReturnTask(item) && paymentInfo.hasData && paymentInfo.mustCollectCash
           ? _pickup
                 ? 'Thu tiền mặt: ${LastMilePaymentInfo.formatMoney(paymentInfo.amountToCollect)}'
                 : 'Thu COD: ${LastMilePaymentInfo.formatMoney(paymentInfo.amountToCollect)}'
@@ -173,9 +186,9 @@ class _LastMileStaffScreenState extends State<LastMileStaffScreen> {
         unawaited(
           SystemNotificationService.instance.showOnce(
             eventKey: key,
-            title: 'Kiện giao chặng cuối: $code',
+            title: _isReturnTask(item) ? 'Kiện cần hoàn về người gửi: $code' : 'Kiện giao chặng cuối: $code',
             body: detail.isEmpty
-                ? 'Có kiện hàng cần giao trong khu vực bạn phụ trách.'
+                ? (_isReturnTask(item) ? 'Có kiện cần hoàn về người gửi.' : 'Có kiện hàng cần giao trong khu vực bạn phụ trách.')
                 : detail,
             subText: 'Nhân viên giao hàng',
           ),
@@ -195,6 +208,13 @@ class _LastMileStaffScreenState extends State<LastMileStaffScreen> {
       final empId =
           (CustomerAuthService.currentEmployee?['id'] as num?)?.toInt();
       final tasks = await _service.tasks();
+      final returns = _pickup
+          ? <Map<String, dynamic>>[]
+          : await _service.returnOrders();
+      final activeTasks = [
+        ...tasks,
+        ...returns.where((item) => item['trang_thai'] == 'GIAO_HANG_THAT_BAI'),
+      ];
       final history = _pickup
           ? await _service.pickupHistory()
           : <Map<String, dynamic>>[];
@@ -211,9 +231,10 @@ class _LastMileStaffScreenState extends State<LastMileStaffScreen> {
       if (mounted) {
         final firstSeed = !_tasksSeeded;
         _tasksSeeded = true;
-        _notifyNewAreaTasks(tasks, initialSeed: firstSeed);
+        _notifyNewAreaTasks(activeTasks, initialSeed: firstSeed);
         setState(() {
-          _tasks = tasks;
+          _tasks = activeTasks;
+          _returnHistory = returns.where((item) => item['trang_thai'] == 'HOAN_HANG').toList();
           _pickupHistory = history;
           _deliveryHistory = delHistory;
           _walletBalance = balance;
@@ -247,6 +268,8 @@ class _LastMileStaffScreenState extends State<LastMileStaffScreen> {
         .length;
     final mineCount = _tasks.where((item) => item['da_nhan'] == true).length;
     final visibleTasks = _visibleTasks;
+    final returnCount = _tasks.where(_isReturnTask).length;
+    final deliveryCount = _tasks.length - returnCount;
 
     final content = _tabIndex == 4 && _pickup
         ? const EmployeeWalletScreen(isDeliveryOverride: false)
@@ -262,7 +285,7 @@ class _LastMileStaffScreenState extends State<LastMileStaffScreen> {
         ? _StaffStatsView(
             pickup: _pickup,
             completedOrders: _pickup ? _pickupHistory : _deliveryHistory,
-            activeCount: _pickup ? mineCount : _tasks.length,
+            activeCount: _pickup ? mineCount : deliveryCount,
             availableCount: _pickup ? availableCount : 0,
             loading: _loading,
             onRefresh: _load,
@@ -270,7 +293,7 @@ class _LastMileStaffScreenState extends State<LastMileStaffScreen> {
         : _tabIndex == 1
         ? _PickupHistory(
             pickup: _pickup,
-            orders: _pickup ? _pickupHistory : _deliveryHistory,
+            orders: _pickup ? _pickupHistory : _combinedDeliveryHistory,
             loading: _loading,
             onRefresh: _load,
           )
@@ -288,7 +311,7 @@ class _LastMileStaffScreenState extends State<LastMileStaffScreen> {
                     completedCount: _pickup
                         ? _pickupHistory.length
                         : _deliveryHistory.length,
-                    activeCount: _pickup ? mineCount : _tasks.length,
+                    activeCount: _pickup ? mineCount : deliveryCount,
                     walletBalance: _walletBalance,
                     onOpenWallet: _openWallet,
                   ),
@@ -304,6 +327,20 @@ class _LastMileStaffScreenState extends State<LastMileStaffScreen> {
                         onSelect: (mine) => setState(() {
                           _showMyOrders = mine;
                         }),
+                      ),
+                    ),
+                  ),
+                if (!_pickup)
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+                      child: _SegmentSwitcher(
+                        showMyOrders: _showReturns,
+                        availableCount: deliveryCount,
+                        mineCount: returnCount,
+                        firstLabel: 'Giao hàng',
+                        secondLabel: 'Hoàn hàng',
+                        onSelect: (showReturns) => setState(() => _showReturns = showReturns),
                       ),
                     ),
                   ),
@@ -325,6 +362,8 @@ class _LastMileStaffScreenState extends State<LastMileStaffScreen> {
                           ? _showMyOrders
                                 ? 'Bạn chưa nhận đơn lấy hàng nào'
                                 : 'Chưa có đơn mới trong khu vực phụ trách'
+                          : _showReturns
+                          ? 'Chưa có kiện cần hoàn về người gửi'
                           : 'Chưa có kiện hàng đang giao. Hãy quét mã kiện tại kho!',
                     ),
                   )
@@ -707,6 +746,7 @@ class _LastMileStaffScreenState extends State<LastMileStaffScreen> {
     final cardBg = isDark ? const Color(0xFF111F1D) : Colors.white;
     final border = isDark ? const Color(0xFF1F3834) : _jadeBorder;
     final delivering = item['trang_thai'] == 'DANG_GIAO_HANG';
+    final returning = _isReturnTask(item);
     final claimed = item['da_nhan'] == true;
     final id = (item['id'] as num).toInt();
     final busy = _busyOrderIds.contains(id);
@@ -717,7 +757,7 @@ class _LastMileStaffScreenState extends State<LastMileStaffScreen> {
         : (delivering ? _jadePrimary : const Color(0xFFD97706));
     final badgeText = _pickup
         ? (claimed ? 'Bạn đã nhận' : 'Đơn mới')
-        : (delivering ? 'Đang giao' : 'Đã quét kho');
+        : returning ? 'Đang hoàn hàng' : (delivering ? 'Đang giao' : 'Đã quét kho');
 
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
@@ -784,46 +824,71 @@ class _LastMileStaffScreenState extends State<LastMileStaffScreen> {
           const SizedBox(height: 10),
           _InfoLine(
             icon: Icons.person_outline_rounded,
-            text: '${item['ten_khach']}',
+            text: returning ? 'Người gửi: ${item['ten_khach']}' : '${item['ten_khach']}',
             strong: true,
           ),
           _InfoLine(icon: Icons.phone_outlined, text: phone),
           _InfoLine(icon: Icons.location_on_outlined, text: address),
           const SizedBox(height: 12),
-          LastMilePaymentBanner(
-            info: LastMilePaymentInfo.fromOrder(item, isDelivery: !_pickup),
-            warehouseName: '${item['ten_kho'] ?? ''}'.trim(),
-          ),
-          const SizedBox(height: 10),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            decoration: BoxDecoration(
-              color: isDark ? const Color(0xFF172926) : _surfaceSubtle,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: border),
+          if (returning)
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: badgeColor.withValues(alpha: 0.09),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: badgeColor.withValues(alpha: 0.25)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Hoàn trực tiếp về người gửi • Không thu COD',
+                    style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12.5),
+                  ),
+                  if ('${item['ly_do_hoan'] ?? ''}'.trim().isNotEmpty) ...[
+                    const SizedBox(height: 5),
+                    Text('Lý do: ${item['ly_do_hoan']}', style: const TextStyle(fontSize: 12)),
+                  ],
+                ],
+              ),
+            )
+          else
+            LastMilePaymentBanner(
+              info: LastMilePaymentInfo.fromOrder(item, isDelivery: !_pickup),
+              warehouseName: '${item['ten_kho'] ?? ''}'.trim(),
             ),
-            child: Row(
-              children: [
-                const Icon(
-                  Icons.warehouse_outlined,
-                  color: _jadePrimary,
-                  size: 18,
-                ),
-                const SizedBox(width: 9),
-                Expanded(
-                  child: Text(
-                    _pickup
-                        ? 'Kho trả hàng: ${item['ten_kho']}'
-                        : 'Kho nhận hàng: ${item['ten_kho']}',
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w700,
-                      fontSize: 12.5,
+          if (!returning) ...[
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: isDark ? const Color(0xFF172926) : _surfaceSubtle,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: border),
+              ),
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.warehouse_outlined,
+                    color: _jadePrimary,
+                    size: 18,
+                  ),
+                  const SizedBox(width: 9),
+                  Expanded(
+                    child: Text(
+                      _pickup
+                          ? 'Kho trả hàng: ${item['ten_kho']}'
+                          : 'Kho nhận hàng: ${item['ten_kho']}',
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 12.5,
+                      ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
+          ],
           const SizedBox(height: 12),
           Row(
             children: [
@@ -895,8 +960,8 @@ class _LastMileStaffScreenState extends State<LastMileStaffScreen> {
                 ? null
                 : () => _pickup && !claimed
                       ? _claimPickup(item)
-                      : _pickup
-                      ? _openPickupNavigation(item)
+                      : _pickup || returning
+                      ? _openInAppNavigation(item)
                       : _confirmWithPrompt(item),
             style: FilledButton.styleFrom(
               backgroundColor: _jadePrimary,
@@ -913,6 +978,8 @@ class _LastMileStaffScreenState extends State<LastMileStaffScreen> {
                   ? Icons.pan_tool_alt_outlined
                   : _pickup
                   ? Icons.navigation_rounded
+                  : returning
+                  ? Icons.assignment_return_outlined
                   : delivering
                   ? Icons.navigation_rounded
                   : Icons.delivery_dining_rounded,
@@ -925,6 +992,8 @@ class _LastMileStaffScreenState extends State<LastMileStaffScreen> {
                   ? claimed
                         ? 'Chỉ đường & lấy hàng'
                         : 'Nhận đơn & chỉ đường'
+                  : returning
+                  ? 'Tiếp tục hoàn hàng'
                   : delivering
                   ? 'Chỉ đường & giao hàng'
                   : 'Bắt đầu giao hàng',
@@ -1114,6 +1183,10 @@ class _LastMileStaffScreenState extends State<LastMileStaffScreen> {
     );
     if (!mounted) return;
     await _load();
+    if (mounted && !_pickup &&
+        _tasks.any((task) => task['id'] == item['id'] && _isReturnTask(task))) {
+      setState(() => _showReturns = true);
+    }
   }
 
   Future<void> _openPickupNavigation(Map<String, dynamic> item) =>
@@ -1124,7 +1197,7 @@ class _LastMileStaffScreenState extends State<LastMileStaffScreen> {
     final delivering = item['trang_thai'] == 'DANG_GIAO_HANG';
     final claimed = item['da_nhan'] == true;
 
-    if (!_pickup && delivering) {
+    if (!_pickup && (delivering || _isReturnTask(item))) {
       // Nhân viên giao hàng bắt buộc vào màn chỉ đường để chụp minh chứng trong bán kính 500 m
       await _openInAppNavigation(item);
       return;
@@ -1546,12 +1619,16 @@ class _SegmentSwitcher extends StatelessWidget {
     required this.availableCount,
     required this.mineCount,
     required this.onSelect,
+    this.firstLabel = 'Đơn mới',
+    this.secondLabel = 'Đơn của tôi',
   });
 
   final bool showMyOrders;
   final int availableCount;
   final int mineCount;
   final ValueChanged<bool> onSelect;
+  final String firstLabel;
+  final String secondLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -1570,14 +1647,14 @@ class _SegmentSwitcher extends StatelessWidget {
           Expanded(
             child: _SegmentButton(
               active: !showMyOrders,
-              label: 'Đơn mới ($availableCount)',
+              label: '$firstLabel ($availableCount)',
               onTap: () => onSelect(false),
             ),
           ),
           Expanded(
             child: _SegmentButton(
               active: showMyOrders,
-              label: 'Đơn của tôi ($mineCount)',
+              label: '$secondLabel ($mineCount)',
               onTap: () => onSelect(true),
             ),
           ),
@@ -1779,9 +1856,10 @@ class _PickupHistory extends StatelessWidget {
                 final order = orders[index];
                 final address =
                     '${order['dia_chi'] ?? order['nguoi_nhan_dia_chi'] ?? ''}';
+                final returned = !pickup && order['trang_thai'] == 'HOAN_HANG';
                 final timeVal = pickup
                     ? order['ngay_lay_hang']
-                    : order['ngay_giao_hang'];
+                    : returned ? order['ngay_hoan_hang'] : order['ngay_giao_hang'];
                 return Container(
                   margin: const EdgeInsets.only(bottom: 10),
                   padding: const EdgeInsets.all(14),
@@ -1803,8 +1881,8 @@ class _PickupHistory extends StatelessWidget {
                         child: Icon(
                           pickup
                               ? Icons.inventory_2_outlined
-                              : Icons.local_shipping_outlined,
-                          color: _jadePrimary,
+                              : returned ? Icons.assignment_return_outlined : Icons.local_shipping_outlined,
+                          color: returned ? const Color(0xFFD97706) : _jadePrimary,
                         ),
                       ),
                       const SizedBox(width: 12),
@@ -1830,14 +1908,17 @@ class _PickupHistory extends StatelessWidget {
                             ),
                             const SizedBox(height: 4),
                             Text(
-                              '${pickup ? 'Đã nhận' : 'Đã giao'}: ${_staffDateTime(timeVal)}',
+                              '${pickup ? 'Đã nhận' : returned ? 'Đã hoàn' : 'Đã giao'}: ${_staffDateTime(timeVal)}',
                               style: const TextStyle(
                                 fontSize: 11.5,
                                 color: _jadePrimary,
                                 fontWeight: FontWeight.w700,
                               ),
                             ),
-                            Builder(
+                            if (returned)
+                              const Text('Hoàn về người gửi • Không thu COD',
+                                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFFD97706))),
+                            if (!returned) Builder(
                               builder: (_) {
                                 final info = LastMilePaymentInfo.fromOrder(
                                   order,
