@@ -13,6 +13,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/constants/app_colors.dart';
 import '../../services/cloudinary_service.dart';
+import '../../services/evidence_image_service.dart';
 import '../../services/customer_auth_service.dart';
 import '../../services/last_mile_staff_service.dart';
 import '../../services/support_chat_service.dart';
@@ -1404,6 +1405,48 @@ class _ReturnToSenderPageState extends State<_ReturnToSenderPage> {
   String? _directionsSummary;
   String? _returnOriginName;
   bool _approximateReturnOrigin = false;
+  String? _senderName;
+  String? _senderPhone;
+  String? _contactError;
+  bool _loadingContact = true;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_loadSenderContact());
+  }
+
+  Future<void> _loadSenderContact() async {
+    if (mounted) setState(() { _loadingContact = true; _contactError = null; });
+    try {
+      final data = await Supabase.instance.client.rpc(
+        'thong_tin_nguoi_gui_giao_hoan',
+        params: {'p_don_hang_id': (widget.order['id'] as num).toInt()},
+      );
+      if (!mounted) return;
+      if (data is! Map) throw const FormatException();
+      setState(() {
+        _senderName = '${data['ten'] ?? 'Người gửi'}';
+        _senderPhone = '${data['so_dien_thoai'] ?? ''}'.trim();
+      });
+    } catch (_) {
+      if (mounted) setState(() => _contactError = 'Chưa tải được liên hệ người gửi.');
+    } finally {
+      if (mounted) setState(() => _loadingContact = false);
+    }
+  }
+
+  Future<void> _callSender() async {
+    final phone = (_senderPhone ?? '').replaceAll(RegExp(r'[^0-9+]'), '');
+    if (phone.isEmpty) return;
+    try {
+      if (!await launchUrl(Uri(scheme: 'tel', path: phone))) {
+        _message('Không mở được ứng dụng gọi điện. Số liên hệ: $_senderPhone');
+      }
+    } catch (_) {
+      _message('Không mở được ứng dụng gọi điện. Số liên hệ: $_senderPhone');
+    }
+  }
   String? _returnRouteError;
 
   void _routeError(String message) {
@@ -1588,6 +1631,7 @@ class _ReturnToSenderPageState extends State<_ReturnToSenderPage> {
         source: ImageSource.camera, imageQuality: 85, maxWidth: 1600,
       );
       if (image == null || !mounted) return;
+      final capturedAt = DateTime.now();
       final gps = simulated == null ? await Geolocator.getCurrentPosition(
         locationSettings: const LocationSettings(
           accuracy: LocationAccuracy.high, timeLimit: Duration(seconds: 12),
@@ -1598,8 +1642,19 @@ class _ReturnToSenderPageState extends State<_ReturnToSenderPage> {
         _message('Bạn cần đến trong phạm vi 500 m của người gửi.');
         return;
       }
+      final stamped = await EvidenceImageService().stamp(
+        sourceBytes: await image.readAsBytes(),
+        orderId: (widget.order['id'] as num).toInt(),
+        trackingCode: _code,
+        evidenceLabel: 'ĐÃ TRẢ KIỆN CHO NGƯỜI GỬI',
+        employeeName: '${CustomerAuthService.currentEmployee?['ho_ten'] ?? 'Nhân viên giao hàng'}',
+        address: _address,
+        latitude: position.latitude,
+        longitude: position.longitude,
+        capturedAt: capturedAt,
+      );
       final url = await CloudinaryService().uploadEvidence(
-        imageBytes: await image.readAsBytes(), trackingCode: _code,
+        imageBytes: stamped, trackingCode: _code,
         evidenceType: simulated == null ? 'return_to_sender' : 'return_to_sender_simulated',
         orderId: (widget.order['id'] as num).toInt(),
         address: _address, latitude: position.latitude, longitude: position.longitude,
@@ -1632,10 +1687,19 @@ class _ReturnToSenderPageState extends State<_ReturnToSenderPage> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
+        Center(
+          child: Container(
+            width: 44, height: 4,
+            margin: const EdgeInsets.only(top: 4, bottom: 8),
+            decoration: BoxDecoration(
+              color: colors.outlineVariant, borderRadius: BorderRadius.circular(4),
+            ),
+          ),
+        ),
         ListTile(
           contentPadding: EdgeInsets.zero,
           leading: const Icon(Icons.assignment_return_outlined, color: _jadePrimary),
-          title: Text('Đang giao hoàn', style: theme.textTheme.titleLarge),
+          title: Text('Đang trả hàng cho người gửi', style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
           subtitle: Text(_directionsSummary ?? (_expanded ? 'Trả kiện cho người gửi' : _address),
             maxLines: 1, overflow: TextOverflow.ellipsis),
           trailing: IconButton(
@@ -1661,11 +1725,43 @@ class _ReturnToSenderPageState extends State<_ReturnToSenderPage> {
           title: const Text('Điểm trả hàng'),
           subtitle: Text(_address),
         ),
-        const ListTile(
-          contentPadding: EdgeInsets.zero,
-          leading: Icon(Icons.payments_outlined),
-          title: Text('Không thu COD khi trả kiện'),
-          dense: true,
+        Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: colors.primaryContainer,
+            border: Border.all(color: colors.outlineVariant),
+            borderRadius: BorderRadius.circular(18),
+          ),
+          child: Row(children: [
+            Icon(Icons.verified_outlined, color: colors.onPrimaryContainer),
+            const SizedBox(width: 12),
+            Expanded(child: Text('Không thu tiền khi trả kiện',
+              style: TextStyle(color: colors.onPrimaryContainer, fontWeight: FontWeight.w700))),
+            Text('0đ', style: theme.textTheme.titleLarge?.copyWith(color: colors.onPrimaryContainer)),
+          ]),
+        ),
+        const SizedBox(height: 12),
+        Container(
+          decoration: BoxDecoration(
+            color: colors.surfaceContainerLow,
+            border: Border.all(color: colors.outlineVariant),
+            borderRadius: BorderRadius.circular(18),
+          ),
+          child: ListTile(
+            leading: const Icon(Icons.person_outline, color: _jadePrimary),
+            title: Text(_loadingContact ? 'Đang tải người gửi…' : _senderName ?? 'Người gửi nhận lại kiện',
+              maxLines: 1, overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontWeight: FontWeight.w700)),
+            subtitle: _contactError != null
+                ? TextButton(onPressed: _loadSenderContact, child: Text('$_contactError Thử lại'))
+                : GestureDetector(onTap: _callSender,
+                    child: Text(_loadingContact ? '' : (_senderPhone?.isNotEmpty == true ? _senderPhone! : 'Chưa có số điện thoại'))),
+            trailing: IconButton.filledTonal(
+              tooltip: 'Gọi người gửi bằng điện thoại',
+              onPressed: _senderPhone?.isNotEmpty == true ? _callSender : null,
+              icon: const Icon(Icons.call_outlined),
+            ),
+          ),
         ),
         const SizedBox(height: 12),
         if (_returnRouteError != null)
@@ -1673,18 +1769,21 @@ class _ReturnToSenderPageState extends State<_ReturnToSenderPage> {
             padding: const EdgeInsets.only(bottom: 12),
             child: Text(_returnRouteError!, style: TextStyle(color: colors.error)),
           ),
-        OutlinedButton.icon(
+        Row(children: [
+        Expanded(child: OutlinedButton.icon(
           onPressed: _busy || _loadingDirections || _simulating ? null : () async {
             await _loadReturnRoute(fromWarehouse: false);
           },
           icon: const Icon(Icons.directions),
-          label: Text(_loadingDirections ? 'Đang tìm đường…' : 'Chỉ đường tới người gửi'),
-        ),
-        OutlinedButton.icon(
+          label: Text(_loadingDirections ? 'Đang tìm…' : 'Chỉ đường'),
+        )),
+        const SizedBox(width: 10),
+        Expanded(child: OutlinedButton.icon(
           onPressed: _busy || _loadingDirections ? null : _toggleReturnSimulation,
           icon: Icon(_simulating ? Icons.pause : Icons.play_circle_outline),
-          label: Text(_simulating ? 'Dừng giả lập' : 'Giả lập đi tới người gửi'),
-        ),
+          label: Text(_simulating ? 'Dừng giả lập' : 'Giả lập đi'),
+        )),
+        ]),
         if (_simulatedPosition != null)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 8),
