@@ -634,18 +634,23 @@ class _PickupNavigationScreenState extends State<PickupNavigationScreen> {
     _warehousePoint = warehouse;
     if (!mounted) return;
 
-    // Nếu đang ở sát đích hoặc chưa có tuyến đường thì đặt lại về Kho cấp 2 để chạy mô phỏng.
-    if (_route.length < 2 || _simulatedArrivalPosition != null) {
+    // Always build the simulation from the warehouse, never reuse a route
+    // previously calculated from the phone's live GPS position.
+    setState(() {
       _simulatedArrivalPosition = null;
       _current = warehouse;
-      _syncLiveLocation(warehouse, force: true);
-      await _loadRoute();
-    }
+      _route = [];
+      _distanceKm = null;
+      _durationMinutes = null;
+    });
+    _syncLiveLocation(warehouse, force: true);
+    await _loadRoute();
     if (!mounted) return;
     setState(() => _preparingSimulation = false);
 
     if (_route.length < 2) {
-      _stopSimulation(reachedDestination: true);
+      // A routing failure must not teleport the employee to the destination.
+      _showError('Chưa lấy được tuyến từ kho tới điểm đến. Hãy thử giả lập lại.');
       return;
     }
 
