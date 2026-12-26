@@ -2394,7 +2394,9 @@ class _PickupHistory extends StatelessWidget {
                 final address =
                     '${order['dia_chi'] ?? order['nguoi_nhan_dia_chi'] ?? ''}';
                 final failed = !pickup && order['trang_thai'] == 'GIAO_HANG_THAT_BAI';
-                final timeVal = failed ? order['ngay_bao_that_bai'] : pickup
+                final returned = !pickup && (order['la_giao_hoan'] == true ||
+                    order['trang_thai'] == 'HOAN_HANG');
+                final timeVal = returned ? order['ngay_hoan_hang'] : failed ? order['ngay_bao_that_bai'] : pickup
                     ? order['ngay_lay_hang']
                     : order['ngay_giao_hang'];
                 return Container(
@@ -2418,7 +2420,7 @@ class _PickupHistory extends StatelessWidget {
                         child: Icon(
                           pickup
                               ? Icons.inventory_2_outlined
-                              : Icons.local_shipping_outlined,
+                              : returned ? Icons.assignment_return_outlined : Icons.local_shipping_outlined,
                           color: _jadePrimary,
                         ),
                       ),
@@ -2445,14 +2447,17 @@ class _PickupHistory extends StatelessWidget {
                             ),
                             const SizedBox(height: 4),
                             Text(
-                              '${failed ? 'Giao thất bại' : pickup ? 'Đã nhận' : 'Đã giao'}: ${_staffDateTime(timeVal)}',
+                              '${returned ? 'Đã giao hoàn cho người gửi' : failed ? 'Giao thất bại' : pickup ? 'Đã nhận' : 'Đã giao'}: ${_staffDateTime(timeVal)}',
                               style: TextStyle(
                                 fontSize: 11.5,
                                 color: failed ? colors.error : _jadePrimary,
                                 fontWeight: FontWeight.w700,
                               ),
                             ),
-                            if (!failed) Builder(
+                            if (returned)
+                              const Text('Đã trả kiện • Không thu COD',
+                                style: TextStyle(fontSize: 12, color: _jadePrimary)),
+                            if (!failed && !returned) Builder(
                               builder: (_) {
                                 final info = LastMilePaymentInfo.fromOrder(
                                   order,
