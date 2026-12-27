@@ -48,8 +48,22 @@ class AdminService {
   Future<List<Map<String, dynamic>>> getCustomers() =>
       _list('admin_danh_sach_khach_hang');
 
-  Future<List<Map<String, dynamic>>> getOrders() =>
-      _list('admin_danh_sach_don_hang');
+  Future<List<Map<String, dynamic>>> getOrders() async {
+    const pageSize = 500;
+    final orders = <Map<String, dynamic>>[];
+    try {
+      for (var offset = 0; ; offset += pageSize) {
+        final data = await _client.rpc('admin_danh_sach_don_hang')
+            .order('ngay_tao', ascending: false).order('id', ascending: false)
+            .range(offset, offset + pageSize - 1);
+        final page = List<Map<String, dynamic>>.from(data as List);
+        orders.addAll(page);
+        if (page.length < pageSize) return orders;
+      }
+    } on PostgrestException catch (error) {
+      throw AdminServiceException(_message(error));
+    }
+  }
 
   /// Nhật ký chi tiết của một đơn: thao tác quét, người thực hiện, kho và ảnh.
   Future<List<Map<String, dynamic>>> getOrderTimeline(int orderId) async {

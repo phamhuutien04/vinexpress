@@ -927,13 +927,13 @@ class _AdminVipOrderStatusDonutState extends State<AdminVipOrderStatusDonut> {
         Icons.local_shipping_rounded,
       ),
       (
-        'Chờ lấy / xử lý',
+        'Chờ lấy / Tại kho / Xử lý',
         widget.waiting,
         AdminUi.amber,
         Icons.schedule_rounded,
       ),
       (
-        'Hoàn / Sự cố / Hủy',
+        'Hoàn / Giao thất bại',
         widget.failedOrCancelled,
         AdminUi.coral,
         Icons.error_outline_rounded,

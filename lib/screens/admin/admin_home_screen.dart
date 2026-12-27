@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/constants/app_colors.dart';
+import '../../core/utils/admin_order_status_summary.dart';
 import '../../services/admin_service.dart';
 import '../../services/customer_auth_service.dart';
 import '../../services/support_chat_service.dart';
@@ -1389,10 +1390,11 @@ class _AdminOverview extends StatelessWidget {
         .where((item) => item['trang_thai'] == 'CHO_DUYET')
         .length;
 
-    final waiting = _number(activeData['don_cho_lay']);
-    final delivering = _number(activeData['don_dang_giao']);
-    final delivered = _number(activeData['don_da_giao']);
-    final totalOrders = _number(activeData['tong_don_hang']);
+    final orderSummary = AdminOrderStatusSummary.fromOrders(activeOrders);
+    final waiting = orderSummary.waiting;
+    final delivering = orderSummary.delivering;
+    final delivered = orderSummary.delivered;
+    final totalOrders = orderSummary.total;
     final atWarehouse = _number(activeData['don_tai_kho']);
     final pendingProcessing = _number(activeData['don_cho_xu_ly']);
     final warehouseVehicles = _number(activeData['so_xe']);
@@ -1400,14 +1402,7 @@ class _AdminOverview extends StatelessWidget {
     final warehouseCod =
         (activeData['tong_cod'] as num?)?.toDouble() ?? 0;
 
-    final failedOrCancelled = isWarehouseMode
-        ? _number(activeData['don_that_bai_hoac_huy'])
-        : orders.where((o) {
-            final st = '${o['trang_thai'] ?? ''}';
-            return st == 'DA_HUY' ||
-                st == 'GIAO_HANG_THAT_BAI' ||
-                st == 'HOAN_HANG';
-          }).length;
+    final failedOrCancelled = orderSummary.failed;
     final revenue =
         (activeData['tong_doanh_thu_van_chuyen'] as num?)?.toDouble() ?? 0;
     final completionRate = totalOrders == 0
@@ -1537,7 +1532,7 @@ class _AdminOverview extends StatelessWidget {
                             : [
                                 AdminKpiCard(
                                   label: 'Tổng đơn hàng',
-                                  value: '${data['tong_don_hang'] ?? 0}',
+                                  value: '$totalOrders',
                                   icon: Icons.inventory_2_rounded,
                                   color: AppColors.primary,
                                   trendLabel: ordersDelta != null
@@ -5180,13 +5175,14 @@ class _AdminWarehouseStatsDialogState
               .toList()
         : const <Map<String, dynamic>>[];
 
-    final totalOrders = _int('tong_don_hang');
+    final orderSummary = AdminOrderStatusSummary.fromOrders(orders);
+    final totalOrders = orderSummary.total;
     final atWarehouse = _int('don_tai_kho');
-    final waiting = _int('don_cho_lay');
+    final waiting = orderSummary.waiting;
     final pendingProcessing = _int('don_cho_xu_ly');
-    final delivering = _int('don_dang_giao');
-    final delivered = _int('don_da_giao');
-    final failedOrCancelled = _int('don_that_bai_hoac_huy');
+    final delivering = orderSummary.delivering;
+    final delivered = orderSummary.delivered;
+    final failedOrCancelled = orderSummary.failed;
     final revenue = _double('tong_doanh_thu_van_chuyen');
     final totalCod = _double('tong_cod');
     final vehicles = _int('so_xe');
