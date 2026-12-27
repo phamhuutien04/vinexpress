@@ -1,6 +1,7 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../core/config/supabase_config.dart';
+import '../core/utils/warehouse_scan_messages.dart';
 
 class WarehouseEmployeeException implements Exception {
   const WarehouseEmployeeException(this.message);
@@ -59,18 +60,38 @@ class WarehouseEmployeeService {
     String? plate,
   }) async {
     try {
-      final data = await _client.rpc(
-        action == 'TU_DONG' ? 'nhan_vien_kho_quet_kien_tu_dong' : action == 'XEP_CHANG_TIEP'
-            ? 'nhan_vien_kho_quet_kien_chang_tiep'
-            : 'nhan_vien_kho_quet_kien_chuyen',
-        params: {
-          'p_chuyen_xe_id': tripId,
-          'p_ma': code.trim(),
-          if (action != 'XEP_CHANG_TIEP' && action != 'TU_DONG') 'p_thao_tac': action,
-        },
-      );
+      dynamic data;
+      var isReturn = false;
+      if (action == 'TU_DONG') {
+        try {
+          final response = await _client.rpc('nhan_vien_kho_quet_kien_tu_dong_v2',
+            params: {'p_chuyen_xe_id': tripId, 'p_ma': code.trim()});
+          if (response is Map) {
+            data = response['trang_thai'];
+            isReturn = response['la_kien_hoan'] == true;
+          } else {
+            data = response;
+          }
+        } on PostgrestException catch (error) {
+          if (error.code != 'PGRST202') rethrow;
+          data = await _client.rpc('nhan_vien_kho_quet_kien_tu_dong',
+            params: {'p_chuyen_xe_id': tripId, 'p_ma': code.trim()});
+        }
+      } else {
+        data = await _client.rpc(
+          action == 'XEP_CHANG_TIEP'
+              ? 'nhan_vien_kho_quet_kien_chang_tiep'
+              : 'nhan_vien_kho_quet_kien_chuyen',
+          params: {
+            'p_chuyen_xe_id': tripId,
+            'p_ma': code.trim(),
+            if (action != 'XEP_CHANG_TIEP') 'p_thao_tac': action,
+          },
+        );
+      }
       final result = '$data';
-      if (staffId != null) {
+      // Return scans already have their dedicated, authoritative journal entry.
+      if (staffId != null && !isReturn) {
         await _ensureScanActivityLogged(
           code: code.trim(),
           action: action == 'TU_DONG' ? (result == 'DA_XEP_HANG' ? 'XEP_LEN_XE' : 'NHAP_KHO') : action == 'XEP_CHANG_TIEP' ? 'XEP_LEN_XE' : action,
@@ -81,9 +102,11 @@ class WarehouseEmployeeService {
           plate: plate,
         );
       }
+      if (isReturn && result == 'DA_XEP_HANG') return 'DA_XEP_KIEN_HOAN';
+      if (isReturn && result == 'DA_NHAP_KHO') return 'DA_NHAP_KIEN_HOAN';
       return result;
     } on PostgrestException catch (error) {
-      throw WarehouseEmployeeException(error.message);
+      throw WarehouseEmployeeException(warehouseScanErrorMessage(error.message));
     }
   }
 

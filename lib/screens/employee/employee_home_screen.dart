@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../core/utils/warehouse_trip_actions.dart';
+import '../../core/utils/warehouse_scan_messages.dart';
 import '../../widgets/account_avatar.dart';
 import 'package:flutter/services.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
@@ -459,9 +460,7 @@ class _TripScannerState extends State<_TripScanner> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            result == 'DA_XEP_HANG'
-                ? 'Đã xếp kiện lên xe'
-                : 'Đã nhập kiện vào kho',
+            warehouseScanSuccessMessage(result),
           ),
         ),
       );
@@ -502,9 +501,7 @@ class _TripScannerState extends State<_TripScanner> {
             // Đồng bộ ngay dữ liệu chuyến & lịch sử sau mỗi kiện vừa quét
             _findVehicle(notifyWhenEmpty: false);
             widget.onActivityLogged();
-            return result == 'DA_XEP_HANG'
-                ? 'Đã lưu xếp lên xe'
-                : 'Đã lưu dỡ nhập kho';
+            return warehouseScanSuccessMessage(result);
           },
         ),
       ),

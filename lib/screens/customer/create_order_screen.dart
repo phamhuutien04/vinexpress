@@ -1533,14 +1533,14 @@ class _SummaryCard extends StatelessWidget {
               ),
             ),
           ],
-          const SizedBox(height: 10),
-          Text(
-            truckDelivery
-                ? 'Phí xe tải gồm phí cơ bản và phí theo mỗi kg nguyên được cấu hình trong database; dưới 1 kg không tính thêm phí cân nặng.'
-                : 'Đơn xe máy ≤ 30 km được tính theo số km và biểu phí hiện tại do quản trị viên cấu hình.',
-            textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 11, color: AppColors.textSecondary),
-          ),
+          if (!truckDelivery) ...[
+            const SizedBox(height: 10),
+            Text(
+              'Đơn xe máy ≤ 30 km được tính theo số km và biểu phí hiện tại do quản trị viên cấu hình.',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 11, color: AppColors.textSecondary),
+            ),
+          ],
         ],
       ),
     );
