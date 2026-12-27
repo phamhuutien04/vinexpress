@@ -1,14 +1,17 @@
 import 'package:vinexpress/widgets/app_snack_bar.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
-import 'package:qr_flutter/qr_flutter.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/constants/app_colors.dart';
+import '../../services/customer_auth_service.dart';
+import '../../services/password_change_attributes.dart';
 import '../../widgets/account_settings_card.dart';
 import '../../widgets/account_avatar.dart';
 import '../../widgets/dots_loading_indicator.dart';
 import 'widgets/admin_design.dart';
+import 'widgets/admin_account_card.dart';
+import 'widgets/admin_change_password_dialog.dart';
+import 'widgets/admin_authenticator_enrollment_dialog.dart';
 
 /// Protects the admin area after the first sign-in factor has completed.
 class AdminMfaGate extends StatefulWidget {
@@ -101,9 +104,6 @@ class _AdminAuthenticatorSettingsScreenState
   bool _loading = true;
   bool _busy = false;
   List<Factor> _factors = const [];
-  String? _pendingFactorId;
-  String? _pendingUri;
-  String? _pendingSecret;
   String? _error;
 
   SupabaseClient get _client => Supabase.instance.client;
@@ -116,9 +116,9 @@ class _AdminAuthenticatorSettingsScreenState
     _loadFactors();
   }
 
-  Future<void> _loadFactors() async {
+  Future<void> _loadFactors({bool silent = false}) async {
     setState(() {
-      _loading = true;
+      if (!silent) _loading = true;
       _error = null;
     });
     try {
@@ -130,113 +130,53 @@ class _AdminAuthenticatorSettingsScreenState
         setState(() => _error = 'Không thể tải trạng thái Authenticator.');
       }
     } finally {
-      if (mounted) setState(() => _loading = false);
+      if (mounted && !silent) setState(() => _loading = false);
     }
   }
 
   Future<void> _startEnrollment() async {
+    if (_busy) return;
     setState(() => _busy = true);
     try {
-      // A QR setup that was closed before its six-digit code was confirmed is
-      // left as an unverified factor by Supabase. Remove it before creating a
-      // fresh QR, otherwise Supabase rejects the duplicate friendly name.
       final existing = await _client.auth.mfa.listFactors();
-      final unfinished = existing.all.where(
-        (factor) =>
-            factor.factorType == FactorType.totp &&
-            factor.status == FactorStatus.unverified,
-      );
-      for (final factor in unfinished) {
+      for (final factor in existing.all.where((factor) =>
+          factor.factorType == FactorType.totp && factor.status == FactorStatus.unverified)) {
         await _client.auth.mfa.unenroll(factor.id);
       }
       final result = await _client.auth.mfa.enroll(
-        factorType: FactorType.totp,
-        issuer: 'VinExpress',
+        factorType: FactorType.totp, issuer: 'VinExpress',
         friendlyName: 'Authenticator quản trị',
       );
       final uri = result.totp?.uri;
       if (uri == null || uri.isEmpty) {
         throw const FormatException('Không tạo được mã QR Authenticator.');
       }
-      final rawSecret = result.totp?.secret;
-      final parsedSecret = Uri.tryParse(uri)?.queryParameters['secret'];
-      final secret = (rawSecret != null && rawSecret.isNotEmpty)
-          ? rawSecret
-          : parsedSecret;
       if (!mounted) return;
-      setState(() {
-        _pendingFactorId = result.id;
-        _pendingUri = uri;
-        _pendingSecret = secret;
-      });
+      await showDialog<bool>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => AdminAuthenticatorEnrollmentDialog(
+          uri: uri,
+          secret: result.totp?.secret,
+          onVerify: (code) async {
+            await _client.auth.mfa.challengeAndVerify(factorId: result.id, code: code);
+          },
+          onCancel: () async {
+            final factors = await _client.auth.mfa.listFactors();
+            final pending = factors.all.where((factor) => factor.id == result.id).firstOrNull;
+            if (pending == null) return false;
+            // Cancel only this unfinished setup. Never unenroll an enabled factor.
+            if (pending.status == FactorStatus.verified) return true;
+            await _client.auth.mfa.unenroll(result.id);
+            return false;
+          },
+        ),
+      );
+      if (mounted) await _loadFactors(silent: true);
     } on AuthException catch (error) {
       _showError(error.message);
     } catch (_) {
       _showError('Không thể tạo mã Authenticator. Vui lòng thử lại.');
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  Future<void> _verifyEnrollment(String code) async {
-    final factorId = _pendingFactorId;
-    if (factorId == null) return;
-    setState(() => _busy = true);
-    try {
-      await _client.auth.mfa.challengeAndVerify(
-        factorId: factorId,
-        code: code,
-      );
-      if (!mounted) return;
-      setState(() {
-        _pendingFactorId = null;
-        _pendingUri = null;
-        _pendingSecret = null;
-      });
-      await _loadFactors();
-    } on AuthException catch (error) {
-      _showError(error.message);
-    } catch (_) {
-      _showError('Mã xác thực không đúng hoặc đã hết hạn.');
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  Future<void> _cancelEnrollment() async {
-    final factorId = _pendingFactorId;
-    if (factorId == null) return;
-    final code = await _askCode(
-      context,
-      title: 'Hủy thiết lập Authenticator',
-      description:
-          'Nhập mã 6 số từ ứng dụng Authenticator / 2fa.live để xác nhận hủy thiết lập.',
-      confirmLabel: 'Xác nhận hủy',
-    );
-    if (code == null || !mounted) return;
-    setState(() => _busy = true);
-    try {
-      await _client.auth.mfa.challengeAndVerify(
-        factorId: factorId,
-        code: code,
-      );
-      await _client.auth.mfa.unenroll(factorId);
-      if (!mounted) return;
-      setState(() {
-        _pendingFactorId = null;
-        _pendingUri = null;
-        _pendingSecret = null;
-      });
-      await _loadFactors();
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          AppSnackBar(content: Text('Đã hủy thiết lập Authenticator.')),
-        );
-      }
-    } on AuthException catch (error) {
-      _showError(error.message);
-    } catch (_) {
-      _showError('Mã xác thực không đúng hoặc đã hết hạn.');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -251,7 +191,7 @@ class _AdminAuthenticatorSettingsScreenState
       description: 'Nhập mã hiện trên ứng dụng Authenticator để xác nhận.',
       confirmLabel: 'Tắt bảo vệ',
     );
-    if (code == null || !mounted) return;
+    if (code == null || !RegExp(r'^\d{6}$').hasMatch(code) || !mounted) return;
     setState(() => _busy = true);
     try {
       await _client.auth.mfa.challengeAndVerify(
@@ -262,7 +202,7 @@ class _AdminAuthenticatorSettingsScreenState
       if (!mounted) return;
       await _loadFactors();
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppNotice.show(context,
           AppSnackBar(content: Text('Đã tắt Authenticator.')),
         );
       }
@@ -277,7 +217,7 @@ class _AdminAuthenticatorSettingsScreenState
 
   void _showError(String message) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
+    AppNotice.show(context,
       AppSnackBar(content: Text(message), backgroundColor: AppColors.error),
     );
   }
@@ -382,27 +322,17 @@ class _AdminAuthenticatorSettingsScreenState
                       color: Theme.of(context).colorScheme.onSurfaceVariant,
                     ),
                   ),
-                  const Padding(
+                  Padding(
                     padding: EdgeInsets.symmetric(vertical: 16),
-                    child: Row(children: [
-                      AccountAvatar(size: 64),
-                      SizedBox(width: 16),
-                      Expanded(child: Text('Bấm vào ảnh để đổi ảnh đại diện quản trị')),
-                    ]),
+                    child: AdminAccountCard(
+                      name: '${CustomerAuthService.currentEmployee?['ho_ten'] ?? ''}',
+                      email: '${CustomerAuthService.currentEmployee?['email'] ?? _client.auth.currentUser?.email ?? ''}',
+                      phone: '${CustomerAuthService.currentEmployee?['so_dien_thoai'] ?? ''}',
+                      avatar: const AccountAvatar(size: 64),
+                    ),
                   ),
                   const SizedBox(height: 28),
-                  if (_pendingUri != null)
-                    ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 680),
-                      child: _EnrollmentCard(
-                        uri: _pendingUri!,
-                        secret: _pendingSecret,
-                        busy: _busy,
-                        onVerify: _verifyEnrollment,
-                        onCancel: _cancelEnrollment,
-                      ),
-                    )
-                  else if (isDesktop)
+                  if (isDesktop)
                     IntrinsicHeight(
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -435,13 +365,18 @@ class _AdminAuthenticatorSettingsScreenState
   }
 
   Future<void> _showChangePassword() async {
-    final newPassword = await _askNewPassword(context);
-    if (newPassword == null || !mounted) return;
+    if (_busy) return;
     setState(() => _busy = true);
     try {
-      await _client.auth.updateUser(UserAttributes(password: newPassword));
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      final changed = await showDialog<bool>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => AdminChangePasswordDialog(onSubmit: (current, next) async {
+          await _client.auth.updateUser(PasswordChangeAttributes(currentPassword: current, newPassword: next));
+        }),
+      );
+      if (!mounted || changed != true) return;
+      AppNotice.show(context,
         AppSnackBar(content: Text('Đã đổi mật khẩu quản trị.')),
       );
     } on AuthException catch (error) {
@@ -546,174 +481,6 @@ class _SecurityStatusCard extends StatelessWidget {
   );
 }
 
-class _EnrollmentCard extends StatefulWidget {
-  const _EnrollmentCard({
-    required this.uri,
-    required this.busy,
-    required this.onVerify,
-    this.secret,
-    this.onCancel,
-  });
-  final String uri;
-  final String? secret;
-  final bool busy;
-  final ValueChanged<String> onVerify;
-  final VoidCallback? onCancel;
-
-  @override
-  State<_EnrollmentCard> createState() => _EnrollmentCardState();
-}
-
-class _EnrollmentCardState extends State<_EnrollmentCard> {
-  final _code = TextEditingController();
-
-  @override
-  void dispose() {
-    _code.dispose();
-    super.dispose();
-  }
-
-  Future<void> _copySecret(String secret) async {
-    await Clipboard.setData(ClipboardData(text: secret));
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      AppSnackBar(
-        content: Text('Đã sao chép mã khóa 2FA (có thể dán vào 2fa.live).'),
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    final secret = (widget.secret?.trim().isNotEmpty ?? false)
-        ? widget.secret!.trim()
-        : (Uri.tryParse(widget.uri)?.queryParameters['secret'] ?? '');
-
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const Text(
-              '1. Quét mã QR hoặc lấy mã khóa 2FA',
-              style: TextStyle(fontWeight: FontWeight.w800),
-            ),
-            const SizedBox(height: 8),
-            const Text(
-              'Mở Google Authenticator / Microsoft Authenticator để quét QR, hoặc sao chép mã khóa bên dưới để lấy mã qua 2fa.live.',
-            ),
-            const SizedBox(height: 18),
-            Center(
-              child: Container(
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(
-                    color: colors.outlineVariant.withValues(alpha: .5),
-                  ),
-                ),
-                padding: const EdgeInsets.all(12),
-                child: QrImageView(data: widget.uri, size: 220),
-              ),
-            ),
-            if (secret.isNotEmpty) ...[
-              const SizedBox(height: 16),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 12,
-                ),
-                decoration: BoxDecoration(
-                  color: colors.surfaceContainerHighest.withValues(alpha: .55),
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(
-                    color: AppColors.primary.withValues(alpha: .35),
-                  ),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Mã khóa bí mật (nhập tay / 2fa.live)',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                        color: colors.onSurfaceVariant,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: SelectableText(
-                            secret,
-                            style: const TextStyle(
-                              fontFamily: 'monospace',
-                              fontSize: 14,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: 1.1,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        FilledButton.tonalIcon(
-                          onPressed: () => _copySecret(secret),
-                          icon: const Icon(Icons.copy_rounded, size: 17),
-                          label: const Text('Sao chép'),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ],
-            const SizedBox(height: 20),
-            const Text(
-              '2. Nhập mã gồm 6 số',
-              style: TextStyle(fontWeight: FontWeight.w800),
-            ),
-            const SizedBox(height: 8),
-            TextField(
-              controller: _code,
-              keyboardType: TextInputType.number,
-              maxLength: 6,
-              textAlign: TextAlign.center,
-              onChanged: (_) => setState(() {}),
-              decoration: const InputDecoration(
-                hintText: '000000',
-                counterText: '',
-              ),
-            ),
-            const SizedBox(height: 16),
-            FilledButton(
-              onPressed: widget.busy || _code.text.trim().length != 6
-                  ? null
-                  : () => widget.onVerify(_code.text.trim()),
-              child: widget.busy
-                  ? const SizedBox.square(
-                      dimension: 22,
-                      child: DotsLoadingIndicator(
-                        size: 22,
-                        color: Colors.white,
-                      ),
-                    )
-                  : const Text('Xác nhận và bật bảo vệ'),
-            ),
-            if (widget.onCancel != null) ...[
-              const SizedBox(height: 8),
-              TextButton(
-                onPressed: widget.busy ? null : widget.onCancel,
-                child: const Text('Hủy thiết lập'),
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-}
 
 class _MfaVerificationScreen extends StatelessWidget {
   const _MfaVerificationScreen({
@@ -896,63 +663,3 @@ Future<String?> _askCode(
   return result;
 }
 
-Future<String?> _askNewPassword(BuildContext context) async {
-  final password = TextEditingController();
-  final confirm = TextEditingController();
-  String? error;
-  final result = await showDialog<String>(
-    context: context,
-    builder: (dialogContext) => StatefulBuilder(
-      builder: (context, setDialogState) => AlertDialog(
-        title: const Text('Đổi mật khẩu quản trị'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: password,
-              obscureText: false,
-              decoration: const InputDecoration(
-                labelText: 'Mật khẩu mới',
-                helperText: 'Ít nhất 6 ký tự',
-              ),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: confirm,
-              obscureText: false,
-              decoration: const InputDecoration(labelText: 'Nhập lại mật khẩu mới'),
-            ),
-            if (error != null) ...[
-              const SizedBox(height: 10),
-              Text(error!, style: const TextStyle(color: AppColors.error)),
-            ],
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Hủy'),
-          ),
-          FilledButton(
-            onPressed: () {
-              final value = password.text;
-              if (value.length < 6) {
-                setDialogState(() => error = 'Mật khẩu cần ít nhất 6 ký tự.');
-                return;
-              }
-              if (value != confirm.text) {
-                setDialogState(() => error = 'Mật khẩu xác nhận chưa khớp.');
-                return;
-              }
-              Navigator.pop(dialogContext, value);
-            },
-            child: const Text('Lưu mật khẩu'),
-          ),
-        ],
-      ),
-    ),
-  );
-  password.dispose();
-  confirm.dispose();
-  return result;
-}

@@ -136,14 +136,14 @@ class _AccountGoogleLinkTileState extends State<AccountGoogleLinkTile> {
           : 'vinexpress://login-callback';
       await CustomerAuthService().linkGoogleIdentity(redirectTo: redirectTo);
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.show(context,
         AppSnackBar(
           content: Text('Hãy chọn tài khoản Gmail để hoàn tất liên kết.'),
         ),
       );
     } on CustomerAuthException catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppNotice.show(context,
           AppSnackBar(
             content: Text(error.message),
             backgroundColor: AppColors.error,

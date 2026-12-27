@@ -124,7 +124,7 @@ class _AdminSupportChatViewState extends State<AdminSupportChatView> {
     } on SupportChatException catch (error) {
       if (mounted && !silent) {
         setState(() => _loadingMessages = false);
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppNotice.show(context,
           AppSnackBar(
             content: Text(error.message),
             backgroundColor: AppColors.error,
@@ -150,7 +150,7 @@ class _AdminSupportChatViewState extends State<AdminSupportChatView> {
       _scrollToBottom();
     } on SupportChatException catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppNotice.show(context,
           AppSnackBar(
             content: Text(error.message),
             backgroundColor: AppColors.error,

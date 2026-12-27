@@ -169,7 +169,7 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
       _scrollToBottom();
     } on SupportChatException catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppNotice.show(context,
           AppSnackBar(
             content: Text(error.message),
             backgroundColor: AppColors.error,

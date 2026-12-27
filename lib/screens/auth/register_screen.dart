@@ -62,7 +62,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
               password: _passwordController.text,
             );
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.show(context,
         AppSnackBar(
           content: Text(
             _isEmployee
@@ -74,7 +74,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
       Navigator.pop(context, email);
     } on CustomerAuthException catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.show(context,
         AppSnackBar(
           content: Text(error.message),
           backgroundColor: AppColors.error,

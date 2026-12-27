@@ -722,7 +722,7 @@ class _CustomerAiAssistantScreenState extends State<CustomerAiAssistantScreen> {
                         InkWell(
                           onTap: () {
                             Clipboard.setData(ClipboardData(text: msg.content));
-                            ScaffoldMessenger.of(context).showSnackBar(
+                            AppNotice.show(context,
                               AppSnackBar(
                                 content: Text('Đã sao chép câu trả lời AI.'),
                                 duration: Duration(seconds: 1),

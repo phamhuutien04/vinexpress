@@ -554,7 +554,7 @@ class _DeliveryNavigationScreenState extends State<DeliveryNavigationScreen> {
       }
     });
     if (reachedDestination) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.show(context,
         AppSnackBar(
           content: Text(
             _toReceiver
@@ -872,7 +872,7 @@ class _DeliveryNavigationScreenState extends State<DeliveryNavigationScreen> {
       });
       await _loadRoute();
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppNotice.show(context,
           AppSnackBar(
             content: Text(
               'Đã ghi nhận giao thất bại. Hãy mang kiện về trả người gửi.',
@@ -1003,7 +1003,7 @@ class _DeliveryNavigationScreenState extends State<DeliveryNavigationScreen> {
         longitude: position.longitude,
       );
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.show(context,
         AppSnackBar(
           content: Text(
             'Đã ghi nhận không nhận được hàng. Đơn đã kết thúc và không bị trừ ví.',
@@ -1227,7 +1227,7 @@ class _DeliveryNavigationScreenState extends State<DeliveryNavigationScreen> {
   }
 
   void _showError(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
+    AppNotice.show(context,
       AppSnackBar(content: Text(message), backgroundColor: AppColors.error),
     );
   }

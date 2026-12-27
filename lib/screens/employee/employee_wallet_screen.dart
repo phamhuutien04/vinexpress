@@ -185,7 +185,7 @@ class _EmployeeWalletScreenState extends State<EmployeeWalletScreen> {
 
   void _message(String text, {bool error = false}) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
+    AppNotice.show(context,
       AppSnackBar(
         content: Text(text),
         backgroundColor: error ? AppColors.error : _walletJadePrimary,
@@ -901,7 +901,7 @@ class _EmployeeQrTopUpDialogState extends State<_EmployeeQrTopUpDialog> {
       if (mounted) Navigator.of(context).pop(false);
     } on PayosServiceException catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppNotice.show(context,
           AppSnackBar(
             content: Text(error.message),
             backgroundColor: AppColors.error,
@@ -983,7 +983,7 @@ class _EmployeeQrTopUpDialogState extends State<_EmployeeQrTopUpDialog> {
                                 mode: LaunchMode.externalApplication,
                               );
                               if (!context.mounted || opened) return;
-                              ScaffoldMessenger.of(context).showSnackBar(
+                              AppNotice.show(context,
                                 AppSnackBar(
                                   content: Text(
                                     'Không mở được trang thanh toán.',

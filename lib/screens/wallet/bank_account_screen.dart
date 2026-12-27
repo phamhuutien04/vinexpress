@@ -87,7 +87,7 @@ class _BankAccountSheetState extends State<_BankAccountSheet> {
         _linked = true;
         _editing = false;
       });
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.show(context,
         AppSnackBar(content: Text('Đã lưu tài khoản ngân hàng.')),
       );
     } on WalletServiceException catch (error) {
@@ -442,7 +442,7 @@ class _BankAccountScreenState extends State<BankAccountScreen> {
       );
       if (!mounted) return;
       setState(() => _linked = true);
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.show(context,
         AppSnackBar(
           content: Text(
             'Đã cập nhật liên kết ${_bank.text.trim()} (${_accountNumber.text.trim()}) thành công.',
@@ -452,7 +452,7 @@ class _BankAccountScreenState extends State<BankAccountScreen> {
       );
     } on WalletServiceException catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppNotice.show(context,
           AppSnackBar(
             content: Text(error.message),
             backgroundColor: AppColors.error,
@@ -471,7 +471,7 @@ class _BankAccountScreenState extends State<BankAccountScreen> {
     await Clipboard.setData(ClipboardData(text: text));
     if (!mounted) return;
     setState(() => _copied = true);
-    ScaffoldMessenger.of(context).showSnackBar(
+    AppNotice.show(context,
       AppSnackBar(
         content: Text('Đã sao chép số tài khoản'),
         behavior: SnackBarBehavior.floating,

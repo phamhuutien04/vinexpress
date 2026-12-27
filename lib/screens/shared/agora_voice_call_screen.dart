@@ -162,7 +162,7 @@ class _AgoraVoiceCallScreenState extends State<AgoraVoiceCallScreen> {
     await _service.endInvite(_callId);
     await _engine?.leaveChannel();
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
+    AppNotice.show(context,
       AppSnackBar(content: Text('Không có phản hồi sau 30 giây. Đã kết thúc cuộc gọi.')),
     );
     Navigator.of(context).pop();
@@ -172,7 +172,7 @@ class _AgoraVoiceCallScreenState extends State<AgoraVoiceCallScreen> {
     await _service.endInvite(_callId);
     await _engine?.leaveChannel();
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
+    AppNotice.show(context,
       AppSnackBar(content: Text('${widget.contactName} đã kết thúc cuộc gọi.')),
     );
     Navigator.of(context).pop();

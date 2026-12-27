@@ -596,7 +596,7 @@ class _PickupNavigationScreenState extends State<PickupNavigationScreen> {
       }
     });
     if (reachedDestination && !widget.isDelivery) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.show(context,
         AppSnackBar(
           content: Text(
             'Giả lập đã đến điểm lấy hàng',
@@ -1280,7 +1280,7 @@ class _PickupNavigationScreenState extends State<PickupNavigationScreen> {
       final cashNote = paymentInfo.hasData && deducted > 0
           ? ' • Đã trừ ví đối soát ${LastMilePaymentInfo.formatMoney(deducted)}'
           : '';
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.show(context,
         AppSnackBar(
           content: Text('Đã xác nhận lấy hàng$cashNote'),
           behavior: SnackBarBehavior.floating,

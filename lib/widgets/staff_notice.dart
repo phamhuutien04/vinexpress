@@ -6,6 +6,6 @@ class StaffNotice {
   static void show(BuildContext context, String message, {bool error = false}) {
     final messenger = ScaffoldMessenger.of(context);
     messenger.clearSnackBars();
-    messenger.showSnackBar(AppSnackBar(content: Text(message), error: error));
+    AppNotice.show(context,AppSnackBar(content: Text(message), error: error));
   }
 }

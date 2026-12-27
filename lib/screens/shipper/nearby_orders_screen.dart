@@ -386,7 +386,7 @@ class _NearbyOrdersScreenState extends State<NearbyOrdersScreen> {
       await _service.updateCurrentLocation();
       await _service.acceptOrder(order['id'] as int);
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.show(context,
         AppSnackBar(
           content: Text('Đã nhận đơn ${order['ma_van_don']}'),
           behavior: SnackBarBehavior.floating,
@@ -431,7 +431,7 @@ class _NearbyOrdersScreenState extends State<NearbyOrdersScreen> {
       await _service.rejectOrder(order['id'] as int);
       if (!mounted) return;
       setState(() => _orders.removeWhere((item) => item['id'] == order['id']));
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.show(context,
         AppSnackBar(
           content: Text(
             'Đã bỏ qua đơn (+1 điểm vi phạm). Đủ 10 điểm tài khoản sẽ tự động tạm khóa.',
@@ -448,7 +448,7 @@ class _NearbyOrdersScreenState extends State<NearbyOrdersScreen> {
 
   void _showError(String message) {
     final colors = Theme.of(context).colorScheme;
-    ScaffoldMessenger.of(context).showSnackBar(
+    AppNotice.show(context,
       AppSnackBar(
         content: Text(message),
         backgroundColor: colors.inverseSurface,

@@ -41,7 +41,7 @@ class _WalletWithdrawalSheetState extends State<_WalletWithdrawalSheet> {
   void _submit() {
     final amount = VndCurrencyInputFormatter.parseAmount(_amount.text).toDouble();
     if (amount < 50000 || amount > widget.balance) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.show(context,
         AppSnackBar(
           content: Text('Số tiền không hợp lệ hoặc vượt quá số dư ví.'),
         ),

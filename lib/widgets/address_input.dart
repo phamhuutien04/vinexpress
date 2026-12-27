@@ -149,7 +149,7 @@ class _AddressInputState extends State<AddressInput> {
         widget.onAddressSelected?.call();
       } else {
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
+          AppNotice.show(context,
             AppSnackBar(
               content: Text(
                 'Đã lấy tọa độ GPS nhưng chưa đổi được tên đường. Hãy chọn Tỉnh/Thành, Phường/Xã.',
@@ -163,7 +163,7 @@ class _AddressInputState extends State<AddressInput> {
       await _showLocationPermissionHelp(permanentlyDenied: false);
     } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.show(context,
         AppSnackBar(
           content: Text(error.toString().replaceFirst('Exception: ', '')),
           backgroundColor: AppColors.error,

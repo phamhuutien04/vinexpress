@@ -1152,13 +1152,13 @@ class _LastMileStaffScreenState extends State<LastMileStaffScreen> {
       final hint = paymentInfo.hasData && paymentInfo.mustCollectCash
           ? 'Đã nhận đơn • Cần thu ${LastMilePaymentInfo.formatMoney(paymentInfo.amountToCollect)} từ người gửi'
           : 'Đã nhận đơn, đang mở chỉ đường';
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.show(context,
         AppSnackBar(content: Text(hint), behavior: SnackBarBehavior.floating),
       );
       await _openPickupNavigation(claimedOrder);
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppNotice.show(context,
           AppSnackBar(
             content: Text('$e'),
             backgroundColor: AppColors.error,
@@ -1244,7 +1244,7 @@ class _LastMileStaffScreenState extends State<LastMileStaffScreen> {
       if (mounted && !_pickup) setState(() => _showDeliveringOrders = true);
       WalletService.invalidateCache();
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppNotice.show(context,
           AppSnackBar(
             content: Text(successMessage),
             behavior: SnackBarBehavior.floating,
@@ -1254,7 +1254,7 @@ class _LastMileStaffScreenState extends State<LastMileStaffScreen> {
       await _load();
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppNotice.show(context,
           AppSnackBar(
             content: Text('$e'),
             backgroundColor: AppColors.error,

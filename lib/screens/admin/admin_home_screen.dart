@@ -280,7 +280,6 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
     return LayoutBuilder(
       builder: (context, constraints) {
         final desktop = constraints.maxWidth >= 900;
-        final wide = constraints.maxWidth >= 1180;
         final colors = Theme.of(context).colorScheme;
         final isDark = Theme.of(context).brightness == Brightness.dark;
         final adminName =
@@ -379,15 +378,6 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
                     ],
                   ),
                   actions: [
-                    if (wide)
-                      const Padding(
-                        padding: EdgeInsets.only(right: 12),
-                        child: AdminBadgePill(
-                          label: 'Hệ thống trực tuyến',
-                          color: AppColors.primary,
-                          showDot: true,
-                        ),
-                      ),
                     if (!desktop)
                       IconButton(
                         tooltip: 'Đăng xuất',
@@ -738,7 +728,7 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
       );
       await _loadAll();
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppNotice.show(context,
           AppSnackBar(content: Text('Đã cập nhật cấu hình phí vận chuyển.')),
         );
       }
@@ -877,7 +867,7 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
         rejectionReason: reason,
       );
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.show(context,
         AppSnackBar(
           content: Text(
             action == 'DUYET'
@@ -1052,7 +1042,7 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
       await _service.deleteVoucher(id);
       await _loadAll(silent: true);
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppNotice.show(context,
           AppSnackBar(content: Text('Đã xóa voucher giảm giá.')),
         );
       }
@@ -1227,7 +1217,7 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
     if (saved == true) {
       await _loadAll(silent: true);
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppNotice.show(context,
           AppSnackBar(
             content: Text(
               isEdit ? 'Đã cập nhật voucher.' : 'Đã tạo voucher giảm giá mới.',
@@ -1304,7 +1294,7 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
   }
 
   void _showError(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
+    AppNotice.show(context,
       AppSnackBar(content: Text(message), backgroundColor: AppColors.error),
     );
   }
@@ -5733,7 +5723,7 @@ class _CreateWarehouseDialogState extends State<_CreateWarehouseDialog> {
       if (mounted) Navigator.pop(context, true);
     } on AdminServiceException catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.show(context,
         AppSnackBar(
           content: Text(error.message),
           backgroundColor: AppColors.error,
@@ -6001,7 +5991,7 @@ class _CreateEmployeeDialogState extends State<_CreateEmployeeDialog> {
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
     if (_isAreaEmployee && _regionId == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.show(context,
         AppSnackBar(content: Text('Hãy chọn phường/xã phụ trách')),
       );
       return;
@@ -6030,7 +6020,7 @@ class _CreateEmployeeDialogState extends State<_CreateEmployeeDialog> {
       if (mounted) Navigator.pop(context, true);
     } on AdminServiceException catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.show(context,
         AppSnackBar(
           content: Text(error.message),
           backgroundColor: AppColors.error,

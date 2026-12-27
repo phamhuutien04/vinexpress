@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../core/constants/app_colors.dart';
 import '../services/admin_service.dart';
 import '../services/shipper_service.dart';
+import 'violation_revocation_dialog.dart';
 
 const _jadePrimary = Color(0xFF00796B);
 const _jadeDeep = Color(0xFF005B4F);
@@ -240,7 +241,7 @@ class _MyViolationsSheetState extends State<_MyViolationsSheet> {
                       separatorBuilder: (_, _) => const SizedBox(height: 8),
                       itemBuilder: (_, index) {
                         final item = _items[index];
-                        return _ViolationItemCard(item: item);
+                        return ViolationItemCard(item: item);
                       },
                     ),
             ),
@@ -274,9 +275,12 @@ class _AdminViolationsSheetState extends State<_AdminViolationsSheet> {
   List<Map<String, dynamic>> _items = const [];
 
   int get _totalPoints {
+    if (_items.isNotEmpty && _items.first['diem_hien_tai'] is num) {
+      return (_items.first['diem_hien_tai'] as num).toInt();
+    }
     final sum = _items.fold<int>(
       0,
-      (acc, e) => acc + ((e['so_diem'] as num?)?.toInt() ?? 0),
+      (acc, e) => acc + (e['da_go'] == true ? 0 : ((e['so_diem'] as num?)?.toInt() ?? 0)),
     );
     return sum < 0 ? 0 : sum;
   }
@@ -414,7 +418,7 @@ class _AdminViolationsSheetState extends State<_AdminViolationsSheet> {
       widget.onChanged?.call();
       await _load();
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppNotice.show(context,
           AppSnackBar(
             content: Text(
               'Đã ghi nhận +$selectedPoints điểm vi phạm cho ${widget.employeeName}.',
@@ -425,7 +429,7 @@ class _AdminViolationsSheetState extends State<_AdminViolationsSheet> {
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppNotice.show(context,
           AppSnackBar(
             content: Text('$e'),
             backgroundColor: AppColors.error,
@@ -440,23 +444,31 @@ class _AdminViolationsSheetState extends State<_AdminViolationsSheet> {
 
   Future<void> _deleteItem(Map<String, dynamic> item) async {
     final id = (item['id'] as num?)?.toInt();
-    if (id == null) return;
+    if (id == null || _saving || item['da_go'] == true) return;
+    final reason = await showDialog<String>(
+      context: context,
+      builder: (_) => ViolationRevocationDialog(
+        points: (item['so_diem'] as num?)?.toInt() ?? 0,
+        employeeName: '${item['ten_nhan_vien'] ?? ''}',
+      ),
+    );
+    if (!mounted || reason == null) return;
     setState(() => _saving = true);
     try {
-      await _service.deleteViolation(id);
+      await _service.revokeViolation(violationId: id, reason: reason);
       widget.onChanged?.call();
       await _load();
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppNotice.show(context,
           AppSnackBar(
-            content: Text('Đã gỡ điểm vi phạm.'),
+            content: Text('Đã gỡ điểm vi phạm và giữ lại lịch sử.'),
             behavior: SnackBarBehavior.floating,
           ),
         );
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppNotice.show(context,
           AppSnackBar(
             content: Text('$e'),
             backgroundColor: AppColors.error,
@@ -541,7 +553,7 @@ class _AdminViolationsSheetState extends State<_AdminViolationsSheet> {
                       separatorBuilder: (_, _) => const SizedBox(height: 8),
                       itemBuilder: (_, index) {
                         final item = _items[index];
-                        return _ViolationItemCard(
+                        return ViolationItemCard(
                           item: item,
                           onDelete: _saving ? null : () => _deleteItem(item),
                         );
@@ -555,8 +567,8 @@ class _AdminViolationsSheetState extends State<_AdminViolationsSheet> {
   }
 }
 
-class _ViolationItemCard extends StatelessWidget {
-  const _ViolationItemCard({required this.item, this.onDelete});
+class ViolationItemCard extends StatelessWidget {
+  const ViolationItemCard({super.key, required this.item, this.onDelete});
 
   final Map<String, dynamic> item;
   final VoidCallback? onDelete;
@@ -569,7 +581,8 @@ class _ViolationItemCard extends StatelessWidget {
     final cardBg = isDark ? const Color(0xFF111F1D) : Colors.white;
     final pts = (item['so_diem'] as num?)?.toInt() ?? 1;
     final isBonus = pts < 0;
-    final badgeColor = isBonus ? _jadePrimary : AppColors.error;
+    final revoked = item['da_go'] == true;
+    final badgeColor = revoked ? colors.onSurfaceVariant : isBonus ? _jadePrimary : AppColors.error;
     final code = '${item['ma_van_don'] ?? ''}'.trim();
     final recorder = '${item['nguoi_ghi_nhan'] ?? ''}'.trim();
 
@@ -590,7 +603,7 @@ class _ViolationItemCard extends StatelessWidget {
               borderRadius: BorderRadius.circular(10),
             ),
             child: Text(
-              isBonus ? '$pts' : '+$pts',
+              revoked ? '$pts điểm' : isBonus ? '$pts' : '+$pts',
               style: TextStyle(
                 color: badgeColor,
                 fontWeight: FontWeight.w800,
@@ -614,6 +627,11 @@ class _ViolationItemCard extends StatelessWidget {
                         fontWeight: FontWeight.w800,
                         fontSize: 13.5,
                       ),
+                    ),
+                    if (revoked) Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      decoration: BoxDecoration(color: _jadePrimary.withValues(alpha: .1), borderRadius: BorderRadius.circular(8)),
+                      child: const Text('Đã gỡ', style: TextStyle(color: _jadePrimary, fontSize: 11.5, fontWeight: FontWeight.w700)),
                     ),
                     if (code.isNotEmpty)
                       Container(
@@ -657,15 +675,22 @@ class _ViolationItemCard extends StatelessWidget {
                     color: colors.onSurfaceVariant,
                   ),
                 ),
+                if (revoked) ...[
+                  const SizedBox(height: 8),
+                  Text('Không tính vào tổng điểm • Gỡ bởi ${item['nguoi_go'] ?? item['nguoi_go_ten'] ?? 'Quản trị viên'} • ${_formatDateTime(item['ngay_go'])}',
+                    style: TextStyle(fontSize: 11.5, color: colors.onSurfaceVariant)),
+                  const SizedBox(height: 4),
+                  Text('Lý do gỡ: ${item['ly_do_go'] ?? ''}', style: const TextStyle(fontSize: 12.5, height: 1.35)),
+                ],
               ],
             ),
           ),
-          if (onDelete != null && !isBonus)
+          if (onDelete != null && !isBonus && !revoked)
             IconButton(
               tooltip: 'Gỡ điểm vi phạm',
               onPressed: onDelete,
               icon: const Icon(
-                Icons.delete_outline_rounded,
+                Icons.undo_rounded,
                 size: 20,
                 color: AppColors.error,
               ),
@@ -738,23 +763,31 @@ class _AdminViolationsViewState extends State<AdminViolationsView> {
 
   Future<void> _deleteItem(Map<String, dynamic> item) async {
     final id = (item['id'] as num?)?.toInt();
-    if (id == null) return;
+    if (id == null || _saving || item['da_go'] == true) return;
+    final reason = await showDialog<String>(
+      context: context,
+      builder: (_) => ViolationRevocationDialog(
+        points: (item['so_diem'] as num?)?.toInt() ?? 0,
+        employeeName: '${item['ten_nhan_vien'] ?? ''}',
+      ),
+    );
+    if (!mounted || reason == null) return;
     setState(() => _saving = true);
     try {
-      await _service.deleteViolation(id);
+      await _service.revokeViolation(violationId: id, reason: reason);
       widget.onChanged?.call();
       await _load();
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppNotice.show(context,
           AppSnackBar(
-            content: Text('Đã gỡ bản ghi vi phạm.'),
+            content: Text('Đã gỡ điểm vi phạm và giữ lại lịch sử.'),
             behavior: SnackBarBehavior.floating,
           ),
         );
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppNotice.show(context,
           AppSnackBar(
             content: Text('$e'),
             backgroundColor: AppColors.error,
@@ -1098,7 +1131,7 @@ class _AdminViolationsViewState extends State<AdminViolationsView> {
                             'ly_do':
                                 '$empName ($curPts/10 điểm) • ${item['ly_do'] ?? ''}',
                           };
-                          return _ViolationItemCard(
+                          return ViolationItemCard(
                             item: enriched,
                             onDelete: _saving ? null : () => _deleteItem(item),
                           );

@@ -491,9 +491,7 @@ class _TransportDriverNavigationScreenState
 
   void _showMessage(String message) {
     if (!mounted) return;
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(AppSnackBar(content: Text(message)));
+    AppNotice.show(context,AppSnackBar(content: Text(message)));
   }
 
   void _fitRoute() {

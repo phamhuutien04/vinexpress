@@ -1457,7 +1457,7 @@ class _AdminFinanceViewState extends State<AdminFinanceView> {
             borderRadius: BorderRadius.circular(6),
             onTap: () {
               Clipboard.setData(ClipboardData(text: paymentContent));
-              ScaffoldMessenger.of(context).showSnackBar(
+              AppNotice.show(context,
                 AppSnackBar(
                   content: Text('Đã sao chép: $paymentContent'),
                   duration: const Duration(seconds: 2),
@@ -1591,7 +1591,7 @@ class _AdminFinanceViewState extends State<AdminFinanceView> {
                 visualDensity: VisualDensity.compact,
                 onPressed: () {
                   Clipboard.setData(ClipboardData(text: value));
-                  ScaffoldMessenger.of(context).showSnackBar(
+                  AppNotice.show(context,
                     AppSnackBar(content: Text('Đã sao chép: $value')),
                   );
                 },

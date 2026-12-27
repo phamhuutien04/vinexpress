@@ -170,7 +170,7 @@ class _ShipperWalletScreenState extends State<ShipperWalletScreen> {
       if (!mounted) return;
     } on PayosServiceException catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.show(context,
         AppSnackBar(
           content: Text(error.message),
           backgroundColor: AppColors.error,
@@ -196,7 +196,7 @@ class _ShipperWalletScreenState extends State<ShipperWalletScreen> {
     try {
       final id = await _service.requestWalletWithdrawal(amount: request.amount);
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.show(context,
         AppSnackBar(
           content: Text('Yêu cầu rút #$id đang chờ admin duyệt.'),
           behavior: SnackBarBehavior.floating,
@@ -205,7 +205,7 @@ class _ShipperWalletScreenState extends State<ShipperWalletScreen> {
       await _load();
     } on ShipperServiceException catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppNotice.show(context,
           AppSnackBar(
             content: Text(error.message),
             backgroundColor: AppColors.error,
@@ -778,7 +778,7 @@ class _PayosQrDialogState extends State<_PayosQrDialog> {
       if (mounted) Navigator.pop(context, false);
     } on PayosServiceException catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppNotice.show(context,
           AppSnackBar(
             content: Text(error.message),
             backgroundColor: AppColors.error,
@@ -890,7 +890,7 @@ class _PayosQrDialogState extends State<_PayosQrDialog> {
                                 mode: LaunchMode.externalApplication,
                               );
                               if (!context.mounted || opened) return;
-                              ScaffoldMessenger.of(context).showSnackBar(
+                              AppNotice.show(context,
                                 AppSnackBar(
                                   content: Text(
                                     'Không mở được trang thanh toán.',

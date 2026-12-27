@@ -45,7 +45,7 @@ class _AccountAvatarState extends State<AccountAvatar> {
       await CustomerAuthService().updateAvatar(url);
       _revision.value++;
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppNotice.show(context,
           AppSnackBar(content: Text('Đã cập nhật ảnh đại diện')),
         );
       }
@@ -65,7 +65,7 @@ class _AccountAvatarState extends State<AccountAvatar> {
   }
 
   void _error(String message) {
-    if (mounted) ScaffoldMessenger.of(context).showSnackBar(AppSnackBar(content: Text(message)));
+    if (mounted) AppNotice.show(context,AppSnackBar(content: Text(message)));
   }
 
   @override

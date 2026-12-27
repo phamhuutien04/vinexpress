@@ -160,7 +160,7 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   void _showError(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
+    AppNotice.show(context,
       AppSnackBar(content: Text(message), backgroundColor: AppColors.error),
     );
   }

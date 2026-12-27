@@ -96,7 +96,7 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
         _voucherDiscount = (result['tien_giam'] as num?)?.round() ?? 0;
         _voucherPercent = (result['phan_tram_giam'] as num?)?.toDouble();
       });
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.show(context,
         AppSnackBar(
           content: Text(
             'Đã áp dụng mã $_appliedVoucherCode (-${_money(_voucherDiscount)})',
@@ -360,7 +360,7 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
   }
 
   void _showError(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
+    AppNotice.show(context,
       AppSnackBar(content: Text(message), backgroundColor: AppColors.error),
     );
   }

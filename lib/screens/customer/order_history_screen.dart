@@ -1178,13 +1178,11 @@ class _OrderHistoryCard extends StatelessWidget {
         reason: 'Khách hàng chủ động hủy trước khi shipper nhận',
       );
       if (!context.mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(AppSnackBar(content: Text('Đã hủy đơn hàng')));
+      AppNotice.show(context,AppSnackBar(content: Text('Đã hủy đơn hàng')));
       await onCancelled();
     } on OrderServiceException catch (error) {
       if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.show(context,
         AppSnackBar(
           content: Text(error.message),
           backgroundColor: AppColors.error,
@@ -1259,7 +1257,7 @@ class _OrderHistoryCard extends StatelessWidget {
                       } on OrderServiceException catch (error) {
                         setDialogState(() => saving = false);
                         if (context.mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
+                          AppNotice.show(context,
                             AppSnackBar(
                               content: Text(error.message),
                               backgroundColor: AppColors.error,

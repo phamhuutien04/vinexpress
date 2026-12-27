@@ -1,5 +1,69 @@
 import 'dart:math' as math;
+import 'dart:async';
 import 'package:flutter/material.dart';
+import '../services/customer_auth_service.dart';
+
+/// Admin notices appear at the top; other roles keep bottom notifications.
+class AppNotice {
+  static OverlayEntry? _entry;
+  static OverlayState? _overlay;
+  static Timer? _timer;
+
+  static void dismissTop() {
+    _timer?.cancel();
+    _timer = null;
+    final entry = _entry;
+    _entry = null;
+    if (entry != null) {
+      if (_overlay?.mounted == true) entry.remove();
+      entry.dispose();
+    }
+    _overlay = null;
+  }
+
+  static void show(BuildContext context, AppSnackBar notice) {
+    if (CustomerAuthService.currentEmployee?['vai_tro'] != 'ADMIN') {
+      dismissTop();
+      ScaffoldMessenger.of(context).showSnackBar(notice);
+      return;
+    }
+    final overlay = Overlay.maybeOf(context, rootOverlay: true);
+    if (overlay == null) {
+      ScaffoldMessenger.of(context).showSnackBar(notice);
+      return;
+    }
+    ScaffoldMessenger.of(context).clearSnackBars();
+    dismissTop();
+    final card = notice.content as _NoticeCard;
+    final themes = InheritedTheme.capture(from: context, to: overlay.context);
+    _overlay = overlay;
+    _entry = OverlayEntry(builder: (_) => Positioned(
+      top: 0, left: 0, right: 0,
+      child: SafeArea(bottom: false, child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Align(alignment: Alignment.topCenter, heightFactor: 1,
+          child: SizedBox(width: 560, child: themes.wrap(Material(
+            type: MaterialType.transparency,
+            child: Semantics(liveRegion: true, child: _NoticeCard(
+              content: card.content, legacyColor: card.legacyColor, error: card.error,
+              onDismiss: dismissTop,
+              action: card.action is SnackBarAction
+                  ? TextButton(onPressed: () {
+                      final action = card.action as SnackBarAction;
+                      dismissTop();
+                      action.onPressed();
+                    }, child: Text((card.action as SnackBarAction).label))
+                  : card.action,
+            )),
+          ))),
+        ),
+      )),
+    ));
+    overlay.insert(_entry!);
+    notice.onVisible?.call();
+    _timer = Timer(notice.duration, dismissTop);
+  }
+}
 
 /// Shared notification card for every role. Legacy colors only select severity;
 /// they never restore the old solid grey/red snackbar background.
@@ -32,11 +96,12 @@ class AppSnackBar extends SnackBar {
 bool _isErrorColor(Color? color) => color != null && color.r > color.g * 1.25 && color.r > color.b * 1.25;
 
 class _NoticeCard extends StatelessWidget {
-  const _NoticeCard({required this.content, this.legacyColor, this.error = false, this.action});
+  const _NoticeCard({required this.content, this.legacyColor, this.error = false, this.action, this.onDismiss});
   final Widget content;
   final Color? legacyColor;
   final bool error;
-  final SnackBarAction? action;
+  final Widget? action;
+  final VoidCallback? onDismiss;
 
   @override
   Widget build(BuildContext context) {
@@ -77,7 +142,7 @@ class _NoticeCard extends StatelessWidget {
                   children: [body, if (action != null) action!],
                 )))),
               IconButton(tooltip: 'Đóng thông báo',
-                onPressed: () => ScaffoldMessenger.of(context).hideCurrentSnackBar(),
+                onPressed: onDismiss ?? () => ScaffoldMessenger.of(context).hideCurrentSnackBar(),
                 constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
                 padding: const EdgeInsets.all(8),
                 icon: Icon(Icons.close_rounded, size: 18, color: accent)),

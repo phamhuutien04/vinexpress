@@ -669,7 +669,7 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
       }
     }
     if (match == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.show(context,
         AppSnackBar(content: Text('Không tìm thấy mã vận đơn của bạn.')),
       );
       return;
@@ -1018,7 +1018,7 @@ class _FloatingCommandCardState extends State<_FloatingCommandCard> {
   void _submit() {
     final code = _codeCtrl.text.trim();
     if (code.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.show(context,
         AppSnackBar(content: Text('Vui lòng nhập mã vận đơn.')),
       );
       return;

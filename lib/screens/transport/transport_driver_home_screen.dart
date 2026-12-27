@@ -397,7 +397,7 @@ class _TransportDriverHomeScreenState extends State<TransportDriverHomeScreen> {
       await _load();
     } on TransportDriverException catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.show(context,
         AppSnackBar(
           content: Text(error.message),
           backgroundColor: AppColors.error,
@@ -2952,7 +2952,7 @@ class _DriverAccount extends StatelessWidget {
     if (value.trim().isEmpty) return;
     await Clipboard.setData(ClipboardData(text: value.trim()));
     if (!context.mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
+    AppNotice.show(context,
       AppSnackBar(
         content: Text('Đã sao chép $label'),
         duration: const Duration(seconds: 2),

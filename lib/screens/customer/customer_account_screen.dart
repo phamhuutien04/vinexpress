@@ -519,16 +519,16 @@ class _CustomerAccountScreenState extends State<CustomerAccountScreen> {
     BuildContext context,
     Map<String, dynamic> customer,
   ) async {
-    final messenger = ScaffoldMessenger.of(context);
     final updated = await showModalBottomSheet<bool>(
       context: context,
       showDragHandle: true,
       isScrollControlled: true,
       builder: (_) => _EditCustomerProfileSheet(customer: customer),
     );
-    if (updated == true && mounted) {
+    if (!mounted || !context.mounted) return;
+    if (updated == true) {
       setState(() {});
-      messenger.showSnackBar(
+      AppNotice.show(context,
         AppSnackBar(
           content: Text('Đã cập nhật thông tin cá nhân thành công.'),
           behavior: SnackBarBehavior.floating,
@@ -538,7 +538,7 @@ class _CustomerAccountScreenState extends State<CustomerAccountScreen> {
   }
 
   void _notAvailable(BuildContext context) {
-    ScaffoldMessenger.of(context).showSnackBar(
+    AppNotice.show(context,
       AppSnackBar(content: Text('Tính năng này đang được hoàn thiện.')),
     );
   }
@@ -552,14 +552,14 @@ class _CustomerAccountScreenState extends State<CustomerAccountScreen> {
           : 'vinexpress://login-callback';
       await CustomerAuthService().linkGoogleIdentity(redirectTo: redirectTo);
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.show(context,
         AppSnackBar(
           content: Text('Hãy chọn Gmail để hoàn tất liên kết.'),
         ),
       );
     } on CustomerAuthException catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppNotice.show(context,
           AppSnackBar(
             content: Text(error.message),
             backgroundColor: AppColors.error,

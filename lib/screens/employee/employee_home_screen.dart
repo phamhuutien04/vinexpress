@@ -193,13 +193,13 @@ class _EmployeeHomeScreenState extends State<EmployeeHomeScreen> {
     try {
       await _service.receiveParcel(code);
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.show(context,
         AppSnackBar(content: Text('Đã nhập kiện hàng vào kho')),
       );
       await _load();
     } on WarehouseEmployeeException catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppNotice.show(context,
           AppSnackBar(
             content: Text(error.message),
             backgroundColor: AppColors.error,
@@ -311,7 +311,7 @@ class _TripScannerState extends State<_TripScanner> {
     final previousTripId = _tripId;
     final previousAction = _action;
     if (keyword.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.show(context,
         AppSnackBar(content: Text('Nhập ID xe hoặc biển số xe')),
       );
       return;
@@ -341,7 +341,7 @@ class _TripScannerState extends State<_TripScanner> {
         }
       });
       if (notifyWhenEmpty && trips.isEmpty) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppNotice.show(context,
           AppSnackBar(
             content: Text(
               'Xe tồn tại nhưng chưa có chuyến phù hợp tại kho này',
@@ -352,7 +352,7 @@ class _TripScannerState extends State<_TripScanner> {
     } on WarehouseEmployeeException catch (error) {
       if (!mounted) return;
       setState(() => _searched = true);
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.show(context,
         AppSnackBar(
           content: Text(error.message),
           backgroundColor: AppColors.error,
@@ -379,13 +379,13 @@ class _TripScannerState extends State<_TripScanner> {
     try {
       await widget.service.receiveParcel(code);
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.show(context,
         AppSnackBar(content: Text('Đã nhập kiện hàng vào kho')),
       );
       await widget.onChanged();
     } on WarehouseEmployeeException catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppNotice.show(context,
           AppSnackBar(
             content: Text(error.message),
             backgroundColor: AppColors.error,
@@ -424,13 +424,11 @@ class _TripScannerState extends State<_TripScanner> {
 
   bool _canScanSelectedTrip() {
     if (_tripId == null) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(AppSnackBar(content: Text('Hãy chọn chuyến xe trước')));
+      AppNotice.show(context,AppSnackBar(content: Text('Hãy chọn chuyến xe trước')));
       return false;
     }
     if (_selectedTrip?['da_niem_phong'] == true) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.show(context,
         AppSnackBar(
           content: Text(
             _action == 'NHAP_KHO'
@@ -458,7 +456,7 @@ class _TripScannerState extends State<_TripScanner> {
         plate: trip?['bien_so_xe']?.toString(),
       );
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.show(context,
         AppSnackBar(
           content: Text(
             warehouseScanSuccessMessage(result),
@@ -469,7 +467,7 @@ class _TripScannerState extends State<_TripScanner> {
       await widget.onActivityLogged();
     } on WarehouseEmployeeException catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppNotice.show(context,
           AppSnackBar(
             content: Text(error.message),
             backgroundColor: AppColors.error,
@@ -563,7 +561,7 @@ class _TripScannerState extends State<_TripScanner> {
         allowMissing: hasMissing,
       );
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.show(context,
         AppSnackBar(
           content: Text(
             result == 'DA_GHI_NHAN_DO_THIEU'
@@ -585,7 +583,7 @@ class _TripScannerState extends State<_TripScanner> {
       await widget.onUnloadFinished();
     } on WarehouseEmployeeException catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppNotice.show(context,
           AppSnackBar(
             content: Text(error.message),
             backgroundColor: AppColors.error,
@@ -621,14 +619,12 @@ class _TripScannerState extends State<_TripScanner> {
   Future<void> _sealTrip() async {
     final trip = _selectedTrip;
     if (trip == null) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(AppSnackBar(content: Text('Hãy chọn chuyến xe trước')));
+      AppNotice.show(context,AppSnackBar(content: Text('Hãy chọn chuyến xe trước')));
       return;
     }
     if (trip['thao_tac'] != 'XEP_LEN_XE' &&
         !canSealNextWarehouseLeg(trip)) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.show(context,
         AppSnackBar(
           content: Text('Không còn chặng chờ khởi hành từ kho này hoặc chưa dỡ xong kiện'),
         ),
@@ -652,14 +648,14 @@ class _TripScannerState extends State<_TripScanner> {
     try {
       await widget.service.sealTrip(tripId: _tripId!, sealCode: sealCode);
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.show(context,
         AppSnackBar(content: Text('Đã niêm phong xe thành công')),
       );
       await _findVehicle(notifyWhenEmpty: false);
       await widget.onActivityLogged();
     } on WarehouseEmployeeException catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppNotice.show(context,
           AppSnackBar(
             content: Text(error.message),
             backgroundColor: AppColors.error,
@@ -675,19 +671,17 @@ class _TripScannerState extends State<_TripScanner> {
     final trip = _selectedTrip;
     final tripId = _tripId;
     if (trip == null) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(AppSnackBar(content: Text('Hãy chọn chuyến xe trước')));
+      AppNotice.show(context,AppSnackBar(content: Text('Hãy chọn chuyến xe trước')));
       return;
     }
     if (trip['thao_tac'] != 'NHAP_KHO') {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.show(context,
         AppSnackBar(content: Text('Chỉ kho đến mới được mở niêm phong xe')),
       );
       return;
     }
     if (trip['trang_thai'] != 'DA_DEN') {
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.show(context,
         AppSnackBar(content: Text('Tài xế phải xác nhận đã đến kho trước')),
       );
       return;
@@ -719,13 +713,13 @@ class _TripScannerState extends State<_TripScanner> {
               : item;
         }).toList();
       });
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.show(context,
         AppSnackBar(content: Text('Đã mở niêm phong, có thể dỡ kiện')),
       );
       await widget.onActivityLogged();
     } on WarehouseEmployeeException catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppNotice.show(context,
           AppSnackBar(
             content: Text(error.message),
             backgroundColor: AppColors.error,
@@ -1805,7 +1799,7 @@ class _DashboardState extends State<_Dashboard> {
       setState(() => _inspected = result);
     } on WarehouseEmployeeException catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppNotice.show(context,
           AppSnackBar(
             content: Text(error.message),
             backgroundColor: AppColors.error,
@@ -1870,7 +1864,7 @@ class _DashboardState extends State<_Dashboard> {
         reason: reason,
       );
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      AppNotice.show(context,
         AppSnackBar(
           content: Text(
             'Đã gỡ kiện ${order['ma_van_don']} khỏi chuyến ${trip?['ma_chuyen'] ?? ''}',
@@ -1884,7 +1878,7 @@ class _DashboardState extends State<_Dashboard> {
       await widget.onDataChanged();
     } on WarehouseEmployeeException catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppNotice.show(context,
           AppSnackBar(
             content: Text(error.message),
             backgroundColor: AppColors.error,
@@ -3705,7 +3699,7 @@ class _Account extends StatelessWidget {
     if (value.trim().isEmpty) return;
     await Clipboard.setData(ClipboardData(text: value.trim()));
     if (!context.mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
+    AppNotice.show(context,
       AppSnackBar(
         content: Text('Đã sao chép $label'),
         duration: const Duration(seconds: 2),

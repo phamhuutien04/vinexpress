@@ -405,10 +405,13 @@ class AdminService {
 
   Future<List<Map<String, dynamic>>> getViolations({int? employeeId}) async {
     try {
-      final data = await _client.rpc(
-        'admin_danh_sach_vi_pham',
-        params: {'p_nhan_vien_id': employeeId},
-      );
+      dynamic data;
+      try {
+        data = await _client.rpc('admin_danh_sach_vi_pham_v2', params: {'p_nhan_vien_id': employeeId});
+      } on PostgrestException catch (error) {
+        if (error.code != 'PGRST202') rethrow;
+        data = await _client.rpc('admin_danh_sach_vi_pham', params: {'p_nhan_vien_id': employeeId});
+      }
       return List<Map<String, dynamic>>.from(
         (data as List).map((e) => Map<String, dynamic>.from(e as Map)),
       );
@@ -444,13 +447,16 @@ class AdminService {
     }
   }
 
-  Future<void> deleteViolation(int violationId) async {
+  Future<void> revokeViolation({required int violationId, required String reason}) async {
     try {
       await _client.rpc(
-        'admin_xoa_vi_pham',
-        params: {'p_vi_pham_id': violationId},
+        'admin_go_diem_vi_pham',
+        params: {'p_vi_pham_id': violationId, 'p_ly_do': reason.trim()},
       );
     } on PostgrestException catch (error) {
+      if (error.code == 'PGRST202') {
+        throw AdminServiceException('Cần cập nhật SQL lưu lịch sử gỡ điểm vi phạm trên Supabase trước khi sử dụng.');
+      }
       throw AdminServiceException(_message(error));
     }
   }

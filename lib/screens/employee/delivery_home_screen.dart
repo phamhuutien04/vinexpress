@@ -219,7 +219,7 @@ class _DeliveryHomeScreenState extends State<DeliveryHomeScreen> {
       });
     } on ShipperServiceException catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppNotice.show(context,
           AppSnackBar(
             content: Text(error.message),
             backgroundColor: AppColors.error,

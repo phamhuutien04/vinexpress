@@ -108,7 +108,7 @@ class _TransportIncidentReportScreenState
 
   void _message(String value) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
+    AppNotice.show(context,
       AppSnackBar(content: Text(value), backgroundColor: AppColors.error),
     );
   }
