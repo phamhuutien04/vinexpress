@@ -1,3 +1,4 @@
+import 'package:vinexpress/widgets/app_snack_bar.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -544,7 +545,7 @@ class _WarehouseManagerHomeScreenState
       if (!mounted) return;
       Navigator.of(context).pop();
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
+        AppSnackBar(
           content: Text(error.message),
           backgroundColor: AppColors.error,
         ),
@@ -3661,7 +3662,7 @@ class _CreateTripDialogState extends State<_CreateTripDialog> {
     } on WarehouseManagerException catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
+        AppSnackBar(
           content: Text(error.message),
           backgroundColor: AppColors.error,
         ),
@@ -3687,7 +3688,7 @@ class _CreateTripDialogState extends State<_CreateTripDialog> {
   void _toggleDestination(int id, bool selected, {required bool isRequired}) {
     if (isRequired) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
+        AppSnackBar(
           content: Text(
             'Đây là kho xe trực thuộc (điểm về cuối) nên không thể bỏ khỏi tuyến.',
           ),
@@ -3736,7 +3737,7 @@ class _CreateTripDialogState extends State<_CreateTripDialog> {
     if (_vehicleId == null || orderedIds.isEmpty) {
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(const SnackBar(content: Text('Hãy chọn xe và kho đến')));
+      ).showSnackBar(AppSnackBar(content: Text('Hãy chọn xe và kho đến')));
       return;
     }
     setState(() => _saving = true);
@@ -3751,7 +3752,7 @@ class _CreateTripDialogState extends State<_CreateTripDialog> {
     } on WarehouseManagerException catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
+          AppSnackBar(
             content: Text(error.message),
             backgroundColor: AppColors.error,
           ),
@@ -4544,7 +4545,7 @@ class _CreateWarehouseEmployeeDialogState
     if (!_formKey.currentState!.validate()) return;
     if (_isAreaEmployee && _regionId == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Hãy chọn phường/xã phụ trách')),
+        AppSnackBar(content: Text('Hãy chọn phường/xã phụ trách')),
       );
       return;
     }
@@ -4567,7 +4568,7 @@ class _CreateWarehouseEmployeeDialogState
     } on WarehouseManagerException catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
+        AppSnackBar(
           content: Text(error.message),
           backgroundColor: AppColors.error,
         ),
@@ -4716,7 +4717,7 @@ class _CreateManagedLevel2WarehouseDialogState
     } on WarehouseManagerException catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
+        AppSnackBar(
           content: Text(error.message),
           backgroundColor: AppColors.error,
         ),
@@ -4752,7 +4753,7 @@ class _Account extends StatelessWidget {
     await Clipboard.setData(ClipboardData(text: value.trim()));
     if (!context.mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
+      AppSnackBar(
         content: Text('Đã sao chép $label'),
         duration: const Duration(seconds: 2),
       ),

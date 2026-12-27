@@ -1,3 +1,4 @@
+import 'package:vinexpress/widgets/app_snack_bar.dart';
 import 'dart:async';
 
 import 'package:agora_rtc_engine/agora_rtc_engine.dart';
@@ -162,7 +163,7 @@ class _AgoraVoiceCallScreenState extends State<AgoraVoiceCallScreen> {
     await _engine?.leaveChannel();
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Không có phản hồi sau 30 giây. Đã kết thúc cuộc gọi.')),
+      AppSnackBar(content: Text('Không có phản hồi sau 30 giây. Đã kết thúc cuộc gọi.')),
     );
     Navigator.of(context).pop();
   }
@@ -172,7 +173,7 @@ class _AgoraVoiceCallScreenState extends State<AgoraVoiceCallScreen> {
     await _engine?.leaveChannel();
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('${widget.contactName} đã kết thúc cuộc gọi.')),
+      AppSnackBar(content: Text('${widget.contactName} đã kết thúc cuộc gọi.')),
     );
     Navigator.of(context).pop();
   }

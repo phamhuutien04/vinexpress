@@ -108,7 +108,7 @@ class LastMilePaymentBanner extends StatelessWidget {
 
     final colors = Theme.of(context).colorScheme;
     final detailChips = <Widget>[
-      if (info.shippingFee > 0 || info.hasVoucher)
+      if (!info.isDelivery && (info.shippingFee > 0 || info.hasVoucher))
         _MetaChip(
           icon: Icons.receipt_long_outlined,
           label: info.hasVoucher
@@ -116,7 +116,7 @@ class LastMilePaymentBanner extends StatelessWidget {
               : 'Phí ship: ${LastMilePaymentInfo.formatMoney(info.shippingFee)}',
           color: colors.onSurfaceVariant,
         ),
-      if (info.hasVoucher)
+      if (!info.isDelivery && info.hasVoucher)
         _MetaChip(
           icon: Icons.confirmation_number_outlined,
           label:

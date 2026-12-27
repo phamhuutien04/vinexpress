@@ -1,3 +1,4 @@
+import 'package:vinexpress/widgets/app_snack_bar.dart';
 import 'dart:async';
 import 'dart:convert';
 
@@ -24,8 +25,10 @@ import '../../services/wallet_service.dart';
 import '../../widgets/account_settings_card.dart';
 import '../../widgets/account_avatar.dart';
 import '../../widgets/dots_loading_indicator.dart';
-import '../../widgets/google_maps_launcher_icon.dart';
 import '../../widgets/last_mile_payment_banner.dart';
+import '../../widgets/return_delivery_card.dart';
+import '../../widgets/delivery_map_scaffold.dart';
+import '../../widgets/staff_notice.dart';
 import '../../widgets/vinexpress_logo.dart';
 import '../auth/login_screen.dart';
 import '../shared/agora_voice_call_screen.dart';
@@ -366,16 +369,15 @@ class _LastMileStaffScreenState extends State<LastMileStaffScreen> {
                           );
                         }
                         final order = _activeReturns[index - 1];
-                        return Card(
-                          child: ListTile(
-                            leading: const Icon(
-                              Icons.assignment_return_outlined,
-                            ),
-                            title: Text('${order['ma_van_don']}'),
-                            subtitle: Text('${order['dia_chi'] ?? ''}'),
-                            trailing: const Icon(Icons.chevron_right),
-                            onTap: () => _openReturnDelivery(order),
-                          ),
+                        final phone = '${order['so_dien_thoai'] ?? ''}'.trim();
+                        return ReturnDeliveryCard(
+                          code: '${order['ma_van_don'] ?? ''}',
+                          warehouseName: '${CustomerAuthService.currentEmployee?['ten_kho'] ?? CustomerAuthService.currentEmployee?['kho_hang_ten'] ?? 'Kho đã phân công'}',
+                          senderName: '${order['ten'] ?? 'Người gửi'}',
+                          phone: phone,
+                          address: '${order['dia_chi'] ?? ''}',
+                          onOpen: () => _openReturnDelivery(order),
+                          onCall: phone.isEmpty ? null : () => launchUrl(Uri(scheme: 'tel', path: phone)),
                         );
                       }, childCount: _activeReturns.length + 1),
                     ),
@@ -507,8 +509,8 @@ class _LastMileStaffScreenState extends State<LastMileStaffScreen> {
             const SizedBox(width: 8),
           ],
           const _AppBarBox(child: SupportChatButton()),
-          const SizedBox(width: 8),
-          _AppBarBox(
+          if (_pickup) const SizedBox(width: 8),
+          if (_pickup) _AppBarBox(
             child: PopupMenuButton<String>(
               padding: EdgeInsets.zero,
               icon: Icon(
@@ -1151,13 +1153,13 @@ class _LastMileStaffScreenState extends State<LastMileStaffScreen> {
           ? 'Đã nhận đơn • Cần thu ${LastMilePaymentInfo.formatMoney(paymentInfo.amountToCollect)} từ người gửi'
           : 'Đã nhận đơn, đang mở chỉ đường';
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(hint), behavior: SnackBarBehavior.floating),
+        AppSnackBar(content: Text(hint), behavior: SnackBarBehavior.floating),
       );
       await _openPickupNavigation(claimedOrder);
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
+          AppSnackBar(
             content: Text('$e'),
             backgroundColor: AppColors.error,
             behavior: SnackBarBehavior.floating,
@@ -1243,7 +1245,7 @@ class _LastMileStaffScreenState extends State<LastMileStaffScreen> {
       WalletService.invalidateCache();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
+          AppSnackBar(
             content: Text(successMessage),
             behavior: SnackBarBehavior.floating,
           ),
@@ -1253,7 +1255,7 @@ class _LastMileStaffScreenState extends State<LastMileStaffScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
+          AppSnackBar(
             content: Text('$e'),
             backgroundColor: AppColors.error,
             behavior: SnackBarBehavior.floating,
@@ -1317,13 +1319,7 @@ class _LastMileStaffScreenState extends State<LastMileStaffScreen> {
 
   void _showActionError(String message) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        backgroundColor: AppColors.error,
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
+    StaffNotice.show(context, message, error: true);
   }
 
   Future<void> _scanParcel() async {
@@ -1387,9 +1383,25 @@ class _LastMileStaffScreenState extends State<LastMileStaffScreen> {
       final data = await Supabase.instance.client.rpc(
         'nhan_vien_danh_sach_dang_giao_hoan',
       );
+      final orders = await Future.wait(
+        List<Map<String, dynamic>>.from(data as List).map((order) async {
+          try {
+            final contact = await Supabase.instance.client.rpc(
+              'thong_tin_nguoi_gui_giao_hoan',
+              params: {'p_don_hang_id': (order['id'] as num).toInt()},
+            );
+            if (contact is Map) {
+              return {...order, 'ten': contact['ten'], 'so_dien_thoai': contact['so_dien_thoai']};
+            }
+          } catch (_) {
+            // Contact failure must not hide a parcel already received.
+          }
+          return order;
+        }),
+      );
       if (!mounted) return;
       setState(
-        () => _activeReturns = List<Map<String, dynamic>>.from(data as List),
+        () => _activeReturns = orders,
       );
     } on PostgrestException catch (error) {
       if (error.code != 'PGRST202') rethrow;
@@ -1768,9 +1780,7 @@ class _ReturnToSenderPageState extends State<_ReturnToSenderPage> {
 
   void _message(String message) {
     if (mounted) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(message)));
+      StaffNotice.show(context, message, error: true);
     }
   }
 
@@ -1881,19 +1891,21 @@ class _ReturnToSenderPageState extends State<_ReturnToSenderPage> {
             height: 4,
             margin: const EdgeInsets.only(top: 4, bottom: 8),
             decoration: BoxDecoration(
-              color: colors.outlineVariant,
+            color: _jadeBorder,
               borderRadius: BorderRadius.circular(4),
             ),
           ),
         ),
         ListTile(
           contentPadding: EdgeInsets.zero,
-          leading: const Icon(
-            Icons.assignment_return_outlined,
-            color: _jadePrimary,
+          leading: Container(
+            width: 40, height: 40,
+            decoration: BoxDecoration(color: _jadePrimary.withValues(alpha: 0.1),
+              borderRadius: BorderRadius.circular(14), border: Border.all(color: _jadeBorder)),
+            child: const Icon(Icons.local_shipping_rounded, color: _jadePrimary, size: 21),
           ),
           title: Text(
-            'Đang trả hàng cho người gửi',
+            'Đang giao hoàn tới người gửi',
             style: theme.textTheme.titleMedium?.copyWith(
               fontWeight: FontWeight.w800,
             ),
@@ -1903,6 +1915,7 @@ class _ReturnToSenderPageState extends State<_ReturnToSenderPage> {
                 (_expanded ? 'Trả kiện cho người gửi' : _address),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
+            style: const TextStyle(color: _jadeDeep, fontWeight: FontWeight.w700, fontSize: 12.5),
           ),
           trailing: IconButton(
             tooltip: _expanded ? 'Thu gọn' : 'Mở thông tin điểm trả',
@@ -1911,7 +1924,15 @@ class _ReturnToSenderPageState extends State<_ReturnToSenderPage> {
           ),
         ),
         if (_expanded) ...[
-          const Divider(),
+          Row(children: [
+            const Icon(Icons.check_circle, color: _jadePrimary, size: 16),
+            const SizedBox(width: 6),
+            const Text('Kho nhận kiện', style: TextStyle(color: _jadeDeep, fontWeight: FontWeight.w700, fontSize: 12)),
+            const Expanded(child: Padding(padding: EdgeInsets.symmetric(horizontal: 10), child: Divider(color: _jadePrimary))),
+            const Icon(Icons.radio_button_checked, color: _jadePrimary, size: 16),
+            const SizedBox(width: 6),
+            const Text('Người gửi', style: TextStyle(color: _jadeDeep, fontWeight: FontWeight.w700, fontSize: 12)),
+          ]),
           if (_returnOriginName != null)
             ListTile(
               contentPadding: EdgeInsets.zero,
@@ -1936,19 +1957,19 @@ class _ReturnToSenderPageState extends State<_ReturnToSenderPage> {
           Container(
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
-              color: colors.primaryContainer,
-              border: Border.all(color: colors.outlineVariant),
-              borderRadius: BorderRadius.circular(18),
+              color: _jadePrimary.withValues(alpha: 0.08),
+              border: Border.all(color: _jadeBorder),
+              borderRadius: BorderRadius.circular(14),
             ),
             child: Row(
               children: [
-                Icon(Icons.verified_outlined, color: colors.onPrimaryContainer),
+                const Icon(Icons.verified_outlined, color: _jadePrimary),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Text(
                     'Không thu tiền khi trả kiện',
                     style: TextStyle(
-                      color: colors.onPrimaryContainer,
+                      color: _jadeDeep,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
@@ -1956,7 +1977,7 @@ class _ReturnToSenderPageState extends State<_ReturnToSenderPage> {
                 Text(
                   '0đ',
                   style: theme.textTheme.titleLarge?.copyWith(
-                    color: colors.onPrimaryContainer,
+                    color: _jadeDeep,
                   ),
                 ),
               ],
@@ -1965,9 +1986,9 @@ class _ReturnToSenderPageState extends State<_ReturnToSenderPage> {
           const SizedBox(height: 12),
           Container(
             decoration: BoxDecoration(
-              color: colors.surfaceContainerLow,
-              border: Border.all(color: colors.outlineVariant),
-              borderRadius: BorderRadius.circular(18),
+              color: _jadePrimary.withValues(alpha: 0.04),
+              border: Border.all(color: _jadeBorder),
+              borderRadius: BorderRadius.circular(14),
             ),
             child: ListTile(
               leading: const Icon(Icons.person_outline, color: _jadePrimary),
@@ -2021,6 +2042,9 @@ class _ReturnToSenderPageState extends State<_ReturnToSenderPage> {
                       : () async {
                           await _loadReturnRoute(fromWarehouse: false);
                         },
+                  style: OutlinedButton.styleFrom(foregroundColor: _jadePrimary,
+                    side: const BorderSide(color: _jadeBorder), minimumSize: const Size(0, 44),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
                   icon: const Icon(Icons.directions),
                   label: Text(
                     _loadingDirections
@@ -2037,6 +2061,9 @@ class _ReturnToSenderPageState extends State<_ReturnToSenderPage> {
                   onPressed: _busy || _loadingDirections
                       ? null
                       : _toggleReturnSimulation,
+                  style: OutlinedButton.styleFrom(foregroundColor: _jadePrimary,
+                    side: const BorderSide(color: _jadeBorder), minimumSize: const Size(0, 44),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
                   icon: Icon(
                     _simulating ? Icons.pause : Icons.play_circle_outline,
                   ),
@@ -2056,6 +2083,9 @@ class _ReturnToSenderPageState extends State<_ReturnToSenderPage> {
             ),
           FilledButton.icon(
             onPressed: _busy ? null : _complete,
+            style: FilledButton.styleFrom(backgroundColor: _jadePrimary,
+              foregroundColor: Colors.white, minimumSize: const Size(0, 46),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13))),
             icon: const Icon(Icons.photo_camera_outlined),
             label: Text(
               _busy ? 'Đang xác nhận…' : 'Chụp ảnh và xác nhận đã trả',
@@ -2077,8 +2107,10 @@ class _ReturnToSenderPageState extends State<_ReturnToSenderPage> {
             polylines: [
               Polyline(
                 points: _returnRoute,
-                strokeWidth: 5,
-                color: _jadePrimary,
+                strokeWidth: 6.5,
+                color: _jadeBright,
+                borderStrokeWidth: 2.5,
+                borderColor: Colors.white,
               ),
             ],
           ),
@@ -2127,62 +2159,32 @@ class _ReturnToSenderPageState extends State<_ReturnToSenderPage> {
       ],
     );
     final panel = Material(
-      borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
+      borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
       color: colors.surface,
       child: SafeArea(
         top: false,
         child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
           child: details,
         ),
       ),
     );
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(_code),
-        backgroundColor: _jadeDeep,
-        foregroundColor: Colors.white,
-        actions: [
-          IconButton(
-            tooltip: 'Google Maps',
-            icon: const GoogleMapsLauncherIcon(size: 22),
-            onPressed: () async {
-              final uri = Uri.https('www.google.com', '/maps/dir/', {
-                'api': '1',
-                'destination': '$_lat,$_lng',
-              });
-              if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) {
-                _message('Không mở được Google Maps.');
-              }
-            },
-          ),
-        ],
+    return DeliveryMapScaffold(
+      code: _code,
+      map: map,
+      panel: panel,
+      onRecenter: () => _returnMapController.move(
+        _simulatedPosition ?? _returnGpsPosition ?? destination, 16,
       ),
-      body: LayoutBuilder(
-        builder: (context, constraints) {
-          if (constraints.maxWidth >= 820) {
-            return Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Expanded(child: map),
-                SizedBox(width: 360, child: panel),
-              ],
-            );
-          }
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Expanded(child: map),
-              ConstrainedBox(
-                constraints: BoxConstraints(
-                  maxHeight: constraints.maxHeight * .64,
-                ),
-                child: panel,
-              ),
-            ],
-          );
-        },
-      ),
+      onExternalMap: () async {
+        final uri = Uri.https('www.google.com', '/maps/dir/', {
+          'api': '1',
+          'destination': '$_lat,$_lng',
+        });
+        if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) {
+          _message('Không mở được Google Maps.');
+        }
+      },
     );
   }
 }

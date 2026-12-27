@@ -1,3 +1,4 @@
+import 'package:vinexpress/widgets/app_snack_bar.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -87,7 +88,7 @@ class _BankAccountSheetState extends State<_BankAccountSheet> {
         _editing = false;
       });
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Đã lưu tài khoản ngân hàng.')),
+        AppSnackBar(content: Text('Đã lưu tài khoản ngân hàng.')),
       );
     } on WalletServiceException catch (error) {
       if (mounted) setState(() => _error = error.message);
@@ -442,7 +443,7 @@ class _BankAccountScreenState extends State<BankAccountScreen> {
       if (!mounted) return;
       setState(() => _linked = true);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
+        AppSnackBar(
           content: Text(
             'Đã cập nhật liên kết ${_bank.text.trim()} (${_accountNumber.text.trim()}) thành công.',
           ),
@@ -452,7 +453,7 @@ class _BankAccountScreenState extends State<BankAccountScreen> {
     } on WalletServiceException catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
+          AppSnackBar(
             content: Text(error.message),
             backgroundColor: AppColors.error,
             behavior: SnackBarBehavior.floating,
@@ -471,7 +472,7 @@ class _BankAccountScreenState extends State<BankAccountScreen> {
     if (!mounted) return;
     setState(() => _copied = true);
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
+      AppSnackBar(
         content: Text('Đã sao chép số tài khoản'),
         behavior: SnackBarBehavior.floating,
         duration: Duration(seconds: 1),

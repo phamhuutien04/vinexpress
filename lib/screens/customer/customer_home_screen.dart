@@ -1,3 +1,4 @@
+import 'package:vinexpress/widgets/app_snack_bar.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -669,7 +670,7 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
     }
     if (match == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Không tìm thấy mã vận đơn của bạn.')),
+        AppSnackBar(content: Text('Không tìm thấy mã vận đơn của bạn.')),
       );
       return;
     }
@@ -1018,7 +1019,7 @@ class _FloatingCommandCardState extends State<_FloatingCommandCard> {
     final code = _codeCtrl.text.trim();
     if (code.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Vui lòng nhập mã vận đơn.')),
+        AppSnackBar(content: Text('Vui lòng nhập mã vận đơn.')),
       );
       return;
     }

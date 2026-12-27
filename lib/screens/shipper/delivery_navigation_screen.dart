@@ -1,3 +1,4 @@
+import 'package:vinexpress/widgets/app_snack_bar.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
@@ -554,7 +555,7 @@ class _DeliveryNavigationScreenState extends State<DeliveryNavigationScreen> {
     });
     if (reachedDestination) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
+        AppSnackBar(
           content: Text(
             _toReceiver
                 ? 'Giả lập đã đến địa chỉ người nhận'
@@ -872,7 +873,7 @@ class _DeliveryNavigationScreenState extends State<DeliveryNavigationScreen> {
       await _loadRoute();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
+          AppSnackBar(
             content: Text(
               'Đã ghi nhận giao thất bại. Hãy mang kiện về trả người gửi.',
             ),
@@ -1003,7 +1004,7 @@ class _DeliveryNavigationScreenState extends State<DeliveryNavigationScreen> {
       );
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
+        AppSnackBar(
           content: Text(
             'Đã ghi nhận không nhận được hàng. Đơn đã kết thúc và không bị trừ ví.',
           ),
@@ -1227,7 +1228,7 @@ class _DeliveryNavigationScreenState extends State<DeliveryNavigationScreen> {
 
   void _showError(String message) {
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message), backgroundColor: AppColors.error),
+      AppSnackBar(content: Text(message), backgroundColor: AppColors.error),
     );
   }
 

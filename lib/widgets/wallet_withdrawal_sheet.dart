@@ -1,3 +1,4 @@
+import 'package:vinexpress/widgets/app_snack_bar.dart';
 import 'package:flutter/material.dart';
 
 import '../core/utils/currency_input_formatter.dart';
@@ -41,7 +42,7 @@ class _WalletWithdrawalSheetState extends State<_WalletWithdrawalSheet> {
     final amount = VndCurrencyInputFormatter.parseAmount(_amount.text).toDouble();
     if (amount < 50000 || amount > widget.balance) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
+        AppSnackBar(
           content: Text('Số tiền không hợp lệ hoặc vượt quá số dư ví.'),
         ),
       );

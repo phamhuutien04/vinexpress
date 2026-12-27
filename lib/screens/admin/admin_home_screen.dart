@@ -1,3 +1,4 @@
+import 'package:vinexpress/widgets/app_snack_bar.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -738,7 +739,7 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
       await _loadAll();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Đã cập nhật cấu hình phí vận chuyển.')),
+          AppSnackBar(content: Text('Đã cập nhật cấu hình phí vận chuyển.')),
         );
       }
     } on AdminServiceException catch (error) {
@@ -877,7 +878,7 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
       );
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
+        AppSnackBar(
           content: Text(
             action == 'DUYET'
                 ? 'Đã duyệt yêu cầu #$requestId'
@@ -1052,7 +1053,7 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
       await _loadAll(silent: true);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Đã xóa voucher giảm giá.')),
+          AppSnackBar(content: Text('Đã xóa voucher giảm giá.')),
         );
       }
     } on AdminServiceException catch (error) {
@@ -1227,7 +1228,7 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
       await _loadAll(silent: true);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
+          AppSnackBar(
             content: Text(
               isEdit ? 'Đã cập nhật voucher.' : 'Đã tạo voucher giảm giá mới.',
             ),
@@ -1304,7 +1305,7 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
 
   void _showError(String message) {
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message), backgroundColor: AppColors.error),
+      AppSnackBar(content: Text(message), backgroundColor: AppColors.error),
     );
   }
 }
@@ -5733,7 +5734,7 @@ class _CreateWarehouseDialogState extends State<_CreateWarehouseDialog> {
     } on AdminServiceException catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
+        AppSnackBar(
           content: Text(error.message),
           backgroundColor: AppColors.error,
         ),
@@ -6001,7 +6002,7 @@ class _CreateEmployeeDialogState extends State<_CreateEmployeeDialog> {
     if (!_formKey.currentState!.validate()) return;
     if (_isAreaEmployee && _regionId == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Hãy chọn phường/xã phụ trách')),
+        AppSnackBar(content: Text('Hãy chọn phường/xã phụ trách')),
       );
       return;
     }
@@ -6030,7 +6031,7 @@ class _CreateEmployeeDialogState extends State<_CreateEmployeeDialog> {
     } on AdminServiceException catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
+        AppSnackBar(
           content: Text(error.message),
           backgroundColor: AppColors.error,
         ),

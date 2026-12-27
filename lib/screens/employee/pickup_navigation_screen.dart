@@ -1,3 +1,4 @@
+import 'package:vinexpress/widgets/app_snack_bar.dart';
 import 'dart:async';
 import 'dart:convert';
 
@@ -17,8 +18,10 @@ import '../../services/customer_auth_service.dart';
 import '../../services/evidence_image_service.dart';
 import '../../services/last_mile_staff_service.dart';
 import '../../services/navigation_camera_follower.dart';
+import '../../services/navigation_address_service.dart';
 import '../../services/wallet_service.dart';
 import '../../widgets/dots_loading_indicator.dart';
+import '../../widgets/staff_notice.dart';
 import '../../widgets/google_maps_launcher_icon.dart';
 import '../../widgets/last_mile_payment_banner.dart';
 import '../../widgets/vietnam_island_markers.dart';
@@ -388,59 +391,8 @@ class _PickupNavigationScreenState extends State<PickupNavigationScreen> {
     return null;
   }
 
-  Future<LatLng?> _geocode(String address) async {
-    if (address.trim().isEmpty) return null;
-    final query = '$address, Việt Nam';
-    try {
-      final photonUri = Uri.https('photon.komoot.io', '/api/', {
-        'q': query,
-        'limit': '1',
-      });
-      final response = await http
-          .get(photonUri)
-          .timeout(const Duration(seconds: 10));
-      if (response.statusCode == 200) {
-        final body = jsonDecode(utf8.decode(response.bodyBytes));
-        final features = (body as Map<String, dynamic>)['features'] as List?;
-        if (features != null && features.isNotEmpty) {
-          final geometry = (features.first as Map<String, dynamic>)['geometry'];
-          final coordinates = (geometry as Map<String, dynamic>)['coordinates'];
-          if (coordinates is List && coordinates.length >= 2) {
-            return LatLng(
-              (coordinates[1] as num).toDouble(),
-              (coordinates[0] as num).toDouble(),
-            );
-          }
-        }
-      }
-    } catch (_) {}
-
-    if (kIsWeb) return null;
-
-    try {
-      final nominatimUri = Uri.https('nominatim.openstreetmap.org', '/search', {
-        'format': 'jsonv2',
-        'q': query,
-        'countrycodes': 'vn',
-        'limit': '1',
-      });
-      final response = await http
-          .get(
-            nominatimUri,
-            headers: const {'User-Agent': 'VinExpress/1.0 (com.vinexpress.app)'},
-          )
-          .timeout(const Duration(seconds: 10));
-      if (response.statusCode != 200) return null;
-      final list = jsonDecode(utf8.decode(response.bodyBytes)) as List;
-      if (list.isEmpty) return null;
-      final item = list.first as Map<String, dynamic>;
-      final lat = double.tryParse('${item['lat']}');
-      final lon = double.tryParse('${item['lon']}');
-      return lat == null || lon == null ? null : LatLng(lat, lon);
-    } catch (_) {
-      return null;
-    }
-  }
+  Future<LatLng?> _geocode(String address) =>
+      NavigationAddressService().resolve(address);
 
   Future<void> _loadRoute({bool moveMap = true}) async {
     final current = _current;
@@ -643,13 +595,11 @@ class _PickupNavigationScreenState extends State<PickupNavigationScreen> {
             : 'Đã đến điểm lấy hàng';
       }
     });
-    if (reachedDestination) {
+    if (reachedDestination && !widget.isDelivery) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
+        AppSnackBar(
           content: Text(
-            widget.isDelivery
-                ? 'Giả lập đã đến địa chỉ người nhận'
-                : 'Giả lập đã đến điểm lấy hàng',
+            'Giả lập đã đến điểm lấy hàng',
           ),
           behavior: SnackBarBehavior.floating,
         ),
@@ -816,20 +766,12 @@ class _PickupNavigationScreenState extends State<PickupNavigationScreen> {
 
   void _showMessage(String message) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message), behavior: SnackBarBehavior.floating),
-    );
+    StaffNotice.show(context, message);
   }
 
   void _showError(String message) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        backgroundColor: AppColors.error,
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
+    StaffNotice.show(context, message, error: true);
   }
 
   Future<void> _claimOrderHere() async {
@@ -1016,7 +958,6 @@ class _PickupNavigationScreenState extends State<PickupNavigationScreen> {
         WalletService.invalidateCache();
         if (!mounted) return;
         setState(() => widget.order['trang_thai'] = 'DANG_GIAO_HANG');
-        _showMessage('Đã bắt đầu giao hàng');
       } catch (error) {
         if (error.toString().contains(
           'Bắt buộc chụp ảnh minh chứng trong phạm vi 500 m',
@@ -1025,7 +966,6 @@ class _PickupNavigationScreenState extends State<PickupNavigationScreen> {
           // local copy may be stale after returning from navigation.
           if (mounted) {
             setState(() => widget.order['trang_thai'] = 'DANG_GIAO_HANG');
-            _showMessage('Đơn đang giao. Hãy chụp ảnh để hoàn tất.');
           }
         } else {
           _showError(error.toString().replaceFirst('Exception: ', ''));
@@ -1150,10 +1090,6 @@ class _PickupNavigationScreenState extends State<PickupNavigationScreen> {
       );
       WalletService.invalidateCache();
       if (!mounted) return;
-      final note = deductAmount != null && deductAmount > 0
-          ? ' • Đã trừ ${LastMilePaymentInfo.formatMoney(deductAmount)} ví đối soát'
-          : '';
-      _showMessage('Đã xác nhận giao hàng thành công$note');
       Navigator.of(context).pop(true);
     } on CloudinaryUploadException catch (error) {
       _showError(error.message);
@@ -1345,7 +1281,7 @@ class _PickupNavigationScreenState extends State<PickupNavigationScreen> {
           ? ' • Đã trừ ví đối soát ${LastMilePaymentInfo.formatMoney(deducted)}'
           : '';
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
+        AppSnackBar(
           content: Text('Đã xác nhận lấy hàng$cashNote'),
           behavior: SnackBarBehavior.floating,
         ),
@@ -1425,7 +1361,6 @@ class _PickupNavigationScreenState extends State<PickupNavigationScreen> {
       );
       await _service.reportDeliveryFailed(orderId: id, evidenceUrl: url, latitude: position.latitude, longitude: position.longitude);
       if (!mounted) return;
-      _showMessage('Đã báo giao thất bại. Hãy mang kiện về kho để quét xác nhận.');
       Navigator.pop(context, true);
     } on CloudinaryUploadException catch (error) {
       _showError(error.message);

@@ -1,3 +1,4 @@
+import 'package:vinexpress/widgets/app_snack_bar.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -1457,7 +1458,7 @@ class _AdminFinanceViewState extends State<AdminFinanceView> {
             onTap: () {
               Clipboard.setData(ClipboardData(text: paymentContent));
               ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
+                AppSnackBar(
                   content: Text('Đã sao chép: $paymentContent'),
                   duration: const Duration(seconds: 2),
                 ),
@@ -1591,7 +1592,7 @@ class _AdminFinanceViewState extends State<AdminFinanceView> {
                 onPressed: () {
                   Clipboard.setData(ClipboardData(text: value));
                   ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text('Đã sao chép: $value')),
+                    AppSnackBar(content: Text('Đã sao chép: $value')),
                   );
                 },
                 icon: const Icon(Icons.copy_rounded, size: 16),

@@ -1,3 +1,4 @@
+import 'package:vinexpress/widgets/app_snack_bar.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -168,13 +169,13 @@ class _CustomerWalletScreenState extends State<CustomerWalletScreen> {
       final id = await _service.requestWithdrawal(amount: request.amount);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Yêu cầu rút #$id đang chờ duyệt.')),
+        AppSnackBar(content: Text('Yêu cầu rút #$id đang chờ duyệt.')),
       );
       await _load();
     } on WalletServiceException catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
+          AppSnackBar(
             content: Text(error.message),
             backgroundColor: AppColors.error,
           ),
@@ -223,7 +224,7 @@ class _CustomerWalletScreenState extends State<CustomerWalletScreen> {
 
   void _message(String text, {bool error = false}) {
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
+      AppSnackBar(
         content: Text(text),
         backgroundColor: error ? AppColors.error : null,
       ),
@@ -962,7 +963,7 @@ class _CustomerPayosQrDialogState extends State<_CustomerPayosQrDialog> {
     } on PayosServiceException catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
+          AppSnackBar(
             content: Text(error.message),
             backgroundColor: AppColors.error,
           ),
@@ -1104,7 +1105,7 @@ class _CustomerPayosQrDialogState extends State<_CustomerPayosQrDialog> {
                               );
                               if (!context.mounted || opened) return;
                               ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
+                                AppSnackBar(
                                   content: Text(
                                     'Không mở được trang thanh toán.',
                                   ),

@@ -1,3 +1,4 @@
+import 'package:vinexpress/widgets/app_snack_bar.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -219,7 +220,7 @@ class _DeliveryHomeScreenState extends State<DeliveryHomeScreen> {
     } on ShipperServiceException catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
+          AppSnackBar(
             content: Text(error.message),
             backgroundColor: AppColors.error,
             behavior: SnackBarBehavior.floating,

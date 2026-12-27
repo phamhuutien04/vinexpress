@@ -1,3 +1,4 @@
+import 'package:vinexpress/widgets/app_snack_bar.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -386,7 +387,7 @@ class _NearbyOrdersScreenState extends State<NearbyOrdersScreen> {
       await _service.acceptOrder(order['id'] as int);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
+        AppSnackBar(
           content: Text('Đã nhận đơn ${order['ma_van_don']}'),
           behavior: SnackBarBehavior.floating,
         ),
@@ -431,7 +432,7 @@ class _NearbyOrdersScreenState extends State<NearbyOrdersScreen> {
       if (!mounted) return;
       setState(() => _orders.removeWhere((item) => item['id'] == order['id']));
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
+        AppSnackBar(
           content: Text(
             'Đã bỏ qua đơn (+1 điểm vi phạm). Đủ 10 điểm tài khoản sẽ tự động tạm khóa.',
           ),
@@ -448,7 +449,7 @@ class _NearbyOrdersScreenState extends State<NearbyOrdersScreen> {
   void _showError(String message) {
     final colors = Theme.of(context).colorScheme;
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
+      AppSnackBar(
         content: Text(message),
         backgroundColor: colors.inverseSurface,
         behavior: SnackBarBehavior.floating,

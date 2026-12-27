@@ -1,3 +1,4 @@
+import 'package:vinexpress/widgets/app_snack_bar.dart';
 import 'package:flutter/material.dart';
 
 import '../core/constants/app_colors.dart';
@@ -414,7 +415,7 @@ class _AdminViolationsSheetState extends State<_AdminViolationsSheet> {
       await _load();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
+          AppSnackBar(
             content: Text(
               'Đã ghi nhận +$selectedPoints điểm vi phạm cho ${widget.employeeName}.',
             ),
@@ -425,7 +426,7 @@ class _AdminViolationsSheetState extends State<_AdminViolationsSheet> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
+          AppSnackBar(
             content: Text('$e'),
             backgroundColor: AppColors.error,
             behavior: SnackBarBehavior.floating,
@@ -447,7 +448,7 @@ class _AdminViolationsSheetState extends State<_AdminViolationsSheet> {
       await _load();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
+          AppSnackBar(
             content: Text('Đã gỡ điểm vi phạm.'),
             behavior: SnackBarBehavior.floating,
           ),
@@ -456,7 +457,7 @@ class _AdminViolationsSheetState extends State<_AdminViolationsSheet> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
+          AppSnackBar(
             content: Text('$e'),
             backgroundColor: AppColors.error,
             behavior: SnackBarBehavior.floating,
@@ -745,7 +746,7 @@ class _AdminViolationsViewState extends State<AdminViolationsView> {
       await _load();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
+          AppSnackBar(
             content: Text('Đã gỡ bản ghi vi phạm.'),
             behavior: SnackBarBehavior.floating,
           ),
@@ -754,7 +755,7 @@ class _AdminViolationsViewState extends State<AdminViolationsView> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
+          AppSnackBar(
             content: Text('$e'),
             backgroundColor: AppColors.error,
             behavior: SnackBarBehavior.floating,

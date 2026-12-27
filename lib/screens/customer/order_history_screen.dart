@@ -1,3 +1,4 @@
+import 'package:vinexpress/widgets/app_snack_bar.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/constants/app_colors.dart';
@@ -1179,12 +1180,12 @@ class _OrderHistoryCard extends StatelessWidget {
       if (!context.mounted) return;
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(const SnackBar(content: Text('Đã hủy đơn hàng')));
+      ).showSnackBar(AppSnackBar(content: Text('Đã hủy đơn hàng')));
       await onCancelled();
     } on OrderServiceException catch (error) {
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
+        AppSnackBar(
           content: Text(error.message),
           backgroundColor: AppColors.error,
         ),
@@ -1259,7 +1260,7 @@ class _OrderHistoryCard extends StatelessWidget {
                         setDialogState(() => saving = false);
                         if (context.mounted) {
                           ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
+                            AppSnackBar(
                               content: Text(error.message),
                               backgroundColor: AppColors.error,
                             ),

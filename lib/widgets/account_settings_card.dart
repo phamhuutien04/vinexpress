@@ -1,3 +1,4 @@
+import 'package:vinexpress/widgets/app_snack_bar.dart';
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
@@ -136,14 +137,14 @@ class _AccountGoogleLinkTileState extends State<AccountGoogleLinkTile> {
       await CustomerAuthService().linkGoogleIdentity(redirectTo: redirectTo);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
+        AppSnackBar(
           content: Text('Hãy chọn tài khoản Gmail để hoàn tất liên kết.'),
         ),
       );
     } on CustomerAuthException catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
+          AppSnackBar(
             content: Text(error.message),
             backgroundColor: AppColors.error,
           ),

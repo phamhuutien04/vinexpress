@@ -1,3 +1,4 @@
+import 'package:vinexpress/widgets/app_snack_bar.dart';
 import 'package:flutter/material.dart';
 import '../../widgets/account_avatar.dart';
 import 'package:flutter/services.dart';
@@ -397,7 +398,7 @@ class _TransportDriverHomeScreenState extends State<TransportDriverHomeScreen> {
     } on TransportDriverException catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
+        AppSnackBar(
           content: Text(error.message),
           backgroundColor: AppColors.error,
         ),
@@ -2952,7 +2953,7 @@ class _DriverAccount extends StatelessWidget {
     await Clipboard.setData(ClipboardData(text: value.trim()));
     if (!context.mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
+      AppSnackBar(
         content: Text('Đã sao chép $label'),
         duration: const Duration(seconds: 2),
       ),

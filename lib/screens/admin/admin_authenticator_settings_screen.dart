@@ -1,3 +1,4 @@
+import 'package:vinexpress/widgets/app_snack_bar.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:qr_flutter/qr_flutter.dart';
@@ -229,7 +230,7 @@ class _AdminAuthenticatorSettingsScreenState
       await _loadFactors();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Đã hủy thiết lập Authenticator.')),
+          AppSnackBar(content: Text('Đã hủy thiết lập Authenticator.')),
         );
       }
     } on AuthException catch (error) {
@@ -262,7 +263,7 @@ class _AdminAuthenticatorSettingsScreenState
       await _loadFactors();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Đã tắt Authenticator.')),
+          AppSnackBar(content: Text('Đã tắt Authenticator.')),
         );
       }
     } on AuthException catch (error) {
@@ -277,7 +278,7 @@ class _AdminAuthenticatorSettingsScreenState
   void _showError(String message) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message), backgroundColor: AppColors.error),
+      AppSnackBar(content: Text(message), backgroundColor: AppColors.error),
     );
   }
 
@@ -441,7 +442,7 @@ class _AdminAuthenticatorSettingsScreenState
       await _client.auth.updateUser(UserAttributes(password: newPassword));
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Đã đổi mật khẩu quản trị.')),
+        AppSnackBar(content: Text('Đã đổi mật khẩu quản trị.')),
       );
     } on AuthException catch (error) {
       _showError(error.message);
@@ -576,7 +577,7 @@ class _EnrollmentCardState extends State<_EnrollmentCard> {
     await Clipboard.setData(ClipboardData(text: secret));
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
+      AppSnackBar(
         content: Text('Đã sao chép mã khóa 2FA (có thể dán vào 2fa.live).'),
       ),
     );

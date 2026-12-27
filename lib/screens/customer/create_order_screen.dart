@@ -1,3 +1,4 @@
+import 'package:vinexpress/widgets/app_snack_bar.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -96,7 +97,7 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
         _voucherPercent = (result['phan_tram_giam'] as num?)?.toDouble();
       });
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
+        AppSnackBar(
           content: Text(
             'Đã áp dụng mã $_appliedVoucherCode (-${_money(_voucherDiscount)})',
           ),
@@ -360,7 +361,7 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
 
   void _showError(String message) {
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message), backgroundColor: AppColors.error),
+      AppSnackBar(content: Text(message), backgroundColor: AppColors.error),
     );
   }
 

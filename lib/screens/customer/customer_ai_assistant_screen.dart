@@ -1,3 +1,4 @@
+import 'package:vinexpress/widgets/app_snack_bar.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -722,7 +723,7 @@ class _CustomerAiAssistantScreenState extends State<CustomerAiAssistantScreen> {
                           onTap: () {
                             Clipboard.setData(ClipboardData(text: msg.content));
                             ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
+                              AppSnackBar(
                                 content: Text('Đã sao chép câu trả lời AI.'),
                                 duration: Duration(seconds: 1),
                               ),

@@ -1,3 +1,4 @@
+import 'package:vinexpress/widgets/app_snack_bar.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
@@ -149,7 +150,7 @@ class _AddressInputState extends State<AddressInput> {
       } else {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
+            AppSnackBar(
               content: Text(
                 'Đã lấy tọa độ GPS nhưng chưa đổi được tên đường. Hãy chọn Tỉnh/Thành, Phường/Xã.',
               ),
@@ -163,7 +164,7 @@ class _AddressInputState extends State<AddressInput> {
     } catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
+        AppSnackBar(
           content: Text(error.toString().replaceFirst('Exception: ', '')),
           backgroundColor: AppColors.error,
         ),

@@ -1,3 +1,4 @@
+import 'package:vinexpress/widgets/app_snack_bar.dart';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -108,7 +109,7 @@ class _TransportIncidentReportScreenState
   void _message(String value) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(value), backgroundColor: AppColors.error),
+      AppSnackBar(content: Text(value), backgroundColor: AppColors.error),
     );
   }
 

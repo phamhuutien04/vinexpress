@@ -1,3 +1,4 @@
+import 'package:vinexpress/widgets/app_snack_bar.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -45,7 +46,7 @@ class _AccountAvatarState extends State<AccountAvatar> {
       _revision.value++;
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Đã cập nhật ảnh đại diện')),
+          AppSnackBar(content: Text('Đã cập nhật ảnh đại diện')),
         );
       }
     } on FormatException catch (error) {
@@ -64,7 +65,7 @@ class _AccountAvatarState extends State<AccountAvatar> {
   }
 
   void _error(String message) {
-    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+    if (mounted) ScaffoldMessenger.of(context).showSnackBar(AppSnackBar(content: Text(message)));
   }
 
   @override

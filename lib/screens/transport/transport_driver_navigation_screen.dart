@@ -1,3 +1,4 @@
+import 'package:vinexpress/widgets/app_snack_bar.dart';
 import 'dart:async';
 import 'dart:convert';
 
@@ -492,7 +493,7 @@ class _TransportDriverNavigationScreenState
     if (!mounted) return;
     ScaffoldMessenger.of(
       context,
-    ).showSnackBar(SnackBar(content: Text(message)));
+    ).showSnackBar(AppSnackBar(content: Text(message)));
   }
 
   void _fitRoute() {

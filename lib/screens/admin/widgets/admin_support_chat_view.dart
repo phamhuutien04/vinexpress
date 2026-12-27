@@ -1,3 +1,4 @@
+import 'package:vinexpress/widgets/app_snack_bar.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -124,7 +125,7 @@ class _AdminSupportChatViewState extends State<AdminSupportChatView> {
       if (mounted && !silent) {
         setState(() => _loadingMessages = false);
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
+          AppSnackBar(
             content: Text(error.message),
             backgroundColor: AppColors.error,
           ),
@@ -150,7 +151,7 @@ class _AdminSupportChatViewState extends State<AdminSupportChatView> {
     } on SupportChatException catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
+          AppSnackBar(
             content: Text(error.message),
             backgroundColor: AppColors.error,
           ),

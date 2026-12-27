@@ -1,3 +1,4 @@
+import 'package:vinexpress/widgets/app_snack_bar.dart';
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
@@ -528,7 +529,7 @@ class _CustomerAccountScreenState extends State<CustomerAccountScreen> {
     if (updated == true && mounted) {
       setState(() {});
       messenger.showSnackBar(
-        const SnackBar(
+        AppSnackBar(
           content: Text('Đã cập nhật thông tin cá nhân thành công.'),
           behavior: SnackBarBehavior.floating,
         ),
@@ -538,7 +539,7 @@ class _CustomerAccountScreenState extends State<CustomerAccountScreen> {
 
   void _notAvailable(BuildContext context) {
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Tính năng này đang được hoàn thiện.')),
+      AppSnackBar(content: Text('Tính năng này đang được hoàn thiện.')),
     );
   }
 
@@ -552,14 +553,14 @@ class _CustomerAccountScreenState extends State<CustomerAccountScreen> {
       await CustomerAuthService().linkGoogleIdentity(redirectTo: redirectTo);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
+        AppSnackBar(
           content: Text('Hãy chọn Gmail để hoàn tất liên kết.'),
         ),
       );
     } on CustomerAuthException catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
+          AppSnackBar(
             content: Text(error.message),
             backgroundColor: AppColors.error,
           ),

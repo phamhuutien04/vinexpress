@@ -1,3 +1,4 @@
+import 'package:vinexpress/widgets/app_snack_bar.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -185,7 +186,7 @@ class _EmployeeWalletScreenState extends State<EmployeeWalletScreen> {
   void _message(String text, {bool error = false}) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
+      AppSnackBar(
         content: Text(text),
         backgroundColor: error ? AppColors.error : _walletJadePrimary,
         behavior: SnackBarBehavior.floating,
@@ -901,7 +902,7 @@ class _EmployeeQrTopUpDialogState extends State<_EmployeeQrTopUpDialog> {
     } on PayosServiceException catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
+          AppSnackBar(
             content: Text(error.message),
             backgroundColor: AppColors.error,
           ),
@@ -983,7 +984,7 @@ class _EmployeeQrTopUpDialogState extends State<_EmployeeQrTopUpDialog> {
                               );
                               if (!context.mounted || opened) return;
                               ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
+                                AppSnackBar(
                                   content: Text(
                                     'Không mở được trang thanh toán.',
                                   ),

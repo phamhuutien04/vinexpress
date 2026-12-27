@@ -1,3 +1,4 @@
+import 'package:vinexpress/widgets/app_snack_bar.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -170,7 +171,7 @@ class _ShipperWalletScreenState extends State<ShipperWalletScreen> {
     } on PayosServiceException catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
+        AppSnackBar(
           content: Text(error.message),
           backgroundColor: AppColors.error,
           behavior: SnackBarBehavior.floating,
@@ -196,7 +197,7 @@ class _ShipperWalletScreenState extends State<ShipperWalletScreen> {
       final id = await _service.requestWalletWithdrawal(amount: request.amount);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
+        AppSnackBar(
           content: Text('Yêu cầu rút #$id đang chờ admin duyệt.'),
           behavior: SnackBarBehavior.floating,
         ),
@@ -205,7 +206,7 @@ class _ShipperWalletScreenState extends State<ShipperWalletScreen> {
     } on ShipperServiceException catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
+          AppSnackBar(
             content: Text(error.message),
             backgroundColor: AppColors.error,
             behavior: SnackBarBehavior.floating,
@@ -778,7 +779,7 @@ class _PayosQrDialogState extends State<_PayosQrDialog> {
     } on PayosServiceException catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
+          AppSnackBar(
             content: Text(error.message),
             backgroundColor: AppColors.error,
             behavior: SnackBarBehavior.floating,
@@ -890,7 +891,7 @@ class _PayosQrDialogState extends State<_PayosQrDialog> {
                               );
                               if (!context.mounted || opened) return;
                               ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
+                                AppSnackBar(
                                   content: Text(
                                     'Không mở được trang thanh toán.',
                                   ),
