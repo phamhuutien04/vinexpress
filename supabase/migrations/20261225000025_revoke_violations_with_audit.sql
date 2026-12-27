@@ -1,16 +1,23 @@
 -- Revoke points without deleting the original violation or its evidence.
 BEGIN;
 ALTER TABLE public.vi_pham
-  ADD COLUMN da_go boolean NOT NULL DEFAULT false,
-  ADD COLUMN nguoi_go_id bigint REFERENCES public.nhan_vien(id) ON DELETE SET NULL,
-  ADD COLUMN nguoi_go_ten text,
-  ADD COLUMN ngay_go timestamptz,
-  ADD COLUMN ly_do_go text;
+  ADD COLUMN IF NOT EXISTS da_go boolean NOT NULL DEFAULT false,
+  ADD COLUMN IF NOT EXISTS nguoi_go_id bigint REFERENCES public.nhan_vien(id) ON DELETE SET NULL,
+  ADD COLUMN IF NOT EXISTS nguoi_go_ten text,
+  ADD COLUMN IF NOT EXISTS ngay_go timestamptz,
+  ADD COLUMN IF NOT EXISTS ly_do_go text;
+DO $constraint$
+BEGIN
+IF NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conrelid='public.vi_pham'::regclass
+  AND conname='vi_pham_revocation_audit_check') THEN
 ALTER TABLE public.vi_pham ADD CONSTRAINT vi_pham_revocation_audit_check CHECK (
   (NOT da_go AND nguoi_go_id IS NULL AND nguoi_go_ten IS NULL AND ngay_go IS NULL AND ly_do_go IS NULL)
   OR (da_go AND so_diem > 0 AND ngay_go IS NOT NULL AND nguoi_go_ten IS NOT NULL AND ly_do_go IS NOT NULL
       AND length(btrim(nguoi_go_ten)) > 0 AND length(btrim(ly_do_go)) BETWEEN 1 AND 1000)
 );
+END IF;
+END;
+$constraint$;
 REVOKE INSERT, UPDATE, DELETE ON public.vi_pham FROM anon, authenticated;
 
 CREATE OR REPLACE FUNCTION public.dong_bo_diem_vi_pham()
@@ -19,9 +26,14 @@ DECLARE v_nv_id bigint; v_tong integer;
 BEGIN
   v_nv_id := CASE WHEN TG_OP='DELETE' THEN OLD.nhan_vien_id ELSE NEW.nhan_vien_id END;
   -- Serialize changes for this employee before recomputing the stored total.
-  PERFORM 1 FROM public.nhan_vien WHERE id=v_nv_id FOR UPDATE;
-  SELECT greatest(0,coalesce(sum(so_diem),0))::integer INTO v_tong
-  FROM public.vi_pham WHERE nhan_vien_id=v_nv_id AND NOT da_go;
+  PERFORM 1 FROM public.nhan_vien WHERE id=v_nv_id FOR NO KEY UPDATE;
+  -- Do not downgrade the no-negative-credit rule if migration 26 is installed.
+  IF to_regprocedure('public.tinh_diem_vi_pham_hien_tai(bigint)') IS NOT NULL THEN
+    v_tong := public.tinh_diem_vi_pham_hien_tai(v_nv_id);
+  ELSE
+    SELECT greatest(0,coalesce(sum(so_diem),0))::integer INTO v_tong
+    FROM public.vi_pham WHERE nhan_vien_id=v_nv_id AND NOT da_go;
+  END IF;
   UPDATE public.nhan_vien SET diem_vi_pham=v_tong,
     trang_thai=CASE WHEN v_tong>=10 AND vai_tro='SHIPPER' AND trang_thai='HOAT_DONG'
       THEN 'TAM_KHOA' ELSE trang_thai END,
@@ -35,7 +47,7 @@ CREATE TRIGGER trg_dong_bo_diem_vi_pham AFTER INSERT OR UPDATE OR DELETE ON publ
 FOR EACH ROW EXECUTE FUNCTION public.dong_bo_diem_vi_pham();
 REVOKE ALL ON FUNCTION public.dong_bo_diem_vi_pham() FROM PUBLIC, anon, authenticated;
 
-CREATE FUNCTION public.admin_go_diem_vi_pham(p_vi_pham_id bigint,p_ly_do text)
+CREATE OR REPLACE FUNCTION public.admin_go_diem_vi_pham(p_vi_pham_id bigint,p_ly_do text)
 RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path=public AS $$
 DECLARE v_admin public.nhan_vien%ROWTYPE; v_item public.vi_pham%ROWTYPE; v_nv_id bigint;
 BEGIN
@@ -49,7 +61,7 @@ BEGIN
   SELECT nhan_vien_id INTO v_nv_id FROM public.vi_pham WHERE id=p_vi_pham_id;
   IF NOT FOUND THEN RAISE EXCEPTION 'Không tìm thấy bản ghi vi phạm'; END IF;
   -- Take locks in the same employee-first order as the points synchronization.
-  PERFORM 1 FROM public.nhan_vien WHERE id=v_nv_id FOR UPDATE;
+  PERFORM 1 FROM public.nhan_vien WHERE id=v_nv_id FOR NO KEY UPDATE;
   SELECT * INTO v_item FROM public.vi_pham WHERE id=p_vi_pham_id FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'Không tìm thấy bản ghi vi phạm'; END IF;
   IF v_item.da_go THEN RAISE EXCEPTION 'Điểm vi phạm này đã được gỡ trước đó'; END IF;
@@ -73,7 +85,7 @@ $$;
 REVOKE ALL ON FUNCTION public.admin_xoa_vi_pham(bigint) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.admin_xoa_vi_pham(bigint) TO authenticated;
 
-CREATE FUNCTION public.admin_danh_sach_vi_pham_v2(p_nhan_vien_id bigint DEFAULT NULL)
+CREATE OR REPLACE FUNCTION public.admin_danh_sach_vi_pham_v2(p_nhan_vien_id bigint DEFAULT NULL)
 RETURNS SETOF jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=public AS $$
 BEGIN
   IF NOT public.la_admin() THEN RAISE EXCEPTION 'Chỉ ADMIN mới có quyền xem điểm vi phạm'; END IF;
@@ -115,7 +127,9 @@ DECLARE v_sql text; v_old text := 'WHERE (p_nhan_vien_id IS NULL OR vp.nhan_vien
 BEGIN
   SELECT pg_get_functiondef('public.admin_danh_sach_vi_pham(bigint)'::regprocedure) INTO v_sql;
   IF position(v_old IN v_sql)=0 THEN RAISE EXCEPTION 'Không tìm thấy điều kiện danh sách vi phạm cũ; dừng cập nhật để kiểm tra'; END IF;
-  EXECUTE replace(v_sql,v_old,v_old || ' AND NOT vp.da_go');
+  IF position(v_old || ' AND NOT vp.da_go' IN v_sql)=0 THEN
+    EXECUTE replace(v_sql,v_old,v_old || ' AND NOT vp.da_go');
+  END IF;
 END;
 $patch$;
 NOTIFY pgrst,'reload schema';

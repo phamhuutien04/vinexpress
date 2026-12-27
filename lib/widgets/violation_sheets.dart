@@ -190,7 +190,7 @@ class _MyViolationsSheetState extends State<_MyViolationsSheet> {
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    'Từ chối đơn +1 điểm • Đánh giá 1★ +1 điểm • Đánh giá 5★ giảm -1 điểm • Khi 2 shipper gần nhau (≤ 5 km), ưu tiên người ít điểm vi phạm hơn • Đủ $_threshold điểm tự động tạm khóa.',
+                    'Từ chối đơn +1 điểm • Đánh giá 1★ +1 điểm • Đánh giá 5★ giảm 1 điểm khi đang có điểm vi phạm; đang 0 điểm thì giữ nguyên • Khi 2 shipper gần nhau (≤ 5 km), ưu tiên người ít điểm vi phạm hơn • Đủ $_threshold điểm tự động tạm khóa.',
                     style: TextStyle(
                       fontSize: 12,
                       color: colors.onSurfaceVariant,
