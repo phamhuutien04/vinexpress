@@ -15,19 +15,25 @@ class AgoraVoiceCallScreen extends StatefulWidget {
     required this.contactName,
     this.notifyContact = true,
     this.orderCode,
+    this.callId,
+    this.callService,
+    this.engineFactory,
   });
 
   final int orderId;
   final String contactName;
   final bool notifyContact;
   final String? orderCode;
+  final String? callId;
+  final AgoraCallService? callService;
+  final RtcEngine Function()? engineFactory;
 
   @override
   State<AgoraVoiceCallScreen> createState() => _AgoraVoiceCallScreenState();
 }
 
 class _AgoraVoiceCallScreenState extends State<AgoraVoiceCallScreen> {
-  final _service = AgoraCallService();
+  late final AgoraCallService _service;
   RtcEngine? _engine;
   String? _error;
   String _status = 'Đang kết nối…';
@@ -39,10 +45,19 @@ class _AgoraVoiceCallScreenState extends State<AgoraVoiceCallScreen> {
   Timer? _durationTimer;
   Duration _callDuration = Duration.zero;
   String? _callId;
+  StreamSubscription<String>? _inviteSubscription;
+  Timer? _invitePollTimer;
+  bool _checkingInvite = false;
+  bool _ending = false;
+  bool _inviteAccepted = false;
+  Future<void>? _engineCleanup;
 
   @override
   void initState() {
     super.initState();
+    _service = widget.callService ?? AgoraCallService();
+    _callId = widget.callId;
+    if (_callId != null) _watchInvite(_callId!);
     _start();
   }
 
@@ -64,15 +79,23 @@ class _AgoraVoiceCallScreenState extends State<AgoraVoiceCallScreen> {
         // Trên nền tảng không hỗ trợ permission_handler, để Agora SDK tự xin quyền micro.
       }
     }
+    if (!mounted || _ending) return;
     try {
       _stage = 'tạo token';
       final credentials = await _service.createCredentials(
         widget.orderId,
         notify: widget.notifyContact,
       );
-      _callId = credentials.callId;
+      _callId = widget.callId ?? credentials.callId;
+      if (!mounted || _ending) {
+        unawaited(_service.endInvite(_callId));
+        return;
+      }
+      if (_inviteSubscription == null && _callId != null) _watchInvite(_callId!);
+      await _refreshInviteStatus();
+      if (!mounted || _ending) return;
       _stage = 'tạo Agora RTC';
-      final engine = createAgoraRtcEngine();
+      final engine = (widget.engineFactory ?? createAgoraRtcEngine)();
       _engine = engine;
       _stage = 'khởi tạo Agora RTC';
       await engine.initialize(
@@ -81,22 +104,24 @@ class _AgoraVoiceCallScreenState extends State<AgoraVoiceCallScreen> {
           channelProfile: ChannelProfileType.channelProfileCommunication,
         ),
       );
+      if (!mounted || _ending) return;
       engine.registerEventHandler(
         RtcEngineEventHandler(
           onJoinChannelSuccess: (connection, elapsed) {
-            if (mounted) {
+            if (mounted && !_ending) {
               setState(
                 () => _status = 'Đang chờ ${widget.contactName} vào cuộc gọi',
               );
             }
-            if (widget.notifyContact) {
+            if (widget.notifyContact && !_ending && !_inviteAccepted) {
               _unansweredCallTimer?.cancel();
               _unansweredCallTimer = Timer(const Duration(seconds: 30), () {
-                if (!_connected && mounted) _endUnansweredCall();
+                if (!_connected && !_inviteAccepted && mounted && !_ending) _endUnansweredCall();
               });
             }
           },
           onUserJoined: (connection, remoteUid, elapsed) {
+            if (!mounted || _ending) return;
             _unansweredCallTimer?.cancel();
             _durationTimer ??= Timer.periodic(const Duration(seconds: 1), (_) {
               if (mounted) setState(() => _callDuration += const Duration(seconds: 1));
@@ -110,10 +135,10 @@ class _AgoraVoiceCallScreenState extends State<AgoraVoiceCallScreen> {
           },
           onUserOffline: (connection, remoteUid, reason) {
             _durationTimer?.cancel();
-            if (mounted) unawaited(_endAfterRemoteLeft());
+            if (mounted && !_ending) unawaited(_endAfterRemoteLeft());
           },
           onError: (err, msg) {
-            if (mounted) setState(() => _error = 'Không thể gọi: $msg');
+            if (mounted && !_ending) setState(() => _error = 'Không thể gọi: $msg');
           },
         ),
       );
@@ -130,9 +155,9 @@ class _AgoraVoiceCallScreenState extends State<AgoraVoiceCallScreen> {
         ),
       );
     } on AgoraCallException catch (error) {
-      if (mounted) setState(() => _error = error.message);
+      if (mounted && !_ending) setState(() => _error = error.message);
     } catch (error) {
-      if (mounted) {
+      if (mounted && !_ending) {
         setState(() => _error = 'Không thể kết nối ở bước $_stage: $error');
       }
     }
@@ -151,31 +176,78 @@ class _AgoraVoiceCallScreenState extends State<AgoraVoiceCallScreen> {
   }
 
   Future<void> _endCall() async {
-    _unansweredCallTimer?.cancel();
-    _durationTimer?.cancel();
-    await _service.endInvite(_callId);
-    await _engine?.leaveChannel();
-    if (mounted) Navigator.of(context).pop();
+    _finishCall();
   }
 
   Future<void> _endUnansweredCall() async {
-    await _service.endInvite(_callId);
-    await _engine?.leaveChannel();
-    if (!mounted) return;
-    AppNotice.show(context,
-      AppSnackBar(content: Text('Không có phản hồi sau 30 giây. Đã kết thúc cuộc gọi.')),
-    );
-    Navigator.of(context).pop();
+    _finishCall(message: 'Không có phản hồi sau 30 giây. Đã kết thúc cuộc gọi.');
   }
 
   Future<void> _endAfterRemoteLeft() async {
-    await _service.endInvite(_callId);
-    await _engine?.leaveChannel();
-    if (!mounted) return;
-    AppNotice.show(context,
-      AppSnackBar(content: Text('${widget.contactName} đã kết thúc cuộc gọi.')),
+    _finishCall(message: '${widget.contactName} đã kết thúc cuộc gọi.');
+  }
+
+  void _watchInvite(String id) {
+    _inviteSubscription = _service.watchInvite(id).listen(
+      _onInviteStatus, onError: (Object _) {},
     );
-    Navigator.of(context).pop();
+    // Recheck when a realtime event is missed or the connection reconnects.
+    _invitePollTimer = Timer.periodic(const Duration(seconds: 2), (_) {
+      unawaited(_refreshInviteStatus());
+    });
+  }
+
+  Future<void> _refreshInviteStatus() async {
+    final id = _callId;
+    if (id == null || _ending || _checkingInvite) return;
+    _checkingInvite = true;
+    try {
+      final status = await _service.getInviteStatus(id).timeout(const Duration(seconds: 3));
+      if (status != null) _onInviteStatus(status);
+    } catch (_) {
+      // RTC can continue during a transient database connection failure.
+    } finally {
+      _checkingInvite = false;
+    }
+  }
+
+  void _onInviteStatus(String status) {
+    if (!mounted || _ending) return;
+    if (status == 'DA_NHAN') {
+      _inviteAccepted = true;
+      _unansweredCallTimer?.cancel();
+    } else if (status == 'KET_THUC' || status == 'TU_CHOI') {
+      _finishCall(notifyServer: false);
+    }
+  }
+
+  void _finishCall({bool notifyServer = true, String? message}) {
+    if (_ending) return;
+    _ending = true;
+    _unansweredCallTimer?.cancel();
+    _durationTimer?.cancel();
+    _invitePollTimer?.cancel();
+    unawaited(_inviteSubscription?.cancel());
+    if (notifyServer) unawaited(_service.endInvite(_callId));
+    unawaited(_releaseEngine());
+    if (!mounted) return;
+    if (message != null) AppNotice.show(context, AppSnackBar(content: Text(message)));
+    final route = ModalRoute.of(context);
+    final navigator = Navigator.of(context);
+    if (route?.isCurrent ?? false) {
+      navigator.pop();
+    } else if (route != null) {
+      navigator.removeRoute(route);
+    }
+  }
+
+  Future<void> _releaseEngine() => _engineCleanup ??= _disposeEngine();
+
+  Future<void> _disposeEngine() async {
+    final engine = _engine;
+    if (engine == null) return;
+    try { await engine.leaveChannel().timeout(const Duration(seconds: 2)); } catch (_) {}
+    try { await engine.release().timeout(const Duration(seconds: 2)); } catch (_) {}
   }
 
   String get _durationText {
@@ -186,13 +258,14 @@ class _AgoraVoiceCallScreenState extends State<AgoraVoiceCallScreen> {
 
   @override
   void dispose() {
+    final notifyServer = !_ending;
+    _ending = true;
     _unansweredCallTimer?.cancel();
     _durationTimer?.cancel();
-    final engine = _engine;
-    if (engine != null) {
-      engine.leaveChannel();
-      engine.release();
-    }
+    _invitePollTimer?.cancel();
+    unawaited(_inviteSubscription?.cancel());
+    if (notifyServer) unawaited(_service.endInvite(_callId));
+    unawaited(_releaseEngine());
     super.dispose();
   }
 

@@ -7,6 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/config/supabase_config.dart';
 import '../../services/system_notification_service.dart';
+import '../../services/agora_call_service.dart';
 import 'agora_voice_call_screen.dart';
 
 class IncomingCallListener extends StatefulWidget {
@@ -22,6 +23,8 @@ class _IncomingCallListenerState extends State<IncomingCallListener> {
   RealtimeChannel? _channel;
   String? _showingCallId;
   Timer? _expiryTimer;
+  DialogRoute<bool>? _incomingRoute;
+  bool _incomingEnded = false;
 
   @override
   void initState() {
@@ -63,6 +66,7 @@ class _IncomingCallListenerState extends State<IncomingCallListener> {
     final orderId = (call['don_hang_id'] as num?)?.toInt();
     if (orderId == null) return;
     _showingCallId = id;
+    _incomingEnded = false;
     final callerName = '${call['ten_nguoi_goi'] ?? 'VinExpress'}';
     unawaited(
       SystemNotificationService.instance.showOnce(
@@ -75,16 +79,20 @@ class _IncomingCallListenerState extends State<IncomingCallListener> {
     if (!kIsWeb) {
       await FlutterRingtonePlayer().playRingtone(looping: true, volume: 1);
     }
-    if (!mounted) return;
+    if (!mounted || _incomingEnded) {
+      if (!kIsWeb) unawaited(FlutterRingtonePlayer().stop());
+      _showingCallId = null;
+      return;
+    }
     if (expires != null) {
       _expiryTimer?.cancel();
       _expiryTimer = Timer(expires.difference(DateTime.now()), () {
         if (_showingCallId == id && mounted) {
-          Navigator.of(context, rootNavigator: true).maybePop(false);
+          _closeIncomingDialog();
         }
       });
     }
-    final answer = await showDialog<bool>(
+    final route = DialogRoute<bool>(
       context: context,
       barrierDismissible: false,
       builder: (dialogContext) => SafeArea(
@@ -143,18 +151,27 @@ class _IncomingCallListenerState extends State<IncomingCallListener> {
           ),
         ),
       ),
-    ).whenComplete(() {
+    );
+    _incomingRoute = route;
+    final answer = await Navigator.of(context, rootNavigator: true).push(route).whenComplete(() {
+      _incomingRoute = null;
       _expiryTimer?.cancel();
       if (!kIsWeb) FlutterRingtonePlayer().stop();
     });
     _showingCallId = null;
-    if (answer == true && mounted) {
+    if (answer != true) {
+      // Rejecting before joining Agora does not emit onUserOffline.
+      // Signal the same invitation so the caller can stop immediately.
+      unawaited(AgoraCallService().endInvite(id));
+    }
+    if (answer == true && mounted && !_incomingEnded) {
       await Navigator.of(context).push(
         MaterialPageRoute(
           builder: (_) => AgoraVoiceCallScreen(
             orderId: orderId,
             contactName: '${call['ten_nguoi_goi'] ?? 'VinExpress'}',
             notifyContact: false,
+            callId: id,
           ),
         ),
       );
@@ -164,9 +181,21 @@ class _IncomingCallListenerState extends State<IncomingCallListener> {
   void _closeIfCallEnded(Map<String, dynamic> call) {
     final id = '${call['id'] ?? ''}';
     if (!mounted || id.isEmpty || id != _showingCallId) return;
-    if ('${call['trang_thai']}' == 'DANG_GOI') return;
+    if (!const {'KET_THUC', 'TU_CHOI'}.contains('${call['trang_thai']}')) return;
+    _incomingEnded = true;
     _expiryTimer?.cancel();
-    Navigator.of(context, rootNavigator: true).maybePop(false);
+    _closeIncomingDialog();
+  }
+
+  void _closeIncomingDialog() {
+    final route = _incomingRoute;
+    final navigator = route?.navigator;
+    if (route == null || navigator == null || !route.isActive) return;
+    if (route.isCurrent) {
+      navigator.pop(false);
+    } else {
+      navigator.removeRoute(route);
+    }
   }
 
   @override

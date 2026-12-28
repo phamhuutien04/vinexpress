@@ -89,4 +89,17 @@ class AgoraCallService {
       // Cuộc gọi đã được đóng cục bộ; trạng thái server chỉ phục vụ đồng bộ UI.
     }
   }
+
+  Stream<String> watchInvite(String callId) => _client
+      .from('cuoc_goi')
+      .stream(primaryKey: ['id'])
+      .eq('id', callId)
+      .where((rows) => rows.isNotEmpty)
+      .map((rows) => '${rows.first['trang_thai']}');
+
+  Future<String?> getInviteStatus(String callId) async {
+    final row = await _client.from('cuoc_goi').select('trang_thai')
+        .eq('id', callId).maybeSingle();
+    return row?['trang_thai'] as String?;
+  }
 }
