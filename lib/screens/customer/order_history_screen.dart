@@ -1026,7 +1026,7 @@ class _OrderHistoryCard extends StatelessWidget {
                 child: OutlinedButton.icon(
                   onPressed: () => Navigator.of(context).push(
                     MaterialPageRoute<void>(
-                      builder: (_) => const CreateOrderScreen(),
+                      builder: (_) => CreateOrderScreen(initialOrder: order),
                     ),
                   ),
                   style: OutlinedButton.styleFrom(

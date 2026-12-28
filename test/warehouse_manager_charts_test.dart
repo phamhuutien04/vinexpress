@@ -24,7 +24,47 @@ void main() {
     final c = warehouseOrderStatusCounts(orders);
     expect(c.delivered, 1);
     expect(c.processing, 1);
-    expect(c.failed, 1);
+    expect(c.failed, 0); // Cancelled orders are excluded from operating totals.
+  });
+
+  test('warehouse KPIs override stale 15/0 with the same 12/2 as the donut', () {
+    final data = <Map<String, dynamic>>[
+      for (var i = 0; i < 5; i++) {'id': i, 'trang_thai': 'DA_GIAO_HANG'},
+      for (var i = 5; i < 7; i++) {'id': i, 'trang_thai': 'DANG_GIAO_HANG'},
+      for (var i = 7; i < 19; i++) {'id': i, 'trang_thai': i.isEven ? 'DEN_KHO_DICH' : 'CHO_LAY_HANG'},
+      for (var i = 19; i < 22; i++) {'id': i, 'trang_thai': 'GIAO_HANG_THAT_BAI'},
+    ];
+    final overview = warehouseOverviewFromOrders({
+      'don_cho_xu_ly': 15, 'dang_van_chuyen': 0, 'da_giao': 99,
+      'don_tai_kho': 9, 'ten_kho': 'Kho đang chọn',
+    }, data);
+    final counts = warehouseOrderStatusCounts(data);
+    expect(overview['don_cho_xu_ly'], 12);
+    expect(overview['don_cho_xu_ly'], counts.waiting + counts.processing);
+    expect(overview['dang_van_chuyen'], 2);
+    expect(overview['dang_van_chuyen'], counts.delivering);
+    expect(overview['da_giao'], counts.delivered);
+    expect(counts.waiting + counts.processing + counts.delivering + counts.delivered + counts.failed, 22);
+    expect(overview['don_tai_kho'], 9); // Separate physical-inventory metric.
+    expect(overview['ten_kho'], 'Kho đang chọn');
+  });
+
+  test('warehouse partition excludes cancellation, preserves unknown and return states, deduplicates orders', () {
+    final data = <Map<String, dynamic>>[
+      {'id': 1, 'trang_thai': 'DEN_KHO_TRUNG_CHUYEN'},
+      {'id': 1, 'trang_thai': 'DEN_KHO_TRUNG_CHUYEN'},
+      {'id': 2, 'trang_thai': 'FUTURE_STATE'},
+      {'id': 3, 'trang_thai': 'CHO_HOAN'},
+      {'id': 4, 'trang_thai': 'DA_HUY'},
+    ];
+    final counts = warehouseOrderStatusCounts(data);
+    expect(counts.processing, 2);
+    expect(counts.failed, 1);
+    expect(counts.waiting + counts.processing + counts.delivering + counts.delivered + counts.failed, 3);
+    final empty = warehouseOverviewFromOrders({'don_cho_xu_ly': 100}, []);
+    expect(empty['don_cho_xu_ly'], 0);
+    expect(empty['dang_van_chuyen'], 0);
+    expect(empty['da_giao'], 0);
   });
 
   for (final width in [390.0, 1280.0]) {

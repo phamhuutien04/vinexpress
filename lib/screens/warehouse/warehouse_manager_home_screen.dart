@@ -176,33 +176,8 @@ class _WarehouseManagerHomeScreenState
     }
   }
 
-  Map<String, dynamic> _overviewForDisplay() {
-    final data = Map<String, dynamic>.from(_overview);
-    final warehouseId = _warehouseId;
-    if (warehouseId == null) return data;
-
-    var arrivedPackages = 0;
-    var incomingPackages = 0;
-    for (final trip in _trips) {
-      if ((trip['kho_den_id'] as num?)?.toInt() != warehouseId) continue;
-      final packageCount = (trip['so_kien'] as num?)?.toInt() ?? 0;
-      if (trip['trang_thai'] == 'DA_DEN') {
-        arrivedPackages += packageCount;
-      } else if (trip['trang_thai'] == 'DANG_DI') {
-        incomingPackages += packageCount;
-      }
-    }
-
-    final serverPending = (data['don_cho_xu_ly'] as num?)?.toInt() ?? 0;
-    final serverIncoming = (data['dang_van_chuyen'] as num?)?.toInt() ?? 0;
-    if (arrivedPackages > serverPending) {
-      data['don_cho_xu_ly'] = arrivedPackages;
-    }
-    if (incomingPackages > serverIncoming) {
-      data['dang_van_chuyen'] = incomingPackages;
-    }
-    return data;
-  }
+  Map<String, dynamic> _overviewForDisplay() =>
+      warehouseOverviewFromOrders(_overview, _orders);
 
   Future<void> _confirmAndLogout() async {
     final confirmed = await showDialog<bool>(
@@ -1610,7 +1585,7 @@ class _Overview extends StatelessWidget {
                             data['dang_van_chuyen'],
                             Icons.local_shipping_rounded,
                             AppColors.info,
-                            onTap: () => onOpenTab(3),
+                            onTap: () => onOpenTab(1),
                           ),
                           _Metric(
                             'Đã giao',

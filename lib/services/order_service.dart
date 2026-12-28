@@ -459,16 +459,18 @@ class OrderService {
   }
 
   Future<double> _shippingFee(double distanceKm, {double weight = 0}) async {
+    final config = await _getShippingFeeConfigCached();
+    // Xe máy và xe tải dùng chung đơn giá/kg và cách tính kg nguyên.
+    final pricePerKg =
+        (config['phi_moi_kg'] as num?)?.toDouble() ?? truckDefaultPricePerKg;
+    final chargedKilograms = weight < 1 ? 0 : weight.floor();
+    final weightFee = chargedKilograms * pricePerKg;
     if (distanceKm > directDeliveryLimitKm) {
-      final config = await _getShippingFeeConfigCached();
       final baseFee =
           (config['phi_xe_tai'] as num?)?.toDouble() ?? truckDefaultFee;
-      final pricePerKg =
-          (config['phi_moi_kg'] as num?)?.toDouble() ?? truckDefaultPricePerKg;
-      final chargedKilograms = weight < 1 ? 0 : weight.floor();
-      return baseFee + chargedKilograms * pricePerKg;
+      return baseFee + weightFee;
     }
-    return _directShippingFee(distanceKm);
+    return await _directShippingFee(distanceKm) + weightFee;
   }
 
   Future<_DeliveryRoute> _calculateRoute(

@@ -13,7 +13,10 @@ import 'widgets/customer_design.dart';
 import 'invoice_preview_screen.dart';
 
 class CreateOrderScreen extends StatefulWidget {
-  const CreateOrderScreen({super.key});
+  const CreateOrderScreen({super.key, this.initialOrder, this.orderService});
+
+  final Map<String, dynamic>? initialOrder;
+  final OrderService? orderService;
 
   @override
   State<CreateOrderScreen> createState() => _CreateOrderScreenState();
@@ -30,7 +33,6 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
   final _receiverPhone = TextEditingController();
   final _receiverAddress = TextEditingController();
   final _weight = TextEditingController(text: '1');
-  final _itemValue = TextEditingController(text: '0');
   final _codAmount = TextEditingController();
   final _note = TextEditingController();
 
@@ -44,7 +46,7 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
   double? _quotedDistanceKm;
   double? _senderLatitude;
   double? _senderLongitude;
-  final _orderService = OrderService();
+  late final OrderService _orderService;
 
   int _shippingFee = 0;
   Timer? _feeDebounce;
@@ -62,6 +64,7 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
   @override
   void initState() {
     super.initState();
+    _orderService = widget.orderService ?? OrderService();
     final customer = CustomerAuthService.currentCustomer;
     _senderName.text = customer?['ho_ten'] as String? ?? '';
     _senderPhone.text = customer?['so_dien_thoai'] as String? ?? '';
@@ -71,6 +74,41 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
         RegExp(r'^a{1,4}$', caseSensitive: false).hasMatch(savedAddress)
         ? ''
         : savedAddress;
+    final previous = widget.initialOrder;
+    if (previous != null) {
+      String text(String key, [String fallback = '']) =>
+          previous[key]?.toString() ?? fallback;
+      double? number(String key) => double.tryParse(text(key));
+      _senderName.text = text('nguoi_gui_ten', _senderName.text);
+      _senderPhone.text = text('nguoi_gui_sdt', _senderPhone.text);
+      _senderAddress.text = text('nguoi_gui_dia_chi', _senderAddress.text);
+      _receiverName.text = text('nguoi_nhan_ten');
+      _receiverPhone.text = text('nguoi_nhan_sdt');
+      _receiverAddress.text = text('nguoi_nhan_dia_chi');
+      final weight = number('can_nang');
+      _weight.text = weight != null && weight.isFinite && weight > 0
+          ? weight.toString()
+          : '1';
+      final cod = number('cod') ?? 0;
+      _cod = cod.isFinite && cod > 0;
+      _codAmount.text = _cod ? VndCurrencyInputFormatter.formatInt(cod.round()) : '';
+      final payment = text('phuong_thuc_thanh_toan');
+      _paymentMethod = payment == 'VI' ? 'VI' : 'TIEN_MAT';
+      final note = text('ghi_chu');
+      // Lý do hủy của hệ thống không phải ghi chú gửi cho tài xế đơn mới.
+      _note.text = note.trimLeft().startsWith('Hệ thống hủy:') ? '' : note;
+      final latitude = number('nguoi_gui_vi_do');
+      final longitude = number('nguoi_gui_kinh_do');
+      if (latitude != null && latitude.isFinite && latitude.abs() <= 90 &&
+          longitude != null && longitude.isFinite && longitude.abs() <= 180) {
+        _senderLatitude = latitude;
+        _senderLongitude = longitude;
+      }
+      // Chỉ sao chép thông tin, không dùng lại phí/voucher/trạng thái đơn cũ.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _scheduleAutomaticFeeCalculation(immediately: true);
+      });
+    }
   }
 
   Future<void> _applyVoucherCode(String rawCode) async {
@@ -130,7 +168,6 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
       _receiverPhone,
       _receiverAddress,
       _weight,
-      _itemValue,
       _codAmount,
       _note,
       _voucherController,
@@ -159,7 +196,7 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
         receiverPhone: _receiverPhone.text,
         receiverAddress: _receiverAddress.text,
         weight: double.parse(_weight.text),
-        itemValue: double.tryParse(_itemValue.text) ?? 0,
+        itemValue: 0,
         shippingFee: _shippingFee.toDouble(),
         cod: _cod
             ? VndCurrencyInputFormatter.parseAmount(_codAmount.text).toDouble()
@@ -729,54 +766,29 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Row(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Expanded(
-                                    child: _Input(
-                                      controller: _weight,
-                                      label: 'Khối lượng (kg)',
-                                      icon: Icons.scale_outlined,
-                                      keyboardType:
-                                          const TextInputType.numberWithOptions(
-                                            decimal: true,
-                                          ),
-                                      inputFormatters: [
-                                        FilteringTextInputFormatter.allow(
-                                          RegExp(r'[\d.]'),
-                                        ),
-                                      ],
-                                      onChanged: (_) =>
-                                          _scheduleAutomaticFeeCalculation(),
-                                      validator: (value) {
-                                        final weight = double.tryParse(
-                                          value ?? '',
-                                        );
-                                        return weight == null || weight <= 0
-                                            ? 'Phải > 0'
-                                            : null;
-                                      },
+                              _Input(
+                                controller: _weight,
+                                label: 'Khối lượng (kg)',
+                                icon: Icons.scale_outlined,
+                                keyboardType:
+                                    const TextInputType.numberWithOptions(
+                                      decimal: true,
                                     ),
-                                  ),
-                                  const SizedBox(width: 10),
-                                  Expanded(
-                                    child: _Input(
-                                      controller: _itemValue,
-                                      label: 'Giá trị hàng (đ)',
-                                      icon: Icons.sell_outlined,
-                                      keyboardType:
-                                          const TextInputType.numberWithOptions(
-                                            decimal: true,
-                                          ),
-                                      inputFormatters: [
-                                        FilteringTextInputFormatter.allow(
-                                          RegExp(r'[\d.]'),
-                                        ),
-                                      ],
-                                      validator: _nonNegative,
-                                    ),
+                                inputFormatters: [
+                                  FilteringTextInputFormatter.allow(
+                                    RegExp(r'[\d.]'),
                                   ),
                                 ],
+                                onChanged: (_) =>
+                                    _scheduleAutomaticFeeCalculation(),
+                                validator: (value) {
+                                  final weight = double.tryParse(
+                                    value ?? '',
+                                  );
+                                  return weight == null || weight <= 0
+                                      ? 'Phải > 0'
+                                      : null;
+                                },
                               ),
                               const SizedBox(height: 12),
                               _Input(
@@ -1190,10 +1202,6 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
     );
   }
 
-  String? _nonNegative(String? value) {
-    final number = double.tryParse(value ?? '');
-    return number == null || number < 0 ? 'Giá trị không hợp lệ' : null;
-  }
 }
 
 class _ProgressStep extends StatelessWidget {
@@ -1467,13 +1475,11 @@ class _SummaryCard extends StatelessWidget {
               'Khoảng cách',
               '${distanceKm!.toStringAsFixed(2).replaceFirst('.', ',')} km',
             ),
-            if (truckDelivery) ...[
-              const SizedBox(height: 8),
-              _priceRow(
-                'Cân nặng tính phí',
-                weight < 1 ? 'Miễn phí' : '${weight.floor()} kg',
-              ),
-            ],
+            const SizedBox(height: 8),
+            _priceRow(
+              'Cân nặng tính phí',
+              weight < 1 ? 'Không tính thêm' : '${weight.floor()} kg',
+            ),
           ],
           if (codFee > 0) ...[
             const SizedBox(height: 8),
@@ -1537,7 +1543,7 @@ class _SummaryCard extends StatelessWidget {
           if (!truckDelivery) ...[
             const SizedBox(height: 10),
             Text(
-              'Đơn xe máy ≤ 30 km được tính theo số km và biểu phí hiện tại do quản trị viên cấu hình.',
+              'Phí giao gần gồm phí theo km và phí khối lượng.',
               textAlign: TextAlign.center,
               style: TextStyle(fontSize: 11, color: AppColors.textSecondary),
             ),

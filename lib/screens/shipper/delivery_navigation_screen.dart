@@ -1964,23 +1964,6 @@ class _DeliveryNavigationScreenState extends State<DeliveryNavigationScreen> {
                             ],
                           ),
                         ),
-                        if (_toReceiver) ...[
-                          IconButton.filledTonal(
-                            tooltip: 'Gọi người đặt qua ứng dụng',
-                            onPressed: () => _startInAppCall(
-                              '${widget.order['nguoi_gui_ten'] ?? 'Người đặt đơn'}',
-                            ),
-                            style: IconButton.styleFrom(
-                              backgroundColor: tintBg,
-                              foregroundColor: accentText,
-                            ),
-                            icon: const Icon(
-                              Icons.phone_in_talk_outlined,
-                              size: 19,
-                            ),
-                          ),
-                          const SizedBox(width: 6),
-                        ],
                         IconButton.filled(
                           tooltip: _toReceiver
                               ? 'Gọi số điện thoại người nhận'

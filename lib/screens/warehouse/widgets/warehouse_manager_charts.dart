@@ -10,8 +10,15 @@ import '../../admin/widgets/admin_vip_charts.dart';
 ({int waiting, int processing, int delivering, int delivered, int failed})
 warehouseOrderStatusCounts(List<Map<String, dynamic>> orders) {
   var waiting = 0, processing = 0, delivering = 0, delivered = 0, failed = 0;
+  final seen = <String>{};
   for (final o in orders) {
-    switch ('${o['trang_thai'] ?? ''}') {
+    final id = o['id'];
+    final code = '${o['ma_van_don'] ?? ''}'.trim();
+    final key = id != null ? 'id:$id' : code.isNotEmpty ? 'code:$code' : null;
+    if (key != null && !seen.add(key)) continue;
+    switch ('${o['trang_thai'] ?? ''}'.trim().toUpperCase()) {
+      case 'DA_HUY':
+        continue;
       case 'CHO_XAC_NHAN' || 'CHO_LAY_HANG':
         waiting++;
       case 'DA_LAY_HANG' ||
@@ -23,8 +30,12 @@ warehouseOrderStatusCounts(List<Map<String, dynamic>> orders) {
         delivering++;
       case 'DA_GIAO_HANG' || 'DA_GIAO' || 'HOAN_THANH':
         delivered++;
-      case 'GIAO_HANG_THAT_BAI' || 'HOAN_HANG' || 'DA_HUY':
+      case 'GIAO_HANG_THAT_BAI' || 'HOAN_HANG' || 'CHO_HOAN' || 'DANG_HOAN' || 'DA_HOAN' ||
+          'CHO_HOAN_HANG' || 'DANG_HOAN_HANG' || 'DA_HOAN_HANG' || 'DANG_GIAO_HOAN':
         failed++;
+      default:
+        // Future/unknown states still need handling; never drop their orders.
+        processing++;
     }
   }
   return (
@@ -34,6 +45,22 @@ warehouseOrderStatusCounts(List<Map<String, dynamic>> orders) {
     delivered: delivered,
     failed: failed,
   );
+}
+
+/// The KPI and donut use exactly the same order partition. Do not inflate
+/// pending counts using whole-trip package totals (which can include unloaded
+/// or historical cargo). On-hand inventory is a separate, overlapping metric.
+Map<String, dynamic> warehouseOverviewFromOrders(
+  Map<String, dynamic> overview,
+  List<Map<String, dynamic>> orders,
+) {
+  final counts = warehouseOrderStatusCounts(orders);
+  return {
+    ...overview,
+    'don_cho_xu_ly': counts.waiting + counts.processing,
+    'dang_van_chuyen': counts.delivering,
+    'da_giao': counts.delivered,
+  };
 }
 
 /// Khu vực "Phân tích kho": biểu đồ xu hướng, donut trạng thái,

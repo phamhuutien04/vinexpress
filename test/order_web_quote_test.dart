@@ -11,6 +11,7 @@ http.Response jsonResponse(Object body, http.Request request, [int status = 200]
 );
 
 void main() {
+  setUp(OrderService.clearCache);
   for (final distance in [30000.0, 30010.0]) {
     test('web quote at $distance meters uses Nominatim and 30 km policy', () async {
       final requests = <http.Request>[];
@@ -41,7 +42,7 @@ void main() {
       );
       expect(lookups, 2);
       expect(quote.vehicle, distance == 30000 ? 'XE_MAY' : 'XE_TAI');
-      expect(quote.shippingFee, distance == 30000 ? 150000 : 33000);
+      expect(quote.shippingFee, distance == 30000 ? 153000 : 33000);
       expect(requests.any((r) => r.url.path.contains('/functions/')), isFalse);
       expect(requests.any((r) => r.url.host == 'photon.komoot.io'), isFalse);
       final count = requests.length;
