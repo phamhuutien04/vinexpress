@@ -21,6 +21,39 @@ void main() {
     expect(AppSnackBar(content: const Text('Sao chép'), duration: const Duration(seconds: 2)).duration, const Duration(seconds: 2));
   });
 
+  for (final width in [320.0, 1200.0]) {
+    for (final message in [
+      'Email hoặc mật khẩu không đúng.',
+      'Không thể kết nối đến máy chủ. Vui lòng kiểm tra mạng rồi thử đăng nhập lại.',
+    ]) {
+      testWidgets('notice icon, message and close are centered at $width: $message', (tester) async {
+        tester.view.physicalSize = Size(width, 800);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        await tester.pumpWidget(MaterialApp(home: Scaffold(body: Builder(
+          builder: (context) => TextButton(
+            onPressed: () => AppNotice.show(context,
+              AppSnackBar(content: Text(message), error: true)),
+            child: const Text('Hiện'),
+          ),
+        ))));
+        await tester.tap(find.text('Hiện'));
+        await tester.pumpAndSettle();
+        final icon = find.byIcon(Icons.error_outline_rounded);
+        final close = find.byTooltip('Đóng thông báo');
+        final box = find.ancestor(of: icon, matching: find.byType(Container)).first;
+        expect(tester.getSize(box), const Size(40, 40));
+        expect(tester.getCenter(icon).dy, closeTo(tester.getCenter(close).dy, 0.5));
+        expect(tester.getCenter(find.text(message)).dy,
+          closeTo(tester.getCenter(icon).dy, 0.5));
+        expect(tester.takeException(), isNull);
+        await tester.tap(close);
+        await tester.pumpAndSettle();
+      });
+    }
+  }
+
   for (final size in [const Size(320, 800), const Size(1200, 800)]) {
     testWidgets('shared card keeps text, close and action at $size', (tester) async {
       tester.view.physicalSize = size;

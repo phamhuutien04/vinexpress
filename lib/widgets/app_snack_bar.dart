@@ -131,8 +131,8 @@ class _NoticeCard extends StatelessWidget {
               blurRadius: 14, offset: const Offset(0, 4))]),
           child: Padding(
             padding: const EdgeInsets.fromLTRB(14, 12, 6, 12),
-            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Container(padding: const EdgeInsets.all(7),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+              Container(width: 40, height: 40, alignment: Alignment.center,
                 decoration: BoxDecoration(color: accent.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(10)),
                 child: Icon(isError ? Icons.error_outline_rounded : Icons.info_outline_rounded, color: accent, size: 20)),
               const SizedBox(width: 10),
