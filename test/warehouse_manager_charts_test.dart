@@ -44,8 +44,9 @@ void main() {
     expect(overview['dang_van_chuyen'], 2);
     expect(overview['dang_van_chuyen'], counts.delivering);
     expect(overview['da_giao'], counts.delivered);
+    expect(overview['hoan_giao_that_bai'], counts.failed);
     expect(counts.waiting + counts.processing + counts.delivering + counts.delivered + counts.failed, 22);
-    expect(overview['don_tai_kho'], 9); // Separate physical-inventory metric.
+    expect(overview['don_tai_kho'], 9); // Raw server value is retained, but not a KPI group.
     expect(overview['ten_kho'], 'Kho đang chọn');
   });
 
@@ -65,6 +66,7 @@ void main() {
     expect(empty['don_cho_xu_ly'], 0);
     expect(empty['dang_van_chuyen'], 0);
     expect(empty['da_giao'], 0);
+    expect(empty['hoan_giao_that_bai'], 0);
   });
 
   for (final width in [390.0, 1280.0]) {

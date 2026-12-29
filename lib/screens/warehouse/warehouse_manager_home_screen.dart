@@ -16,6 +16,7 @@ import '../../widgets/vinexpress_logo.dart';
 import '../auth/login_screen.dart';
 import '../shared/support_chat_screen.dart';
 import 'widgets/warehouse_manager_charts.dart';
+import 'widgets/warehouse_order_status_cards.dart';
 
 class WarehouseManagerHomeScreen extends StatefulWidget {
   const WarehouseManagerHomeScreen({super.key});
@@ -1197,7 +1198,6 @@ class _Overview extends StatelessWidget {
       child: LayoutBuilder(
         builder: (context, constraints) {
           final desktop = constraints.maxWidth >= 820;
-          final wide = constraints.maxWidth >= 680;
           final horizontalPadding = desktop ? 28.0 : 16.0;
 
           final quickActionsPanel = Column(
@@ -1554,47 +1554,9 @@ class _Overview extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(height: 10),
-                      GridView.count(
-                        crossAxisCount: wide ? 4 : 2,
-                        shrinkWrap: true,
-                        physics: const NeverScrollableScrollPhysics(),
-                        childAspectRatio: desktop
-                            ? 1.85
-                            : wide
-                            ? 1.5
-                            : 1.38,
-                        crossAxisSpacing: 12,
-                        mainAxisSpacing: 12,
-                        children: [
-                          _Metric(
-                            'Đang tại kho',
-                            data['don_tai_kho'],
-                            Icons.inventory_2_rounded,
-                            AppColors.primary,
-                            onTap: () => onOpenTab(1),
-                          ),
-                          _Metric(
-                            'Chờ xử lý',
-                            data['don_cho_xu_ly'],
-                            Icons.pending_actions_rounded,
-                            AppColors.warning,
-                            onTap: () => onOpenTab(1),
-                          ),
-                          _Metric(
-                            'Đang vận chuyển',
-                            data['dang_van_chuyen'],
-                            Icons.local_shipping_rounded,
-                            AppColors.info,
-                            onTap: () => onOpenTab(1),
-                          ),
-                          _Metric(
-                            'Đã giao',
-                            data['da_giao'],
-                            Icons.task_alt_rounded,
-                            AppColors.success,
-                            onTap: () => onOpenTab(1),
-                          ),
-                        ],
+                      WarehouseOrderStatusCards(
+                        orders: orders,
+                        onOpenOrders: () => onOpenTab(1),
                       ),
                       const SizedBox(height: 24),
 
@@ -1682,84 +1644,6 @@ class _ManagerHeroChip extends StatelessWidget {
   );
 }
 
-class _Metric extends StatelessWidget {
-  const _Metric(this.label, this.value, this.icon, this.color, {this.onTap});
-
-  final String label;
-  final dynamic value;
-  final IconData icon;
-  final Color color;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    return Material(
-      color: colors.surfaceContainerLow,
-      borderRadius: BorderRadius.circular(18),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(18),
-        child: Container(
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: colors.outlineVariant),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Container(
-                    width: 38,
-                    height: 38,
-                    decoration: BoxDecoration(
-                      color: color.withValues(alpha: 0.13),
-                      borderRadius: BorderRadius.circular(11),
-                    ),
-                    child: Icon(icon, color: color, size: 20),
-                  ),
-                  Icon(
-                    Icons.arrow_outward_rounded,
-                    size: 16,
-                    color: colors.onSurfaceVariant.withValues(alpha: 0.6),
-                  ),
-                ],
-              ),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    '${value ?? 0}',
-                    style: const TextStyle(
-                      fontSize: 24,
-                      height: 1.05,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                  const SizedBox(height: 3),
-                  Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w600,
-                      color: colors.onSurfaceVariant,
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
 
 class _CompactSummaryPill extends StatelessWidget {
   const _CompactSummaryPill({

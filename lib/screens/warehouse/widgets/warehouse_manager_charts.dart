@@ -49,7 +49,7 @@ warehouseOrderStatusCounts(List<Map<String, dynamic>> orders) {
 
 /// The KPI and donut use exactly the same order partition. Do not inflate
 /// pending counts using whole-trip package totals (which can include unloaded
-/// or historical cargo). On-hand inventory is a separate, overlapping metric.
+/// or historical cargo). Raw on-hand inventory is not a status partition.
 Map<String, dynamic> warehouseOverviewFromOrders(
   Map<String, dynamic> overview,
   List<Map<String, dynamic>> orders,
@@ -60,6 +60,7 @@ Map<String, dynamic> warehouseOverviewFromOrders(
     'don_cho_xu_ly': counts.waiting + counts.processing,
     'dang_van_chuyen': counts.delivering,
     'da_giao': counts.delivered,
+    'hoan_giao_that_bai': counts.failed,
   };
 }
 
