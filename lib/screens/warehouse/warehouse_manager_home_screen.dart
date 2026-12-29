@@ -15,6 +15,7 @@ import '../../widgets/dots_loading_indicator.dart';
 import '../../widgets/vinexpress_logo.dart';
 import '../auth/login_screen.dart';
 import '../shared/support_chat_screen.dart';
+import '../shared/operations_audit_screen.dart';
 import 'widgets/warehouse_manager_charts.dart';
 import 'widgets/warehouse_order_status_cards.dart';
 
@@ -30,6 +31,20 @@ class _WarehouseManagerHomeScreenState
     extends State<WarehouseManagerHomeScreen> {
   final _service = WarehouseManagerService();
   int _tab = 0;
+  void _openOperationsAudit() {
+    final id = _warehouseId;
+    if (id == null) return;
+    String? name;
+    for (final warehouse in _warehouses) {
+      if ((warehouse['id'] as num?)?.toInt() == id) {
+        name = warehouse['ten_kho'] as String?;
+        break;
+      }
+    }
+    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => OperationsAuditScreen(
+      warehouseId: id, warehouseName: name,
+    )));
+  }
   bool _loading = true;
   String? _error;
   Map<String, dynamic> _overview = {};
@@ -314,7 +329,10 @@ class _WarehouseManagerHomeScreenState
                   ordersCount: _orders.length,
                   employeesCount: _employees.length,
                   activeTripsCount: _activeTripsCount,
-                  onSelectTab: (value) => setState(() => _tab = value),
+                  onSelectTab: (value) {
+                    if (value == 5) { _openOperationsAudit(); return; }
+                    setState(() => _tab = value);
+                  },
                   onLogout: _confirmAndLogout,
                 ),
                 Expanded(
@@ -366,9 +384,11 @@ class _WarehouseManagerHomeScreenState
               _tabTitle,
               style: const TextStyle(fontWeight: FontWeight.w800),
             ),
-            actions: const [
-              SupportChatButton(),
-              SizedBox(width: 6),
+            actions: [
+              IconButton(tooltip: 'Nhật ký thao tác', onPressed: _warehouseId == null ? null : _openOperationsAudit,
+                icon: const Icon(Icons.history_rounded)),
+              const SupportChatButton(),
+              const SizedBox(width: 6),
             ],
           ),
           body: Column(
@@ -598,6 +618,7 @@ class _ManagerDesktopSidebar extends StatelessWidget {
         activeTripsCount > 0 ? '$activeTripsCount' : null,
       ),
       (4, Icons.person_outline_rounded, Icons.person_rounded, 'Tài khoản', null),
+      (5, Icons.history_outlined, Icons.history_rounded, 'Nhật ký thao tác', null),
     ];
 
     return Container(

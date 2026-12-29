@@ -73,6 +73,12 @@ class AdminCleanSidebar extends StatelessWidget {
           selectedIcon: Icons.local_shipping_rounded,
         ),
         AdminNavItemData(
+          index: 16,
+          label: 'Nhật ký thao tác',
+          icon: Icons.history_outlined,
+          selectedIcon: Icons.history_rounded,
+        ),
+        AdminNavItemData(
           index: 9,
           label: 'Quản lý và xét duyệt',
           icon: Icons.fact_check_outlined,
