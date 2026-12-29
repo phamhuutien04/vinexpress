@@ -1286,6 +1286,7 @@ String _money(dynamic value) {
 }
 
 String _title(dynamic type) => switch (type) {
+  'THANH_TOAN_DON_HANG' => 'Thanh toán phí vận chuyển',
   'NHAN_COD' => 'Nhận tiền COD',
   'NAP_TIEN' => 'Nạp tiền',
   'RUT_TIEN' => 'Rút tiền',
