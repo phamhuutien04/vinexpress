@@ -340,6 +340,20 @@ class OrderService {
     );
   }
 
+  /// Explicit fresh estimate: no old/default fee configuration on failures.
+  Future<OrderQuote> calculateFreshShippingQuote({
+    required String senderAddress, required String receiverAddress,
+    required double weight, double? senderLatitude, double? senderLongitude,
+  }) async {
+    if (!weight.isFinite || weight <= 0) {
+      throw const OrderServiceException('Khối lượng phải lớn hơn 0.');
+    }
+    await _getShippingFeeConfigCached(forceRefresh: true);
+    return calculateShippingQuote(senderAddress: senderAddress,
+      receiverAddress: receiverAddress, weight: weight,
+      senderLatitude: senderLatitude, senderLongitude: senderLongitude);
+  }
+
   Future<Map<String, dynamic>> createOrder({
     required String senderName,
     required String senderPhone,
@@ -426,19 +440,32 @@ class OrderService {
   String _normalizePhone(String phone) =>
       phone.replaceAll(RegExp(r'[^0-9+]'), '');
 
-  Future<Map<String, dynamic>> _getShippingFeeConfigCached() async {
-    if (_cachedFeeConfig != null &&
+  Future<Map<String, dynamic>> _getShippingFeeConfigCached({bool forceRefresh = false}) async {
+    if (!forceRefresh && _cachedFeeConfig != null &&
         _cachedFeeConfigAt != null &&
         DateTime.now().difference(_cachedFeeConfigAt!) < _feeConfigCacheTtl) {
       return _cachedFeeConfig!;
     }
     try {
       final data = await _client.rpc('lay_cau_hinh_phi_van_chuyen');
-      final config = Map<String, dynamic>.from(data as Map);
+      if (data is! Map) {
+        if (forceRefresh) throw const OrderServiceException('Chưa lấy được biểu phí hiện tại. Vui lòng thử lại.');
+        return const {};
+      }
+      final config = Map<String, dynamic>.from(data);
+      if (forceRefresh && ['phi_xe_may_moi_km', 'phi_xe_tai', 'phi_moi_kg'].any((key) {
+        final value = config[key];
+        return value is! num || !value.isFinite || value < 0;
+      })) {
+        throw const OrderServiceException('Chưa lấy được biểu phí hiện tại. Vui lòng thử lại.');
+      }
       _cachedFeeConfig = config;
       _cachedFeeConfigAt = DateTime.now();
       return config;
     } on PostgrestException {
+      if (forceRefresh) {
+        throw const OrderServiceException('Chưa lấy được biểu phí hiện tại. Vui lòng thử lại.');
+      }
       return const {};
     }
   }

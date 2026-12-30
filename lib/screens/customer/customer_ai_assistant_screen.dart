@@ -3,6 +3,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../services/ai_assistant_service.dart';
+import '../../services/order_service.dart';
+import '../../core/utils/ai_shipping_quote_intent.dart';
+import 'widgets/ai_shipping_quote_dialog.dart';
 
 /// Nút mở Trợ lý AI VinExpress cho Khách hàng trên thanh tiêu đề.
 class CustomerAiAssistantButton extends StatelessWidget {
@@ -46,7 +49,15 @@ class CustomerAiAssistantButton extends StatelessWidget {
 
 /// Màn hình Trợ lý AI dành cho Khách hàng (phong cách Xanh SM xanh ngọc).
 class CustomerAiAssistantScreen extends StatefulWidget {
-  const CustomerAiAssistantScreen({super.key});
+  const CustomerAiAssistantScreen({
+    super.key,
+    this.service,
+    this.quoteService,
+    this.readQuoteLocation,
+  });
+  final AiAssistantService? service;
+  final OrderService? quoteService;
+  final Future<QuoteCoordinates> Function()? readQuoteLocation;
 
   @override
   State<CustomerAiAssistantScreen> createState() =>
@@ -63,7 +74,7 @@ class _CustomerAiAssistantScreenState extends State<CustomerAiAssistantScreen> {
   static const _inkPrimary = Color(0xFF0F2421);
   static const _inkSecondary = Color(0xFF4A6360);
 
-  final _service = AiAssistantService();
+  late final AiAssistantService _service;
   final _inputCtrl = TextEditingController();
   final _scrollCtrl = ScrollController();
 
@@ -81,6 +92,7 @@ class _CustomerAiAssistantScreenState extends State<CustomerAiAssistantScreen> {
   @override
   void initState() {
     super.initState();
+    _service = widget.service ?? AiAssistantService();
     _initHistory();
   }
 
@@ -131,8 +143,26 @@ class _CustomerAiAssistantScreenState extends State<CustomerAiAssistantScreen> {
     await _service.saveHistory(_messages);
 
     try {
-      final reply = await _service.ask(_messages);
+      final String? reply;
+      if (shouldOpenAiShippingQuote(text)) {
+        if (!mounted) return;
+        reply = await showDialog<String>(
+          context: context,
+          barrierDismissible: false,
+          builder: (_) => AiShippingQuoteDialog(
+            draft: AiShippingQuoteDraft.fromMessage(text),
+            service: widget.quoteService,
+            readLocation: widget.readQuoteLocation,
+          ),
+        );
+      } else {
+        reply = await _service.ask(_messages);
+      }
       if (!mounted) return;
+      if (reply == null) {
+        setState(() => _thinking = false);
+        return;
+      }
       final aiMsg = AiChatMessage(
         role: 'assistant',
         content: reply,
@@ -538,7 +568,7 @@ class _CustomerAiAssistantScreenState extends State<CustomerAiAssistantScreen> {
               ),
               const SizedBox(height: 8),
               Text(
-                'Mình có thể kiểm tra trực tiếp đơn hàng, số dư ví, mã voucher đang mở và ước tính cước vận chuyển giúp bạn.',
+                'Mình chỉ hỗ trợ nội dung liên quan đến VinExpress: đơn hàng, giao nhận, kho, cước phí, COD, ví, voucher và cách sử dụng hệ thống.',
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: 13.5,
@@ -722,7 +752,8 @@ class _CustomerAiAssistantScreenState extends State<CustomerAiAssistantScreen> {
                         InkWell(
                           onTap: () {
                             Clipboard.setData(ClipboardData(text: msg.content));
-                            AppNotice.show(context,
+                            AppNotice.show(
+                              context,
                               AppSnackBar(
                                 content: Text('Đã sao chép câu trả lời AI.'),
                                 duration: Duration(seconds: 1),
@@ -761,19 +792,22 @@ class _CustomerAiAssistantScreenState extends State<CustomerAiAssistantScreen> {
       return SelectableText(raw, style: baseStyle);
     }
 
-    final normalizedLines = raw.split('\n').map((line) {
-      final trimmed = line.trimLeft();
-      if (trimmed.startsWith('### ')) return '**${trimmed.substring(4)}**';
-      if (trimmed.startsWith('## ')) return '**${trimmed.substring(3)}**';
-      if (trimmed.startsWith('# ')) return '**${trimmed.substring(2)}**';
-      if (trimmed.startsWith('* ') && !trimmed.startsWith('**')) {
-        return '• ${trimmed.substring(2)}';
-      }
-      if (trimmed.startsWith('- ')) {
-        return '• ${trimmed.substring(2)}';
-      }
-      return line;
-    }).join('\n');
+    final normalizedLines = raw
+        .split('\n')
+        .map((line) {
+          final trimmed = line.trimLeft();
+          if (trimmed.startsWith('### ')) return '**${trimmed.substring(4)}**';
+          if (trimmed.startsWith('## ')) return '**${trimmed.substring(3)}**';
+          if (trimmed.startsWith('# ')) return '**${trimmed.substring(2)}**';
+          if (trimmed.startsWith('* ') && !trimmed.startsWith('**')) {
+            return '• ${trimmed.substring(2)}';
+          }
+          if (trimmed.startsWith('- ')) {
+            return '• ${trimmed.substring(2)}';
+          }
+          return line;
+        })
+        .join('\n');
 
     final spans = <InlineSpan>[];
     final tokenRegex = RegExp(
@@ -822,10 +856,7 @@ class _CustomerAiAssistantScreenState extends State<CustomerAiAssistantScreen> {
 
     if (cursor < normalizedLines.length) {
       spans.add(
-        TextSpan(
-          text: normalizedLines.substring(cursor),
-          style: baseStyle,
-        ),
+        TextSpan(text: normalizedLines.substring(cursor), style: baseStyle),
       );
     }
 
@@ -858,39 +889,43 @@ class _CustomerAiAssistantScreenState extends State<CustomerAiAssistantScreen> {
               size: 16,
             ),
           ),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-            decoration: BoxDecoration(
-              color: cardBg,
-              border: Border.all(color: cardBorder),
-              borderRadius: const BorderRadius.only(
-                topLeft: Radius.circular(6),
-                topRight: Radius.circular(18),
-                bottomLeft: Radius.circular(18),
-                bottomRight: Radius.circular(18),
+          Flexible(
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+              decoration: BoxDecoration(
+                color: cardBg,
+                border: Border.all(color: cardBorder),
+                borderRadius: const BorderRadius.only(
+                  topLeft: Radius.circular(6),
+                  topRight: Radius.circular(18),
+                  bottomLeft: Radius.circular(18),
+                  bottomRight: Radius.circular(18),
+                ),
               ),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const SizedBox(
-                  width: 14,
-                  height: 14,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2,
-                    color: _jadePrimary,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const SizedBox(
+                    width: 14,
+                    height: 14,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: _jadePrimary,
+                    ),
                   ),
-                ),
-                const SizedBox(width: 9),
-                Text(
-                  'Trợ lý AI đang kiểm tra dữ liệu...',
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: inkSecondary,
-                    fontWeight: FontWeight.w500,
+                  const SizedBox(width: 9),
+                  Flexible(
+                    child: Text(
+                      'Trợ lý AI đang kiểm tra dữ liệu...',
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: inkSecondary,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ],
@@ -917,6 +952,16 @@ class _CustomerAiAssistantScreenState extends State<CustomerAiAssistantScreen> {
           padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
           child: Row(
             children: [
+              IconButton(
+                tooltip: 'Tính cước theo vị trí hoặc địa chỉ mới',
+                onPressed: _thinking
+                    ? null
+                    : () => _send('Tính cước theo địa chỉ mới'),
+                icon: Icon(
+                  Icons.calculate_outlined,
+                  color: isDark ? _jadeBright : _jadePrimary,
+                ),
+              ),
               Expanded(
                 child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 14),
