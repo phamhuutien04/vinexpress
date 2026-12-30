@@ -55,6 +55,42 @@ class ShipperService {
     }
   }
 
+  /// Called only while an assigned short-haul order's navigation is open.
+  Future<void> recordMovement({
+    required int orderId,
+    required double latitude,
+    required double longitude,
+    double? accuracyMeters,
+    required String source,
+  }) async {
+    try {
+      await _client
+          .rpc(
+            'ghi_nhan_di_chuyen_shipper',
+            params: {
+              'p_don_hang_id': orderId,
+              'p_vi_do': latitude,
+              'p_kinh_do': longitude,
+              'p_do_chinh_xac_met': accuracyMeters,
+              'p_nguon': source,
+            },
+          )
+          .timeout(const Duration(seconds: 10));
+    } on PostgrestException catch (error) {
+      if (error.code == 'PGRST202') {
+        throw const ShipperServiceException(
+          'Chưa có hàm lưu hành trình trên máy chủ. Hãy chạy SQL 30 trên Supabase.',
+        );
+      }
+      if (error.code == '42501') {
+        throw const ShipperServiceException(
+          'Tài khoản chưa được phép lưu hành trình. Hãy kiểm tra SQL 30.',
+        );
+      }
+      throw ShipperServiceException(error.message);
+    }
+  }
+
   Future<Position> updateCurrentLocation() async {
     try {
       if (!await Geolocator.isLocationServiceEnabled()) {

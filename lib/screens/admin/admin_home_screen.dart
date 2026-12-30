@@ -14,6 +14,8 @@ import '../../widgets/evidence_image_dialog.dart';
 import '../../widgets/violation_sheets.dart';
 import '../auth/login_screen.dart';
 import '../shared/operations_audit_screen.dart';
+import 'shipper_movement_history_screen.dart';
+import 'shipper_performance_screen.dart';
 import 'admin_authenticator_settings_screen.dart';
 import 'widgets/admin_design.dart';
 import 'widgets/admin_portal_layout.dart';
@@ -78,6 +80,8 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
     'Hỗ trợ CSKH',
     'Điểm vi phạm',
     'Nhật ký thao tác',
+    'Hành trình shipper',
+    'Hiệu suất shipper',
   ];
 
   @override
@@ -512,6 +516,8 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
 
   Widget _body() {
     if (_selected == 16) return const OperationsAuditView();
+    if (_selected == 17) return const ShipperMovementHistoryView();
+    if (_selected == 18) return const ShipperPerformanceView();
     if (_loading) return const AdminLoadingSkeleton();
     if (_error != null) {
       return Padding(

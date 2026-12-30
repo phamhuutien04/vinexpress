@@ -79,6 +79,18 @@ class AdminCleanSidebar extends StatelessWidget {
           selectedIcon: Icons.history_rounded,
         ),
         AdminNavItemData(
+          index: 17,
+          label: 'Hành trình shipper',
+          icon: Icons.route_outlined,
+          selectedIcon: Icons.route,
+        ),
+        AdminNavItemData(
+          index: 18,
+          label: 'Hiệu suất shipper',
+          icon: Icons.query_stats_outlined,
+          selectedIcon: Icons.query_stats,
+        ),
+        AdminNavItemData(
           index: 9,
           label: 'Quản lý và xét duyệt',
           icon: Icons.fact_check_outlined,
@@ -301,11 +313,7 @@ class AdminCleanSidebar extends StatelessWidget {
                 IconButton(
                   tooltip: 'Đăng xuất',
                   onPressed: onLogout,
-                  icon: Icon(
-                    Icons.logout_rounded,
-                    size: 20,
-                    color: textMuted,
-                  ),
+                  icon: Icon(Icons.logout_rounded, size: 20, color: textMuted),
                 ),
               ],
             ),
@@ -383,7 +391,9 @@ class _SidebarNavTileState extends State<_SidebarNavTile> {
                   label: Text('${widget.badgeCount}'),
                   backgroundColor: AppColors.error,
                   child: Icon(
-                    widget.selected ? widget.item.selectedIcon : widget.item.icon,
+                    widget.selected
+                        ? widget.item.selectedIcon
+                        : widget.item.icon,
                     size: 19,
                     color: widget.selected ? activeColor : widget.textMuted,
                   ),
@@ -557,8 +567,10 @@ class AdminManagementHub extends StatelessWidget {
               : 1;
           const gap = 18.0;
           final horizontalPadding = width >= 900 ? 28.0 : 16.0;
-          final contentWidth =
-              (width - horizontalPadding * 2).clamp(260.0, 1280.0);
+          final contentWidth = (width - horizontalPadding * 2).clamp(
+            260.0,
+            1280.0,
+          );
           final cardWidth = (contentWidth - gap * (columns - 1)) / columns;
 
           return SingleChildScrollView(
@@ -657,7 +669,9 @@ class _AdminHubCardState extends State<_AdminHubCard> {
             boxShadow: [
               BoxShadow(
                 color: Colors.black.withValues(
-                  alpha: isDark ? (_hovered ? 0.35 : 0.2) : (_hovered ? 0.07 : 0.03),
+                  alpha: isDark
+                      ? (_hovered ? 0.35 : 0.2)
+                      : (_hovered ? 0.07 : 0.03),
                 ),
                 blurRadius: _hovered ? 20 : 12,
                 offset: const Offset(0, 6),
@@ -730,11 +744,7 @@ class _AdminHubCardState extends State<_AdminHubCard> {
                   widget.data.description,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: descColor,
-                    fontSize: 13,
-                    height: 1.4,
-                  ),
+                  style: TextStyle(color: descColor, fontSize: 13, height: 1.4),
                 ),
               ),
               const SizedBox(height: 18),
@@ -904,7 +914,11 @@ class _AdminFinanceViewState extends State<AdminFinanceView> {
     }).toList();
   }
 
-  int _sumAmount(List<Map<String, dynamic>> list, {String? status, String? type}) {
+  int _sumAmount(
+    List<Map<String, dynamic>> list, {
+    String? status,
+    String? type,
+  }) {
     var total = 0;
     for (final item in list) {
       if (status != null && '${item['trang_thai'] ?? ''}' != status) continue;
@@ -959,8 +973,7 @@ class _AdminFinanceViewState extends State<AdminFinanceView> {
     final topUpSuccessCount = all
         .where(
           (e) =>
-              e['_finance_type'] == 'NAP_TIEN' &&
-              e['trang_thai'] == 'DA_DUYET',
+              e['_finance_type'] == 'NAP_TIEN' && e['trang_thai'] == 'DA_DUYET',
         )
         .length;
     final totalWithdrawSuccess = _sumAmount(
@@ -1450,10 +1463,7 @@ class _AdminFinanceViewState extends State<AdminFinanceView> {
                 ),
               ),
               if (email.isNotEmpty)
-                Text(
-                  email,
-                  style: TextStyle(color: muted, fontSize: 11.5),
-                ),
+                Text(email, style: TextStyle(color: muted, fontSize: 11.5)),
             ],
           ),
           onTap: () => _showDetailDialog(item),
@@ -1463,7 +1473,8 @@ class _AdminFinanceViewState extends State<AdminFinanceView> {
             borderRadius: BorderRadius.circular(6),
             onTap: () {
               Clipboard.setData(ClipboardData(text: paymentContent));
-              AppNotice.show(context,
+              AppNotice.show(
+                context,
                 AppSnackBar(
                   content: Text('Đã sao chép: $paymentContent'),
                   duration: const Duration(seconds: 2),
@@ -1597,7 +1608,8 @@ class _AdminFinanceViewState extends State<AdminFinanceView> {
                 visualDensity: VisualDensity.compact,
                 onPressed: () {
                   Clipboard.setData(ClipboardData(text: value));
-                  AppNotice.show(context,
+                  AppNotice.show(
+                    context,
                     AppSnackBar(content: Text('Đã sao chép: $value')),
                   );
                 },
@@ -2324,7 +2336,10 @@ class _AdminWalletsViewState extends State<AdminWalletsView> {
           Expanded(
             child: Text(
               value,
-              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
+              style: const TextStyle(
+                fontWeight: FontWeight.w700,
+                fontSize: 13.5,
+              ),
             ),
           ),
         ],

@@ -19,6 +19,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../core/constants/app_colors.dart';
 import '../shared/agora_voice_call_screen.dart';
 import '../../services/shipper_service.dart';
+import '../../services/shipper_tracking_sync.dart';
 import '../../services/wallet_service.dart';
 import '../../services/cloudinary_service.dart';
 import '../../services/evidence_image_service.dart';
@@ -67,7 +68,10 @@ class _DeliveryNavigationScreenState extends State<DeliveryNavigationScreen> {
   String? _turnModifier;
   DateTime? _lastLocationSyncAt;
   LatLng? _lastSyncedPosition;
-  bool _locationSyncInProgress = false;
+  late final ShipperTrackingSync _trackingSync;
+  ShipperTrackingSample? _lastTrackingSample;
+  String? _historySyncError;
+  bool _historySaved = false;
   bool _detailsExpanded = true;
 
   String get _employeeName =>
@@ -78,6 +82,17 @@ class _DeliveryNavigationScreenState extends State<DeliveryNavigationScreen> {
   @override
   void initState() {
     super.initState();
+    _trackingSync = ShipperTrackingSync(
+      service: _shipperService,
+      onHistoryResult: (error) {
+        if (mounted) {
+          setState(() {
+            _historySyncError = error;
+            _historySaved = error == null;
+          });
+        }
+      },
+    );
     _returning = widget.order['trang_thai'] == 'GIAO_HANG_THAT_BAI';
     _toReceiver =
         const {
@@ -87,7 +102,9 @@ class _DeliveryNavigationScreenState extends State<DeliveryNavigationScreen> {
         }.contains(widget.order['trang_thai']) &&
         !_returning;
     // Tải trước thông tin ví ở nền để khi bấm chụp ảnh không mất thời gian chờ RPC ví
-    unawaited(WalletService().getWalletInfo().then<void>((_) {}, onError: (_) {}));
+    unawaited(
+      WalletService().getWalletInfo().then<void>((_) {}, onError: (_) {}),
+    );
     _prepareNavigation();
   }
 
@@ -194,6 +211,7 @@ class _DeliveryNavigationScreenState extends State<DeliveryNavigationScreen> {
         _syncTrackingLocation(
           _shipper!,
           accuracyMeters: current.accuracy,
+          source: current.isMocked ? 'GPS_MOCK' : 'GPS_THIET_BI',
           force: true,
         ),
       );
@@ -218,6 +236,7 @@ class _DeliveryNavigationScreenState extends State<DeliveryNavigationScreen> {
               _syncTrackingLocation(
                 updatedPosition,
                 accuracyMeters: position.accuracy,
+                source: position.isMocked ? 'GPS_MOCK' : 'GPS_THIET_BI',
               ),
             );
             final lastOrigin = _lastRouteOrigin;
@@ -311,9 +330,9 @@ class _DeliveryNavigationScreenState extends State<DeliveryNavigationScreen> {
   Future<void> _syncTrackingLocation(
     LatLng position, {
     double? accuracyMeters,
+    String source = 'GPS_THIET_BI',
     bool force = false,
   }) async {
-    if (_locationSyncInProgress) return;
     final now = DateTime.now();
     final lastTime = _lastLocationSyncAt;
     final lastPosition = _lastSyncedPosition;
@@ -327,20 +346,17 @@ class _DeliveryNavigationScreenState extends State<DeliveryNavigationScreen> {
       return;
     }
 
-    _locationSyncInProgress = true;
-    try {
-      await _shipperService.updateTrackingLocation(
-        latitude: position.latitude,
-        longitude: position.longitude,
-        accuracyMeters: accuracyMeters,
-      );
-      _lastLocationSyncAt = now;
-      _lastSyncedPosition = position;
-    } catch (_) {
-      // Giữ màn hình dẫn đường hoạt động nếu mạng tạm thời gián đoạn.
-    } finally {
-      _locationSyncInProgress = false;
-    }
+    _lastLocationSyncAt = now;
+    _lastSyncedPosition = position;
+    final sample = ShipperTrackingSample(
+      orderId: (widget.order['id'] as num).toInt(),
+      latitude: position.latitude,
+      longitude: position.longitude,
+      accuracyMeters: accuracyMeters,
+      source: source,
+    );
+    _lastTrackingSample = sample;
+    await _trackingSync.submit(sample);
   }
 
   void _fitRoute() {
@@ -515,14 +531,18 @@ class _DeliveryNavigationScreenState extends State<DeliveryNavigationScreen> {
             ? 'Sắp đến điểm đích'
             : 'Tiếp tục đi theo tuyến đường';
       });
-      unawaited(_syncTrackingLocation(current));
+      if (index < simulationRoute.length - 1) {
+        unawaited(_syncTrackingLocation(current, source: 'GIA_LAP'));
+      }
       cameraTick++;
       if (cameraTick == 1 || cameraTick % 4 == 0) {
         _fitRoute();
       }
 
       if (index >= simulationRoute.length - 1) {
-        unawaited(_syncTrackingLocation(current, force: true));
+        unawaited(
+          _syncTrackingLocation(current, source: 'GIA_LAP', force: true),
+        );
         _stopSimulation(reachedDestination: true);
       }
     });
@@ -554,7 +574,8 @@ class _DeliveryNavigationScreenState extends State<DeliveryNavigationScreen> {
       }
     });
     if (reachedDestination) {
-      AppNotice.show(context,
+      AppNotice.show(
+        context,
         AppSnackBar(
           content: Text(
             _toReceiver
@@ -872,7 +893,8 @@ class _DeliveryNavigationScreenState extends State<DeliveryNavigationScreen> {
       });
       await _loadRoute();
       if (mounted) {
-        AppNotice.show(context,
+        AppNotice.show(
+          context,
           AppSnackBar(
             content: Text(
               'Đã ghi nhận giao thất bại. Hãy mang kiện về trả người gửi.',
@@ -1003,7 +1025,8 @@ class _DeliveryNavigationScreenState extends State<DeliveryNavigationScreen> {
         longitude: position.longitude,
       );
       if (!mounted) return;
-      AppNotice.show(context,
+      AppNotice.show(
+        context,
         AppSnackBar(
           content: Text(
             'Đã ghi nhận không nhận được hàng. Đơn đã kết thúc và không bị trừ ví.',
@@ -1227,7 +1250,8 @@ class _DeliveryNavigationScreenState extends State<DeliveryNavigationScreen> {
   }
 
   void _showError(String message) {
-    AppNotice.show(context,
+    AppNotice.show(
+      context,
       AppSnackBar(content: Text(message), backgroundColor: AppColors.error),
     );
   }
@@ -1274,10 +1298,8 @@ class _DeliveryNavigationScreenState extends State<DeliveryNavigationScreen> {
       'google.navigation:q=${destination.latitude},${destination.longitude}'
       '&mode=d',
     );
-    if (!kIsWeb && await launchUrl(
-      navigationUri,
-      mode: LaunchMode.externalApplication,
-    )) {
+    if (!kIsWeb &&
+        await launchUrl(navigationUri, mode: LaunchMode.externalApplication)) {
       return;
     }
     final mapsUri = Uri.parse(
@@ -1296,6 +1318,7 @@ class _DeliveryNavigationScreenState extends State<DeliveryNavigationScreen> {
 
   @override
   void dispose() {
+    _trackingSync.dispose();
     _simulationTimer?.cancel();
     _positionSubscription?.cancel();
     super.dispose();
@@ -1446,8 +1469,7 @@ class _DeliveryNavigationScreenState extends State<DeliveryNavigationScreen> {
             ),
             children: [
               TileLayer(
-                urlTemplate:
-                    'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
                 fallbackUrl:
                     'https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}',
                 userAgentPackageName: 'com.vinexpress.app',
@@ -1481,9 +1503,7 @@ class _DeliveryNavigationScreenState extends State<DeliveryNavigationScreen> {
             ],
           ),
           if (_loadingRoute)
-            const Positioned.fill(
-              child: Center(child: DotsLoadingIndicator()),
-            ),
+            const Positioned.fill(child: Center(child: DotsLoadingIndicator())),
           if (_navigationStarted)
             Positioned(
               top: 12,
@@ -1651,12 +1671,15 @@ class _DeliveryNavigationScreenState extends State<DeliveryNavigationScreen> {
         : ShipperUi.jadeTint;
     final subtleBg = isDark ? const Color(0xFF172926) : ShipperUi.surfaceSubtle;
     final accentText = isDark ? ShipperUi.jadeBright : ShipperUi.jadeDeep;
-    final primaryAccent = _returning ? AppColors.warning : ShipperUi.jadePrimary;
+    final primaryAccent = _returning
+        ? AppColors.warning
+        : ShipperUi.jadePrimary;
     final cod = (widget.order['cod'] as num?)?.toDouble() ?? 0;
-    final rawAddress = (_toReceiver
-            ? '${widget.order['nguoi_nhan_dia_chi'] ?? ''}'
-            : '${widget.order['nguoi_gui_dia_chi'] ?? ''}')
-        .trim();
+    final rawAddress =
+        (_toReceiver
+                ? '${widget.order['nguoi_nhan_dia_chi'] ?? ''}'
+                : '${widget.order['nguoi_gui_dia_chi'] ?? ''}')
+            .trim();
     final showAddress =
         rawAddress.isNotEmpty &&
         !rawAddress.toLowerCase().startsWith('vị trí hiện tại');
@@ -1818,7 +1841,10 @@ class _DeliveryNavigationScreenState extends State<DeliveryNavigationScreen> {
                     ],
                   ),
                 ],
-                if (!_detailsExpanded && _toReceiver && !_returning && cod > 0) ...[
+                if (!_detailsExpanded &&
+                    _toReceiver &&
+                    !_returning &&
+                    cod > 0) ...[
                   const SizedBox(height: 8),
                   ShipperStatusPill(
                     label: 'THU COD: ${_money(cod)}',
@@ -1826,7 +1852,8 @@ class _DeliveryNavigationScreenState extends State<DeliveryNavigationScreen> {
                     icon: Icons.payments_outlined,
                   ),
                 ],
-                if (((widget.order['tien_giam_voucher'] as num?)?.round() ?? 0) >
+                if (((widget.order['tien_giam_voucher'] as num?)?.round() ??
+                        0) >
                     0) ...[
                   const SizedBox(height: 8),
                   Builder(
@@ -1851,12 +1878,14 @@ class _DeliveryNavigationScreenState extends State<DeliveryNavigationScreen> {
                           vertical: 9,
                         ),
                         decoration: BoxDecoration(
-                          color: const Color(0xFF059669).withValues(alpha: 0.10),
+                          color: const Color(
+                            0xFF059669,
+                          ).withValues(alpha: 0.10),
                           borderRadius: BorderRadius.circular(12),
                           border: Border.all(
-                            color: const Color(0xFF059669).withValues(
-                              alpha: 0.28,
-                            ),
+                            color: const Color(
+                              0xFF059669,
+                            ).withValues(alpha: 0.28),
                           ),
                         ),
                         child: Row(
@@ -1982,6 +2011,29 @@ class _DeliveryNavigationScreenState extends State<DeliveryNavigationScreen> {
                       ],
                     ),
                   ),
+                  Padding(
+                    padding: EdgeInsets.only(top: 8),
+                    child: Text(
+                      _historySyncError ??
+                          (_historySaved
+                              ? 'Đã gửi điểm hành trình lên máy chủ. Điểm giả lập được ghi riêng.'
+                              : 'Chưa xác nhận lưu hành trình. Điểm giả lập được ghi riêng.'),
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: _historySyncError == null
+                            ? null
+                            : Theme.of(context).colorScheme.error,
+                      ),
+                    ),
+                  ),
+                  if (_historySyncError != null)
+                    TextButton.icon(
+                      onPressed: _lastTrackingSample == null
+                          ? null
+                          : () => _trackingSync.submit(_lastTrackingSample!),
+                      icon: const Icon(Icons.sync),
+                      label: const Text('Thử lưu lại hành trình'),
+                    ),
                   if (_toReceiver && !_returning && cod > 0) ...[
                     const SizedBox(height: 10),
                     Container(

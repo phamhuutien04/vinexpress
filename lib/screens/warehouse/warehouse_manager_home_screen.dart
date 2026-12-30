@@ -18,6 +18,7 @@ import '../shared/support_chat_screen.dart';
 import '../shared/operations_audit_screen.dart';
 import 'widgets/warehouse_manager_charts.dart';
 import 'widgets/warehouse_order_status_cards.dart';
+import 'warehouse_staff_performance_screen.dart';
 
 class WarehouseManagerHomeScreen extends StatefulWidget {
   const WarehouseManagerHomeScreen({super.key});
@@ -31,6 +32,12 @@ class _WarehouseManagerHomeScreenState
     extends State<WarehouseManagerHomeScreen> {
   final _service = WarehouseManagerService();
   int _tab = 0;
+  void _openStaffPerformance() {
+    final id=_warehouseId;
+    if(id==null)return;
+    Navigator.of(context).push(MaterialPageRoute<void>(builder:(_)=>WarehouseStaffPerformanceScreen(
+      warehouseId:id,warehouseName:'${_overview['ten_kho']??'Kho đang quản lý'}')));
+  }
   void _openOperationsAudit() {
     final id = _warehouseId;
     if (id == null) return;
@@ -288,6 +295,7 @@ class _WarehouseManagerHomeScreenState
             items: _employees,
             warehouseLevel: warehouseLevel,
             onRefresh: _load,
+            onOpenPerformance:_openStaffPerformance,
           ),
           _WarehouseTrips(
             items: _trips,
@@ -331,6 +339,7 @@ class _WarehouseManagerHomeScreenState
                   activeTripsCount: _activeTripsCount,
                   onSelectTab: (value) {
                     if (value == 5) { _openOperationsAudit(); return; }
+                    if (value == 6) { _openStaffPerformance(); return; }
                     setState(() => _tab = value);
                   },
                   onLogout: _confirmAndLogout,
@@ -385,6 +394,7 @@ class _WarehouseManagerHomeScreenState
               style: const TextStyle(fontWeight: FontWeight.w800),
             ),
             actions: [
+              IconButton(tooltip:'Hiệu suất lấy & giao hàng',onPressed:_warehouseId==null?null:_openStaffPerformance,icon:const Icon(Icons.query_stats)),
               IconButton(tooltip: 'Nhật ký thao tác', onPressed: _warehouseId == null ? null : _openOperationsAudit,
                 icon: const Icon(Icons.history_rounded)),
               const SupportChatButton(),
@@ -619,6 +629,7 @@ class _ManagerDesktopSidebar extends StatelessWidget {
       ),
       (4, Icons.person_outline_rounded, Icons.person_rounded, 'Tài khoản', null),
       (5, Icons.history_outlined, Icons.history_rounded, 'Nhật ký thao tác', null),
+      (6, Icons.query_stats_outlined, Icons.query_stats, 'Hiệu suất giao nhận', null),
     ];
 
     return Container(
@@ -2594,11 +2605,13 @@ class _Employees extends StatefulWidget {
   const _Employees({
     required this.items,
     required this.onRefresh,
+    required this.onOpenPerformance,
     this.warehouseLevel,
   });
 
   final List<Map<String, dynamic>> items;
   final Future<void> Function() onRefresh;
+  final VoidCallback onOpenPerformance;
   final int? warehouseLevel;
 
   @override
@@ -2776,6 +2789,9 @@ class _EmployeesState extends State<_Employees> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
+                      Align(alignment:Alignment.centerRight,child:OutlinedButton.icon(onPressed:widget.onOpenPerformance,
+                        icon:const Icon(Icons.query_stats),label:const Text('Hiệu suất lấy / giao hàng'))),
+                      const SizedBox(height:12),
                       if (desktop)
                         Row(
                           children: [
